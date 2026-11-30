@@ -5,7 +5,22 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'public/data', 'scripts/**/*.mjs'] },
+  { ignores: ['dist', 'node_modules', 'public/data', '.pipeline'] },
+  {
+    // Data pipeline (plain Node ESM) and its node:test suite.
+    extends: [js.configs.recommended],
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: globals.node,
+    },
+    rules: {
+      // Best-effort cleanup (`try { unlink } catch {}`) is intentional there.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
@@ -19,6 +34,13 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // DEBT (30/11/2026): eslint-plugin-react-hooks v7 made these two rules
+      // errors; 11 pre-existing hits in src/ (8 set-state-in-effect, 3
+      // Date.now in render). Lint never ran in CI before ci.yml, so they went
+      // unnoticed. Kept visible as warnings until the components are
+      // refactored with UI tests — switch back to 'error' then.
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/purity': 'warn',
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },

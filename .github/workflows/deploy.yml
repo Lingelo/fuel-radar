@@ -19,9 +19,12 @@ permissions:
   pages: write
   id-token: write
 
+# Shared with update-data.yml. cancel-in-progress: false — the incoming run
+# decides, and a push to main must not kill a data run between the Pages
+# upload and the deploy (see update-data.yml).
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -34,12 +37,12 @@ jobs:
         working-directory: apps/web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: apps/web/package-lock.json
 
@@ -54,6 +57,12 @@ jobs:
 
       - name: Generate price history
         run: node scripts/generate-history.mjs --bootstrap
+
+      # Same guards as update-data.yml: meta.json from the per-country status
+      # (a source down keeps its last published files), structural check
+      # before anything is built.
+      - name: Finalize meta.json and check publication
+        run: node scripts/finalize-meta.mjs
 
       - name: Build
         run: npm run build
@@ -70,7 +79,7 @@ jobs:
           VITE_DONATE_URL: ${{ vars.DONATE_URL }}
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: apps/web/dist
 
@@ -83,4 +92,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
