@@ -13,7 +13,7 @@ Live : <https://lingelo.github.io/fuel-radar/>
 
 ## Données
 
-Pipeline automatique lancé environ toutes les 2 h via GitHub Actions (planification GitHub, irrégulière, + déclencheur externe `workflow_dispatch`) :
+Pipeline automatique lancé environ toutes les 2 h via GitHub Actions (planification deux fois par heure à des minutes creuses ; le run est sauté si la publication a moins de 100 min) :
 
 - `npm run data:fr` télécharge l'archive instantanée du gouvernement français, parse le XML, et écrit `public/data/departments/{dept}.json` + `public/data/meta.json`. Les marques (TotalEnergies, Leclerc, etc.) sont enrichies via Overpass / OpenStreetMap.
 - `npm run data:iberia` récupère les stations espagnoles (API REST du Ministerio, groupées par province → `ES-{code}.json`) et portugaises (API DGEG, groupées par district → `PT-{slug}.json`), avec des ids décalés (+100M / +200M) pour ne jamais entrer en collision avec les ids français. `npm run data` enchaîne les deux.

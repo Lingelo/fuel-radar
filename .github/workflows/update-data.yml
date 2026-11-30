@@ -2,18 +2,21 @@ name: Update Fuel Data
 
 on:
   schedule:
-    # Requested every 2 h, but GitHub delays/drops scheduled runs under load
-    # (observed: one run every 7–10 h in Nov 2026). An external trigger calls
-    # workflow_dispatch every 2 h; keep both.
-    - cron: '0 */2 * * *'
-  workflow_dispatch: # Manual / external trigger (NAS)
+    # Target: fresh data every ~2 h, GitHub only (no external trigger).
+    # GitHub delays or drops scheduled runs under load, worst at minute 0
+    # (observed: one run every 7–10 h with '0 */2 * * *' in Nov 2026). So we
+    # ask often, at off-peak minutes, and the `freshness` job skips the run
+    # when the live publication is less than 100 min old.
+    - cron: '17 * * * *'
+    - cron: '47 * * * *'
+  workflow_dispatch: # Manual trigger (always runs, no freshness skip)
     inputs:
       accept_count_change:
         description: >-
           Countries (e.g. "PT" or "ES,PT") whose station count may differ by
           more than 20 % from the last publication, for THIS run only. Use
           after checking the feed changed for a legitimate reason. Leave empty
-          for the scheduled/NAS runs.
+          for regular runs.
         required: false
         default: ''
         type: string
@@ -33,7 +36,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Scheduled runs only: skip when the live meta.json is recent enough.
+  # Any doubt (fetch error, unreadable date) => run.
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - id: check
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          last=$(curl -fsS --max-time 20 "https://lingelo.github.io/fuel-radar/data/meta.json?t=$(date +%s)" | jq -r '.lastUpdate // empty' 2>/dev/null || true)
+          ts=$(date -d "$last" +%s 2>/dev/null || echo 0)
+          age=$(( ( $(date +%s) - ts ) / 60 ))
+          echo "Live lastUpdate: ${last:-unknown} (${age} min ago)"
+          if [ "$ts" -gt 0 ] && [ "$age" -lt 100 ]; then echo "due=false" >> "$GITHUB_OUTPUT"; else echo "due=true" >> "$GITHUB_OUTPUT"; fi
+
   update-and-deploy:
+    needs: freshness
+    if: needs.freshness.outputs.due == 'true'
     runs-on: ubuntu-latest
     # Worst case with every source hanging: FR 15 + ES 10 + PT 10 min (script
     # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min.
