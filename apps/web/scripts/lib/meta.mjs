@@ -36,6 +36,30 @@ export function buildMeta({ statuses, previousMeta, now = new Date() }) {
 }
 
 /**
+ * Run-level conditions that must block the deploy (the site then keeps the
+ * previous publication, which is strictly better):
+ *  - a country without status: its script did not complete, the files on
+ *    disk are the checkout's and nothing vouches for them;
+ *  - a country or the history served from the checkout while a live site is
+ *    configured: deploying would replace yesterday's data with the months-old
+ *    snapshot tracked by git — and the next run would restore THAT as "last
+ *    published" (permanent loss for the history).
+ * @returns {string[]}
+ */
+export function runBlockers(statuses, { liveConfigured = true } = {}) {
+  const errors = [];
+  for (const c of COUNTRIES) {
+    const st = statuses?.[c];
+    if (!st) errors.push(`${c}: no status for this run (script did not complete) — refusing to publish unverified files`);
+    else if (liveConfigured && st.source === 'checkout') errors.push(`${c}: only the checkout files are available (live site unreachable) — not deploying months-old data`);
+  }
+  if (liveConfigured && statuses?.history?.source === 'checkout') {
+    errors.push('history: the published history could not be restored — not deploying the checkout copy');
+  }
+  return errors;
+}
+
+/**
  * Whole-publication coherence, run right before the build. Errors block the
  * deploy (the previous site stays online); warnings are only reported.
  * @returns {{ errors: string[], warnings: string[] }}

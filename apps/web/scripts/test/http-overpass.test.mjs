@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HttpError, USER_AGENT, fetchJson, fetchWithRetry, retryDelayMs } from '../lib/http.mjs';
-import { OVERPASS_URL, fetchOSMBrands, mergeBrands, parseOverpassBrands } from '../lib/overpass.mjs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { OVERPASS_URL, fetchOSMBrands, mergeBrands, parseOverpassBrands, refreshBrands } from '../lib/overpass.mjs';
 
 const silent = { log() {}, warn() {} };
 const noSleep = async () => {};
@@ -96,7 +99,7 @@ test('Overpass en 504 répété : relances puis ok=false, sans exception', async
   const { impl, calls } = fakeFetch([text('timeout', 504)]);
   const r = await fetchOSMBrands({ fetchImpl: impl, sleep: noSleep, log: silent });
   assert.equal(r.ok, false);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2, "2 tentatives : le budget Overpass tient dans l’échéance FR");
 });
 
 test('Overpass : réponse sans « elements » = échec (pas une carte vide silencieuse)', async () => {
@@ -122,4 +125,37 @@ test('mergeBrands : le cache est réutilisé, OSM prioritaire', () => {
   const merged = mergeBrands(cached, new Map([[2, 'Shell'], [3, 'Avia']]));
   assert.deepEqual([...merged].sort(), [[1, 'Esso'], [2, 'Shell'], [3, 'Avia']]);
   assert.deepEqual([...mergeBrands(cached, new Map())], [...cached]);
+});
+
+test('fetchWithRetry : l’échéance globale (signal) arrête les relances et l’attente', async () => {
+  const ctrl = new AbortController();
+  const { impl, calls } = fakeFetch([text('busy', 503)]);
+  const sleep = async () => { ctrl.abort(new Error('deadline')); };
+  await assert.rejects(fetchWithRetry('https://example.test/x', { fetchImpl: impl, sleep, log: silent, attempts: 5, signal: ctrl.signal }), /deadline/);
+  assert.equal(calls.length, 1);
+});
+
+test('refreshBrands : Overpass en 406 → cache réutilisé, fichier inchangé ; succès → fusion écrite', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fuel-brands-'));
+  try {
+    const file = join(dir, 'brands-cache.json');
+    const original = JSON.stringify({ 18200011: 'TotalEnergies', 5100009: 'Esso' });
+    writeFileSync(file, original);
+
+    const down = await refreshBrands(file, { fetchImpl: fakeFetch([text('Not Acceptable', 406)]).impl, sleep: noSleep, log: silent });
+    assert.equal(down.status.status, 'stale');
+    assert.match(down.status.error, /406/);
+    assert.equal(down.brands.get(18200011), 'TotalEnergies');
+    assert.equal(readFileSync(file, 'utf8'), original, 'pas de réécriture → pas de commit');
+
+    const up = await refreshBrands(file, { fetchImpl: fakeFetch([json({ elements: [{ tags: { 'ref:FR:prix-carburants': '5100009', brand: 'SHELL' } }] })]).impl, sleep: noSleep, log: silent });
+    assert.equal(up.status.status, 'ok');
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 18200011: 'TotalEnergies', 5100009: 'Shell' });
+
+    writeFileSync(file, '{corrupt');
+    const corrupt = await refreshBrands(file, { fetchImpl: fakeFetch([text('x', 406)]).impl, sleep: noSleep, log: silent });
+    assert.equal(corrupt.brands.size, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

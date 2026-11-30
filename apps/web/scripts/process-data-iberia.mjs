@@ -18,20 +18,23 @@ import { ES_URL, PT_FUELS, buildPortugalGroups, buildSpainGroups, ptFuelUrl } fr
 import { runCountry } from './lib/publish.mjs';
 
 const cfg = pipelineConfig();
-const HTTP = { timeoutMs: 180_000, attempts: 4, baseDelayMs: 10_000 };
+// Per request; each country is also bounded as a whole by runCountry's
+// deadline (10 min), so a source that hangs cannot eat the job timeout.
+const HTTP = { timeoutMs: 120_000, attempts: 3, baseDelayMs: 10_000 };
+const DEADLINE_MS = 10 * 60_000;
 
-async function produceSpain() {
+async function produceSpain({ signal }) {
   console.log('Fetching Spanish stations (MINETUR)...');
-  const result = buildSpainGroups(await fetchJson(ES_URL, HTTP));
+  const result = buildSpainGroups(await fetchJson(ES_URL, { ...HTTP, signal }));
   console.log(`Spain: ${JSON.stringify(result.stats)}`);
   return result;
 }
 
-async function producePortugal() {
+async function producePortugal({ signal }) {
   console.log('Fetching Portuguese stations (DGEG)...');
   const perFuel = [];
   for (const { id, fuel } of PT_FUELS) {
-    const payload = await fetchJson(ptFuelUrl(id), HTTP);
+    const payload = await fetchJson(ptFuelUrl(id), { ...HTTP, signal });
     console.log(`  ${fuel}: ${Array.isArray(payload?.resultado) ? payload.resultado.length : 'no'} rows.`);
     perFuel.push({ fuel, payload });
   }
@@ -42,8 +45,8 @@ async function producePortugal() {
 
 async function main() {
   console.log('=== FuelRadar — Spain & Portugal Data Pipeline ===\n');
-  await runCountry('ES', produceSpain, { cfg });
-  await runCountry('PT', producePortugal, { cfg });
+  await runCountry('ES', produceSpain, { cfg, deadlineMs: DEADLINE_MS });
+  await runCountry('PT', producePortugal, { cfg, deadlineMs: DEADLINE_MS });
   console.log('\nDone!');
 }
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pipelineConfig } from '../lib/config.mjs';
 import { validateCountry } from '../lib/validate.mjs';
 import { readStatuses, runCountry } from '../lib/publish.mjs';
-import { buildMeta, checkPublication } from '../lib/meta.mjs';
+import { buildMeta, checkPublication, runBlockers } from '../lib/meta.mjs';
 
 const silent = { log() {}, warn() {}, error() {} };
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -138,6 +138,25 @@ test('flux tronqué rejeté par les garde-fous : on ne publie pas ce pays', asyn
   assert.equal(st.status, 'stale');
   assert.match(st.error, /below the floor/);
   assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 1600);
+  assert.equal(existsSync(join(cfg.deptDir, 'PT-gone.json')), false, 'état du publié, pas du checkout');
+  const bbox = readJson(join(cfg.dataDir, 'dept-bbox.json'));
+  assert.deepEqual(bbox['PT-lisboa'], [38, 39, -10, -9]);
+  assert.deepEqual(bbox['75'], [1, 2, 3, 4]);
+  // Chaîne complète jusqu'à meta.json : la date affichée reste celle du précédent.
+  const meta = buildMeta({ statuses: { FR: { status: 'ok', lastUpdate: NOW.toISOString(), stations: 9000 }, ES: { status: 'ok', lastUpdate: NOW.toISOString(), stations: 11000 }, PT: readStatuses(cfg, { now: new Date() }).PT }, previousMeta: null, now: NOW });
+  assert.equal(meta.countries.PT.status, 'stale');
+  assert.equal(meta.lastUpdate, '2026-11-29T10:00:00Z');
+});
+
+test('source qui ne répond jamais : échéance du pays, statut stale, sans attendre les relances', async () => {
+  const live = liveSite({ 'meta.json': { lastUpdate: '2026-11-29T10:00:00Z' }, 'dept-bbox.json': { 'PT-lisboa': [0, 0, 0, 0] }, 'departments/PT-lisboa.json': stations(1600, { start: 200_000_001 }) });
+  const hang = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  const t0 = Date.now();
+  const st = await runCountry('PT', hang, { ...opts(live.impl), deadlineMs: 50 });
+  assert.ok(Date.now() - t0 < 2000);
+  assert.equal(st.status, 'stale');
+  assert.match(st.error, /deadline/);
+  assert.equal(st.source, 'live');
 });
 
 test('site en ligne injoignable : fichiers du checkout gardés, source « checkout », date pessimiste', async () => {
@@ -157,6 +176,9 @@ test('restauration partielle impossible (un fichier en 404) : rien n’est méla
   const st = await runCountry('PT', async () => { throw new Error('down'); }, opts(live.impl));
   assert.equal(st.source, 'checkout');
   assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 5);
+  assert.equal(existsSync(join(cfg.deptDir, 'PT-gone.json')), true, 'aucun fichier du checkout supprimé');
+  assert.deepEqual(readJson(join(cfg.dataDir, 'dept-bbox.json')), { '75': [1, 2, 3, 4], 'PT-lisboa': [0, 0, 0, 0], 'PT-gone': [0, 0, 0, 0] });
+  assert.equal(st.lastUpdate, '2026-05-01T19:48:48.644Z', 'date du checkout, pas celle du site');
 });
 
 // ─── meta.json ──────────────────────────────────────────
@@ -207,4 +229,14 @@ test('checkPublication : cohérence bbox ↔ fichiers, doublons entre pays, meta
 test('checkPublication : meta.json absent ou illisible = erreur', () => {
   writeFileSync(join(cfg.dataDir, 'meta.json'), '{oops');
   assert.ok(checkPublication(cfg, { now: NOW }).errors.some((e) => /meta\.json/.test(e)));
+});
+
+test('runBlockers : statut manquant ou repli checkout = pas de déploiement', () => {
+  const ok = { status: 'ok', source: undefined };
+  assert.deepEqual(runBlockers({ FR: ok, ES: ok, PT: { status: 'stale', source: 'live' }, history: { status: 'ok', source: 'live' } }), []);
+  assert.match(runBlockers({ FR: ok, ES: ok }).join(), /PT: no status/);
+  assert.match(runBlockers({ FR: ok, ES: { status: 'stale', source: 'checkout' }, PT: ok }).join(), /ES: only the checkout/);
+  assert.match(runBlockers({ FR: ok, ES: ok, PT: ok, history: { status: 'stale', source: 'checkout' } }).join(), /history/);
+  // Run local sans site en ligne : le checkout est la seule source attendue.
+  assert.deepEqual(runBlockers({ FR: ok, ES: { status: 'stale', source: 'checkout' }, PT: ok }, { liveConfigured: false }), []);
 });

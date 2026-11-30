@@ -36,7 +36,15 @@ export function retryDelayMs(attempt, { baseDelayMs, maxDelayMs, retryAfter } = 
   return Math.min(raw, maxDelayMs);
 }
 
-const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** setTimeout that rejects as soon as `signal` aborts (source deadline). */
+function defaultSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    function onAbort() { clearTimeout(timer); reject(signal.reason); }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 function isRetryableError(err) {
   if (err instanceof HttpError) return err.retryable;
@@ -47,31 +55,37 @@ function isRetryableError(err) {
 
 /**
  * Runs `attemptFn(attempt)` until it resolves, retrying transient failures.
+ * `signal` is the caller's overall deadline: once aborted, no more attempts
+ * and no more waiting (the per-request `timeoutMs` alone does not bound the
+ * sum of attempts × timeout + backoff).
  * @template T
  * @param {(attempt: number) => Promise<T>} attemptFn
  */
-export async function withRetry(attemptFn, { attempts = 3, baseDelayMs = 5000, maxDelayMs = 60_000, sleep = defaultSleep, log = console, label = 'request' } = {}) {
+export async function withRetry(attemptFn, { attempts = 3, baseDelayMs = 5000, maxDelayMs = 60_000, sleep = defaultSleep, log = console, label = 'request', signal } = {}) {
   let lastErr;
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (signal?.aborted) throw signal.reason;
     try {
       return await attemptFn(attempt);
     } catch (err) {
       lastErr = err;
+      if (signal?.aborted) throw signal.reason;
       if (!isRetryableError(err) || attempt === attempts) break;
       const delay = retryDelayMs(attempt, { baseDelayMs, maxDelayMs, retryAfter: err.retryAfter });
       log.warn(`  ${label} failed (${err.message}) — retry ${attempt + 1}/${attempts} in ${Math.round(delay / 1000)}s`);
-      await sleep(delay);
+      await sleep(delay, signal);
     }
   }
   throw lastErr;
 }
 
-async function fetchOnce(url, { method = 'GET', headers = {}, body, timeoutMs = 120_000, fetchImpl = fetch }) {
+async function fetchOnce(url, { method = 'GET', headers = {}, body, timeoutMs = 120_000, fetchImpl = fetch, signal }) {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const res = await fetchImpl(url, {
     method,
     headers: { 'User-Agent': USER_AGENT, ...headers },
     body,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
   });
   if (!res.ok) {
     // Drain so the socket is released before a retry.

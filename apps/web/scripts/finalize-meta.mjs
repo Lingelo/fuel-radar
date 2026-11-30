@@ -18,7 +18,7 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COUNTRIES, pipelineConfig } from './lib/config.mjs';
-import { buildMeta, checkPublication } from './lib/meta.mjs';
+import { buildMeta, checkPublication, runBlockers } from './lib/meta.mjs';
 import { annotate, fetchPreviousMeta, readStatuses, writeJsonAtomic } from './lib/publish.mjs';
 
 const cfg = pipelineConfig();
@@ -41,7 +41,9 @@ async function finalize() {
   });
   summary(['### Données publiées', '', '| Pays | Statut | Stations | Dernière mise à jour | Détail |', '|---|---|---|---|---|', ...rows, '', `\`lastUpdate\` affiché : ${meta.lastUpdate}`]);
 
-  const { errors, warnings } = checkPublication(cfg);
+  const check = checkPublication(cfg);
+  const errors = [...runBlockers(statuses, { liveConfigured: Boolean(cfg.liveBaseUrl) }), ...check.errors];
+  const { warnings } = check;
   for (const w of warnings) annotate('warning', w);
   if (errors.length > 0) {
     for (const e of errors) annotate('error', e);

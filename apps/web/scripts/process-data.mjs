@@ -12,55 +12,39 @@
  * Exit code 0 even when the feed is down: the status file records it.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pipelineConfig } from './lib/config.mjs';
 import { groupByDepartment, parseFranceLines } from './lib/france.mjs';
 import { downloadToFile } from './lib/http.mjs';
-import { fetchOSMBrands, mergeBrands } from './lib/overpass.mjs';
+import { refreshBrands } from './lib/overpass.mjs';
 import { annotate, runCountry, writeStatus } from './lib/publish.mjs';
 import { openFirstEntryStream } from './lib/unzip.mjs';
 
 const SOURCE_URL = 'https://donnees.roulez-eco.fr/opendata/instantane';
 const cfg = pipelineConfig();
 
-function loadBrandsCache() {
-  if (!existsSync(cfg.brandsCache)) return new Map();
-  try {
-    const obj = JSON.parse(readFileSync(cfg.brandsCache, 'utf-8'));
-    const map = new Map(Object.entries(obj).map(([k, v]) => [parseInt(k, 10), v]));
-    console.log(`Brands cache loaded: ${map.size} stations.`);
-    return map;
-  } catch (err) {
-    annotate('warning', `brands-cache.json unreadable (${err.message}) — starting from an empty cache`);
-    return new Map();
-  }
-}
-
-async function brands() {
-  const cached = loadBrandsCache();
-  const osm = await fetchOSMBrands();
-  if (!osm.ok) {
+async function brands(signal) {
+  const { brands: map, status } = await refreshBrands(cfg.brandsCache, { signal });
+  if (status.status !== 'ok') {
     // Optional source: never fails the run, the cache keeps brands visible.
-    annotate('warning', `OSM brands unavailable (${osm.error}) — reusing the cache (${cached.size} stations)`);
-    writeStatus(cfg, 'brands', { status: 'stale', error: osm.error, cached: cached.size });
-    return cached;
+    annotate('warning', `OSM brands unavailable (${status.error}) — reusing the cache (${status.cached} stations)`);
+  } else {
+    console.log(`Brands: ${status.fresh} from OSM, cache saved with ${status.total} stations.`);
   }
-  const merged = mergeBrands(cached, osm.brands);
-  writeFileSync(cfg.brandsCache, JSON.stringify(Object.fromEntries(merged)));
-  writeStatus(cfg, 'brands', { status: 'ok', fresh: osm.brands.size, total: merged.size });
-  console.log(`Brands cache saved: ${merged.size} stations.`);
-  return merged;
+  writeStatus(cfg, 'brands', status);
+  return map;
 }
 
-async function produceFrance() {
+async function produceFrance({ signal }) {
   mkdirSync(cfg.pipelineDir, { recursive: true });
   const zipPath = join(cfg.pipelineDir, 'fr-instantane.zip');
   let parsed;
   try {
     console.log(`Downloading ${SOURCE_URL}...`);
-    await downloadToFile(SOURCE_URL, zipPath, { attempts: 4, baseDelayMs: 10_000, timeoutMs: 180_000 });
+    // Worst case ≈ 3 × 120 s + 30 s of backoff, well inside the FR deadline.
+    await downloadToFile(SOURCE_URL, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 120_000, signal });
     const xml = await openFirstEntryStream(zipPath);
     xml.setEncoding('latin1');
     parsed = await parseFranceLines(createInterface({ input: xml, crlfDelay: Infinity }));
@@ -69,12 +53,13 @@ async function produceFrance() {
   }
   const { stations, stats } = parsed;
   console.log(`Parsed ${stations.size} stations (${JSON.stringify(stats)}).`);
-  return { groups: groupByDepartment(stations, await brands()), stats };
+  return { groups: groupByDepartment(stations, await brands(signal)), stats };
 }
 
 async function main() {
   console.log('=== FuelRadar — France Data Pipeline ===\n');
-  await runCountry('FR', produceFrance, { cfg });
+  // Download (≤ ~6.5 min) + Overpass (≤ ~6.6 min) must fit: 15 min.
+  await runCountry('FR', produceFrance, { cfg, deadlineMs: 15 * 60_000 });
 }
 
 main().catch((err) => {

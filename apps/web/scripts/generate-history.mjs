@@ -71,9 +71,9 @@ async function restorePublishedHistory() {
   return `${restored} files from the live site`;
 }
 
-async function downloadArchive(mode, zipPath) {
+async function downloadArchive(mode, zipPath, signal) {
   if (mode === '--daily') {
-    await downloadToFile(DAILY_URL, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 300_000 });
+    await downloadToFile(DAILY_URL, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 300_000, signal });
     return DAILY_URL;
   }
   let lastErr;
@@ -81,7 +81,7 @@ async function downloadArchive(mode, zipPath) {
     const url = annualArchiveUrl(year);
     try {
       console.log(`Downloading ${url}...`);
-      await downloadToFile(url, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 900_000 });
+      await downloadToFile(url, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 600_000, signal });
       return url;
     } catch (err) {
       lastErr = err;
@@ -98,7 +98,13 @@ async function run(mode) {
   try {
     console.log(`Restoring the published history: ${await restorePublishedHistory()}.`);
   } catch (err) {
-    annotate('warning', `history: live copy unavailable (${err.message}) — merging into the checkout copy`);
+    // Merging into the checkout copy (months old) and publishing it would
+    // make it the "last published" history of the next run: permanent loss
+    // of everything since the snapshot once the yearly archive rolls over.
+    // Leave the files alone; finalize-meta.mjs refuses to deploy them.
+    annotate('error', `history: published copy could not be restored (${err.message}) — not merging`);
+    writeStatus(cfg, 'history', { status: 'stale', source: 'checkout', error: err.message });
+    return;
   }
 
   mkdirSync(cfg.pipelineDir, { recursive: true });
@@ -106,7 +112,9 @@ async function run(mode) {
   let parsed;
   let url;
   try {
-    url = await downloadArchive(mode, zipPath);
+    // Whole download bounded: the yearly archive is large, but a hung server
+    // must not eat the job timeout.
+    url = await downloadArchive(mode, zipPath, AbortSignal.timeout(20 * 60_000));
     const xml = await openFirstEntryStream(zipPath);
     xml.setEncoding('latin1');
     parsed = await parseHistoryLines(createInterface({ input: xml, crlfDelay: Infinity }));
@@ -128,7 +136,7 @@ async function run(mode) {
     files++;
   }
   console.log(`Station history: ${files} department files merged.`);
-  writeStatus(cfg, 'history', { status: 'ok', source: url, dates: parsed.daily.size });
+  writeStatus(cfg, 'history', { status: 'ok', source: 'live', archive: url, dates: parsed.daily.size });
 }
 
 const mode = process.argv[2];
@@ -140,5 +148,5 @@ console.log(`=== FuelRadar — price history (${mode}) ===\n`);
 run(mode).catch((err) => {
   // Optional source: keep whatever history is in place, never block prices.
   annotate('warning', `history not updated (${err.message}) — previous history kept`);
-  try { writeStatus(cfg, 'history', { status: 'stale', error: err.message }); } catch { /* status is best effort */ }
+  try { writeStatus(cfg, 'history', { status: 'stale', source: 'live', error: err.message }); } catch { /* status is best effort */ }
 });

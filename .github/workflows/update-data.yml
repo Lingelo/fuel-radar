@@ -25,7 +25,9 @@ concurrency:
 jobs:
   update-and-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Worst case with every source hanging: FR 15 + ES 10 + PT 10 min (script
+    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min.
+    timeout-minutes: 90
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
     # whose relative paths now resolve under apps/web. `uses:` actions ignore
@@ -109,12 +111,18 @@ jobs:
           fi
           git commit -m "chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           for attempt in 1 2 3; do
+            if [ "$attempt" -gt 1 ]; then
+              echo "Push rejected — rebasing on the remote branch (attempt $attempt)"
+              # --autostash: the regenerated data files are tracked but not committed.
+              if ! git pull --rebase --autostash; then
+                git rebase --abort || true
+                break
+              fi
+            fi
             if git push; then exit 0; fi
-            echo "Push rejected (attempt $attempt) — rebasing on the remote branch"
-            # --autostash: the regenerated data files are tracked but not committed.
-            git pull --rebase --autostash
           done
           echo "::warning::Could not push the brands cache / country history; the next run will retry."
+          exit 1
 
       # Red run when a country's prices could not be refreshed, AFTER the
       # other countries were deployed.

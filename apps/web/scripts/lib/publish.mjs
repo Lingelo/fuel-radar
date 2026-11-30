@@ -195,21 +195,28 @@ export function annotate(level, message, log = console) {
  * it and finalize-meta.mjs --check-sources turns it into a red run after deploy.
  *
  * @param {'FR'|'ES'|'PT'} country
- * @param {() => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number } }>} produce
+ * @param {(ctx: { signal: AbortSignal }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number } }>} produce
+ *   must pass `signal` to its requests: it aborts at `deadlineMs`, so a source
+ *   that accepts connections but never answers cannot eat the job's timeout
+ *   (and with it the deployment of the other countries).
  */
-export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log = console, now = new Date(), sleep } = {}) {
+export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log = console, now = new Date(), sleep, deadlineMs = 12 * 60_000 } = {}) {
   const { meta: previousMeta } = await fetchPreviousMeta(cfg, { fetchImpl, log, sleep });
   const previous = previousCountryInfo(previousMeta, country);
 
   let status;
+  const deadline = AbortSignal.timeout(deadlineMs);
   try {
-    const { groups, stats = {} } = await produce();
+    // A produce() that completed is valid even if the deadline fired during
+    // an optional step it absorbed (e.g. Overpass → cached brands).
+    const { groups, stats = {} } = await produce({ signal: deadline });
     const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0 });
     if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
     swapCountryFiles(cfg, country, groups);
     status = { country, status: 'ok', lastUpdate: now.toISOString(), stations: verdict.summary.stations, departments: verdict.summary.departments, stats };
     log.log(`${country}: published ${verdict.summary.stations} stations in ${verdict.summary.departments} departments.`);
-  } catch (err) {
+  } catch (cause) {
+    const err = deadline.aborted ? new Error(`source deadline of ${Math.round(deadlineMs / 1000)} s exceeded (${cause.message})`) : cause;
     annotate('error', `${country} prices not updated — ${err.message}`, log);
     let source = 'checkout';
     let stations = null;
