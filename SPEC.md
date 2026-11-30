@@ -1,0 +1,131 @@
+# Spec : fiabilité des données (pipeline web)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 30/11/2026.
+> Périmètre : `apps/web` (scripts de données, site) et workflows web. L'app Android
+> (`apps/android`, `android.yml`) est hors périmètre : rien n'y est modifié ni supprimé.
+
+## Objectif
+
+Le site publie des prix de carburant FR/ES/PT régénérés par GitHub Actions. Aujourd'hui :
+
+- une source **optionnelle** (Overpass, marques) en panne fait du bruit dans les runs (7 échecs / 60) ;
+- une source **principale** en panne publie silencieusement des fichiers du dépôt datés de
+  mai/juillet 2026 (les `public/data` suivis par git ne sont jamais rafraîchis par le CI), tout en
+  affichant « mis à jour à l'instant » parce que `meta.json` est réécrit par le script FR ;
+- rien n'est testé ; la promesse « toutes les 2 h » est fausse (cron réel : 7 à 10 h).
+
+Succès = un utilisateur ne voit jamais de données tronquées, vides ou anciennes présentées comme
+fraîches ; une panne d'une source n'empêche pas les autres pays d'être mis à jour ; chaque panne
+est visible (run rouge, annotation), sans écraser le dernier bon fichier.
+
+## Constats vérifiés (30/11/2026)
+
+- Overpass renvoie **HTTP 406** au `User-Agent: node` envoyé par `fetch` de Node, et **200** avec
+  un User-Agent descriptif (reproduit en local avec `curl` et `fetch`).
+- `url.parse()` n'apparaît ni dans `scripts/` ni dans `src/` : l'avertissement vient d'une action
+  ou d'une dépendance (non attribué).
+- `actions/checkout@v5`, `actions/setup-node@v5`, `actions/deploy-pages@v5` tournent sur `node24`
+  (lu dans leur `action.yml`).
+- Flux FR instantané : 9 829 `<pdv>`, 206 sans aucun prix, 436 `pop="A"`, **aucune** balise
+  `<rupture>` ni `<fermeture>`. Flux ES : 11 545 lignes, une vraie adresse
+  « POLIGONO INDUSTRIAL LEIZOTZ, PARCELA A-1, N ». Flux PT : `TipoPosto` ∈ {Outro,
+  Área comercial (Hipermercados), Auto-estrada}.
+
+## Exigences
+
+### R1 — Résilience des sources
+- R1.1 Overpass : User-Agent descriptif (URL du dépôt, pas d'e-mail), `Accept: application/json`,
+  POST form-encoded. Relances avec délai exponentiel sur erreur réseau, délai dépassé, 429, 5xx
+  (respect de `Retry-After`) ; pas de relance sur les autres 4xx (un 406 n'est pas transitoire).
+- R1.2 Overpass en échec : le cache `brands-cache.json` est réutilisé, annotation `::warning::`,
+  le run continue et ne devient pas rouge pour ça.
+- R1.3 Toutes les requêtes HTTP du pipeline passent par le même client (UA, délai, relances).
+- R1.4 Source principale (flux prix d'un pays) en échec ou rejetée par les garde-fous : on garde le
+  **dernier fichier publié** de ce pays, récupéré sur le site en ligne
+  (`FUEL_LIVE_BASE_URL`, défaut `https://lingelo.github.io/fuel-radar/data/`). Si le site est
+  injoignable, repli sur les fichiers du checkout, signalé comme tel. Les autres pays sont publiés.
+- R1.5 Un pays en échec rend le run rouge **après** le déploiement des autres (étape finale).
+- R1.6 Le flux PT est récupéré carburant par carburant : un carburant manquant = pays en échec
+  (pas de JSON tronqué).
+
+### R2 — Garde-fous de publication (par pays)
+- R2.1 Par ligne : prix hors [0,2 ; 5] €/L ou non numérique écarté et compté.
+- R2.2 Par pays, rejet si : nombre de stations < plancher absolu (FR 5 000, ES 5 000, PT 1 500) ;
+  ou hors [80 % ; 120 %] du précédent publié (quand il est connu) ; ou taux de prix écartés > 2 % ;
+  ou médiane des prix hors [0,5 ; 4] ; ou id dupliqué ; ou station sans coordonnées ou sans prix.
+- R2.3 Écriture atomique par pays : préparation hors de `public/`, validation, puis remplacement ;
+  un pays rejeté garde ses entrées dans `dept-bbox.json`.
+- R2.4 `meta.json` est écrit par une étape finale qui connaît l'état de chaque pays :
+  `lastUpdate` (contrat existant, conservé) = **le plus ancien** `lastUpdate` des pays ;
+  ajout de `countries.{FR,ES,PT} = { lastUpdate, stations, status }` et `generatedAt`.
+- R2.5 Contrôle de cohérence global avant build (clé bbox ↔ fichier non vide, pas de doublon d'id
+  entre pays, `meta.json` lisible et récent) ; échec = pas de déploiement.
+
+### R3 — Historique
+- R3.1 Année de l'archive dérivée de la date UTC (plus de `2026` en dur), repli sur l'année
+  précédente si l'archive de l'année n'existe pas encore (1er janvier).
+- R3.2 L'historique est **fusionné** dans le dernier historique publié (et non remplacé), pour
+  survivre au changement d'année ; les nouveaux points remplacent ceux de la même date.
+- R3.3 Un échec de l'historique ne bloque pas les prix (annotation, historique précédent gardé).
+
+### R4 — Fermetures et ruptures (FR)
+- Station sans aucun prix : exclue (comportement réel du flux actuel).
+- `<fermeture type="D">` (définitive) déjà commencée, ou `type="T"` en cours : station exclue.
+- `<rupture>` en cours (sans `fin`, ou `fin` future) : carburant retiré de la station.
+- Ces balises sont absentes du flux au 30/11/2026 ; leur traitement suit le format documenté
+  (attributs `debut`/`fin`/`type`) et reste défensif.
+
+### R5 — Tests, CI, Node
+- `node --test` sur des fixtures réduites des vrais flux, sans nouvelle dépendance ;
+  `npm test` dans `apps/web/package.json`.
+- Cas obligatoires : prix manquant, station fermée, autoroute FR `pop="A"`, autoroute PT
+  `Auto-estrada`, parcelle espagnole ≠ autoroute, ruptures, 406 Overpass, pays rejeté.
+- Nouveau workflow `ci.yml` : lint, test, build (`tsc -b` = typecheck) sur PR et push `main`.
+- Workflows web sur Node 24 et actions `node24`.
+
+### R6 — Fraîcheur honnête
+- `workflow_dispatch` conservé ; `concurrency.cancel-in-progress: false` sur **les deux**
+  workflows du groupe `pages` (c'est le run entrant qui décide d'annuler l'autre).
+- Textes « toutes les 2 h » → « environ toutes les 2 h » (4 locales, READMEs, commentaires).
+- L'heure affichée vient de `meta.json` ; un pays en retard est signalé dans les Réglages.
+
+## Commandes
+
+```
+cd apps/web
+npm test          # node --test "scripts/test/*.test.mjs"
+npm run lint      # eslint . (inclut désormais scripts/**/*.mjs)
+npm run build     # tsc -b && vite build
+```
+
+Variables : `FUEL_DATA_DIR` (sortie, défaut `public/data`), `FUEL_PIPELINE_DIR` (état et
+préparation, défaut `.pipeline/`), `FUEL_LIVE_BASE_URL` (dernier publié ; vide = désactivé).
+
+## Structure
+
+```
+apps/web/scripts/
+  process-data.mjs, process-data-iberia.mjs,      CLI minces
+  generate-history*.mjs, finalize-meta.mjs
+  lib/        fonctions pures + E/S (http, france, iberia, overpass, validate, publish, history, meta, unzip)
+  test/       *.test.mjs + fixtures/ (extraits des vrais flux du 30/11/2026)
+```
+
+## Limites
+- Toujours : tests verts avant commit, aucune donnée générée commitée.
+- Demander d'abord : nouvelle dépendance (aucune ajoutée).
+- Jamais : toucher `apps/android`, pousser, déclencher un workflow, appeler l'API GitHub.
+
+## Critères de succès
+1. `npm test`, `npm run lint`, `npm run build` verts.
+2. Test « 406 Overpass » : pas de relance, cache réutilisé, pas d'exception.
+3. Test « pays rejeté » : les fichiers précédents du pays restent en place, bbox conservée,
+   statut `stale`, `meta.lastUpdate` = date du précédent.
+4. Test « PARCELA A-1 » : pas d'autoroute.
+5. Les workflows contiennent `workflow_dispatch`, `cancel-in-progress: false`, `node-version: '24'`.
+
+## Hypothèses (mode headless, option la plus réversible)
+- H1 Le « dernier bon fichier » est celui **publié en ligne**, pas celui du dépôt (périmé).
+- H2 `meta.lastUpdate` = plus ancien des pays (honnête mais pessimiste si un pays reste en panne).
+- H3 Un échec d'historique ou de marques = annotation, pas run rouge ; un échec de pays = run rouge.
+- H4 Seuils (planchers, ±20 %, 2 %, bornes de prix) choisis d'après les volumes du 30/11/2026.
