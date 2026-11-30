@@ -1,437 +1,144 @@
 #!/usr/bin/env node
 
 /**
- * Generates fuel price history data:
- * 1. National daily averages → public/data/history.json
- * 2. Per-station history by department → public/data/history/{dept}.json
+ * French price history:
+ *   1. national daily averages  → public/data/history.json
+ *   2. per-station history       → public/data/history/{dept}.json
  *
  * Modes:
- *   --bootstrap   Download the full 2026 annual archive and compute all history
- *   --daily       Download yesterday's daily flux and append new data points
+ *   --bootstrap   merge the current year's archive (previous year as fallback
+ *                 while the new one does not exist yet)
+ *   --daily       merge yesterday's daily flux
+ *
+ * Both modes MERGE into the last published history (fetched from the live
+ * site; the checkout copy is months old), so the 1st of January no longer
+ * wipes the previous year. Optional source: on failure the previous history
+ * is kept, a warning is emitted and the exit code stays 0.
  *
  * Output formats:
  *   history.json: { fuels: { Gazole: [[epoch, price], ...] }, updated: ISO }
  *   history/{dept}.json: { "stationId": { "Gazole": [[epoch, price], ...] } }
  */
 
-import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync, createWriteStream } from 'fs';
-import { createReadStream } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { createInterface } from 'readline';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { countryOfKey, pipelineConfig } from './lib/config.mjs';
+import {
+  DAILY_URL,
+  annualArchiveUrl,
+  archiveYearCandidates,
+  computeAverages,
+  mergeDeptHistory,
+  mergeNationalHistory,
+  parseHistoryLines,
+  stationHistoryByDept,
+} from './lib/history.mjs';
+import { HttpError, downloadToFile, fetchJson } from './lib/http.mjs';
+import { annotate, mapLimit, readJsonFile, writeJsonAtomic, writeStatus } from './lib/publish.mjs';
+import { openFirstEntryStream } from './lib/unzip.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..');
-const DATA_DIR = join(ROOT, 'public', 'data');
-const HISTORY_PATH = join(DATA_DIR, 'history.json');
-const STATION_HISTORY_DIR = join(DATA_DIR, 'history');
-const TMP_ZIP = join(ROOT, '.tmp-history.zip');
-const TMP_XML = join(ROOT, '.tmp-history.xml');
-
-const FUEL_MAP = {
-  1: 'Gazole',
-  2: 'SP95',
-  3: 'E85',
-  4: 'GPLc',
-  5: 'E10',
-  6: 'SP98',
-};
-
-const FUELS_TO_TRACK = ['Gazole', 'SP95', 'SP98', 'E10', 'E85'];
-
-const ANNUAL_URL = 'https://donnees.roulez-eco.fr/opendata/annee/2026';
-const DAILY_URL = 'https://donnees.roulez-eco.fr/opendata/jour';
-
-// ─── Helpers ─────────────────────────────────────────────
-
-function getDepartment(cp) {
-  if (cp.startsWith('97')) return cp.substring(0, 3);
-  if (cp.startsWith('20')) {
-    const num = parseInt(cp);
-    return num < 20200 ? '2A' : '2B';
-  }
-  return cp.substring(0, 2);
-}
-
-async function downloadFile(url, dest) {
-  console.log(`Downloading ${url}...`);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-  const fileStream = createWriteStream(dest);
-  await import('stream/promises').then(m => m.pipeline(res.body, fileStream));
-  console.log(`Downloaded to ${dest}`);
-}
-
-async function unzipFile(zipPath, outPath) {
-  const { exec } = await import('child_process');
-  const { promisify } = await import('util');
-  const execAsync = promisify(exec);
-  try {
-    await execAsync(`unzip -o -p "${zipPath}" > "${outPath}"`);
-  } catch {
-    throw new Error('unzip failed. Ensure unzip is available.');
-  }
-}
+const cfg = pipelineConfig();
+const HISTORY_PATH = join(cfg.dataDir, 'history.json');
 
 /**
- * Stream-parse the XML and collect prices grouped by date + fuel.
- * Returns Map<dateStr, Map<fuelName, number[]>> (arrays of prices)
+ * Overwrite the checkout copies with the live ones (best effort, per file:
+ * a file the live site does not have keeps its checkout copy).
  */
-function parseXMLForAverages(xmlPath) {
-  console.log('Parsing XML for daily averages...');
-
-  return new Promise((resolve, reject) => {
-    // date -> fuel -> prices[]
-    const dailyPrices = new Map();
-    let lineCount = 0;
-
-    const stream = createReadStream(xmlPath, { encoding: 'latin1' });
-    const rl = createInterface({ input: stream, crlfDelay: Infinity });
-
-    rl.on('line', (line) => {
-      lineCount++;
-      if (lineCount % 500_000 === 0) console.log(`  ...${lineCount} lines`);
-
-      const priceMatch = line.match(/<prix\s+nom="[^"]*?"\s+id="(\d+)"\s+maj="([^"]*?)"\s+valeur="([^"]*?)"/);
-      if (!priceMatch) return;
-
-      const [, fuelId, majStr, valeur] = priceMatch;
-      const fuelName = FUEL_MAP[parseInt(fuelId)];
-      if (!fuelName || !FUELS_TO_TRACK.includes(fuelName)) return;
-
-      const price = parseFloat(valeur);
-      if (isNaN(price) || price <= 0 || price > 5) return; // sanity check
-
-      // Extract date (YYYY-MM-DD)
-      const dateStr = majStr.split(/[T ]/)[0];
-      if (!dateStr || dateStr.length !== 10) return;
-
-      if (!dailyPrices.has(dateStr)) dailyPrices.set(dateStr, new Map());
-      const dayMap = dailyPrices.get(dateStr);
-      if (!dayMap.has(fuelName)) dayMap.set(fuelName, []);
-      dayMap.get(fuelName).push(price);
-    });
-
-    rl.on('close', () => {
-      console.log(`Parsed ${lineCount} lines, ${dailyPrices.size} unique dates.`);
-      resolve(dailyPrices);
-    });
-    rl.on('error', reject);
+async function restorePublishedHistory() {
+  if (!cfg.liveBaseUrl) return 'disabled';
+  const http = { attempts: 2, baseDelayMs: 3000, timeoutMs: 60_000 };
+  const bbox = await fetchJson(`${cfg.liveBaseUrl}dept-bbox.json`, http);
+  const keys = new Set(Object.keys(bbox ?? {}).filter((k) => countryOfKey(k) === 'FR'));
+  if (existsSync(cfg.historyDir)) {
+    for (const f of readdirSync(cfg.historyDir)) if (f.endsWith('.json')) keys.add(f.slice(0, -5));
+  }
+  mkdirSync(cfg.historyDir, { recursive: true });
+  let restored = 0;
+  const national = await fetchJson(`${cfg.liveBaseUrl}history.json`, http);
+  if (national?.fuels) { writeJsonAtomic(HISTORY_PATH, national); restored++; }
+  await mapLimit([...keys], 8, async (key) => {
+    try {
+      const data = await fetchJson(`${cfg.liveBaseUrl}history/${encodeURIComponent(key)}.json`, http);
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        writeJsonAtomic(join(cfg.historyDir, `${key}.json`), data);
+        restored++;
+      }
+    } catch (err) {
+      if (!(err instanceof HttpError && err.status === 404)) throw err;
+    }
   });
+  return `${restored} files from the live site`;
 }
 
-/**
- * Stream-parse the XML and collect per-station prices grouped by date + fuel.
- * Returns Map<stationId, { cp: string, fuels: Map<fuelName, Map<dateStr, price>> }>
- * Keeps only the latest price per day per fuel per station.
- */
-function parseXMLForStationHistory(xmlPath) {
-  console.log('Parsing XML for per-station history...');
-
-  return new Promise((resolve, reject) => {
-    // stationId -> { cp, fuels: Map<fuel, Map<date, price>> }
-    const stationPrices = new Map();
-    let lineCount = 0;
-    let currentStationId = null;
-    let currentCp = null;
-
-    const stream = createReadStream(xmlPath, { encoding: 'latin1' });
-    const rl = createInterface({ input: stream, crlfDelay: Infinity });
-
-    rl.on('line', (line) => {
-      lineCount++;
-      if (lineCount % 500_000 === 0) console.log(`  ...${lineCount} lines (stations)`);
-
-      // Detect station opening tag to track current station context
-      const pdvMatch = line.match(/<pdv\s+id="(\d+)"[^>]*cp="([^"]*?)"/);
-      if (pdvMatch) {
-        currentStationId = parseInt(pdvMatch[1]);
-        currentCp = pdvMatch[2].padStart(5, '0');
-        if (!stationPrices.has(currentStationId)) {
-          stationPrices.set(currentStationId, { cp: currentCp, fuels: new Map() });
-        }
-        return;
-      }
-
-      if (line.includes('</pdv>')) {
-        currentStationId = null;
-        currentCp = null;
-        return;
-      }
-
-      if (!currentStationId) return;
-
-      const priceMatch = line.match(/<prix\s+nom="[^"]*?"\s+id="(\d+)"\s+maj="([^"]*?)"\s+valeur="([^"]*?)"/);
-      if (!priceMatch) return;
-
-      const [, fuelId, majStr, valeur] = priceMatch;
-      const fuelName = FUEL_MAP[parseInt(fuelId)];
-      if (!fuelName || !FUELS_TO_TRACK.includes(fuelName)) return;
-
-      const price = parseFloat(valeur);
-      if (isNaN(price) || price <= 0 || price > 5) return;
-
-      const dateStr = majStr.split(/[T ]/)[0];
-      if (!dateStr || dateStr.length !== 10) return;
-
-      const stationData = stationPrices.get(currentStationId);
-      if (!stationData.fuels.has(fuelName)) stationData.fuels.set(fuelName, new Map());
-      // Keep latest price for each date (overwrites earlier intra-day updates)
-      stationData.fuels.get(fuelName).set(dateStr, price);
-    });
-
-    rl.on('close', () => {
-      console.log(`Parsed ${lineCount} lines, ${stationPrices.size} unique stations.`);
-      resolve(stationPrices);
-    });
-    rl.on('error', reject);
-  });
-}
-
-/**
- * Convert stationPrices to per-department JSON files.
- * Output: { "stationId": { "Gazole": [[epoch, price], ...], ... } }
- */
-function saveStationHistory(stationPrices) {
-  mkdirSync(STATION_HISTORY_DIR, { recursive: true });
-
-  // Group by department
-  const deptData = new Map();
-
-  for (const [stationId, { cp, fuels }] of stationPrices) {
-    const dept = getDepartment(cp);
-    if (!deptData.has(dept)) deptData.set(dept, {});
-    const deptObj = deptData.get(dept);
-
-    const stationHistory = {};
-    for (const [fuelName, datePrices] of fuels) {
-      const sortedDates = [...datePrices.keys()].sort();
-      stationHistory[fuelName] = sortedDates.map(dateStr => [
-        new Date(dateStr + 'T12:00:00Z').getTime(),
-        Math.round(datePrices.get(dateStr) * 1000) / 1000,
-      ]);
-    }
-
-    // Only include stations with at least 2 data points in any fuel
-    const hasHistory = Object.values(stationHistory).some(arr => arr.length >= 2);
-    if (hasHistory) {
-      deptObj[stationId] = stationHistory;
+async function downloadArchive(mode, zipPath) {
+  if (mode === '--daily') {
+    await downloadToFile(DAILY_URL, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 300_000 });
+    return DAILY_URL;
+  }
+  let lastErr;
+  for (const year of archiveYearCandidates()) {
+    const url = annualArchiveUrl(year);
+    try {
+      console.log(`Downloading ${url}...`);
+      await downloadToFile(url, zipPath, { attempts: 3, baseDelayMs: 10_000, timeoutMs: 900_000 });
+      return url;
+    } catch (err) {
+      lastErr = err;
+      // Only "this year's archive does not exist yet" falls through to the previous year.
+      if (!(err instanceof HttpError && err.status === 404)) throw err;
+      console.warn(`  ${url} not found — trying the previous year.`);
     }
   }
-
-  let totalFiles = 0;
-  let totalSize = 0;
-  for (const [dept, data] of deptData) {
-    const filePath = join(STATION_HISTORY_DIR, `${dept}.json`);
-    const json = JSON.stringify(data);
-    writeFileSync(filePath, json);
-    const sizeKB = (Buffer.byteLength(json) / 1024).toFixed(1);
-    totalSize += Buffer.byteLength(json);
-    totalFiles++;
-    console.log(`  history/${dept}.json → ${Object.keys(data).length} stations (${sizeKB} KB)`);
-  }
-
-  console.log(`\nStation history: ${totalFiles} dept files, ${(totalSize / 1024).toFixed(0)} KB total.`);
+  throw lastErr;
 }
 
-/**
- * Retention window: drop history points older than this many days at every
- * merge/save. Keeps file sizes bounded so per-dept JSONs don't grow forever.
- * 730 days = 2 years, comfortably covers the "1 an" view in TrendsScreen.
- */
-const RETENTION_DAYS = 730;
-
-function pruneOldEntries(entries) {
-  const cutoff = Date.now() - RETENTION_DAYS * 86400_000;
-  return entries.filter(([epoch]) => epoch >= cutoff);
-}
-
-/**
- * Merge new station prices into existing per-department history files.
- */
-function mergeStationHistory(stationPrices) {
-  mkdirSync(STATION_HISTORY_DIR, { recursive: true });
-
-  // Group new data by department
-  const deptNew = new Map();
-  for (const [stationId, { cp, fuels }] of stationPrices) {
-    const dept = getDepartment(cp);
-    if (!deptNew.has(dept)) deptNew.set(dept, new Map());
-    deptNew.get(dept).set(stationId, fuels);
-  }
-
-  let addedTotal = 0;
-  let prunedTotal = 0;
-  for (const [dept, newStations] of deptNew) {
-    const filePath = join(STATION_HISTORY_DIR, `${dept}.json`);
-    let existing = {};
-    if (existsSync(filePath)) {
-      try { existing = JSON.parse(readFileSync(filePath, 'utf-8')); } catch {}
-    }
-
-    for (const [stationId, fuels] of newStations) {
-      if (!existing[stationId]) existing[stationId] = {};
-
-      for (const [fuelName, datePrices] of fuels) {
-        if (!existing[stationId][fuelName]) existing[stationId][fuelName] = [];
-
-        const existingEpochs = new Set(existing[stationId][fuelName].map(([e]) => e));
-        for (const [dateStr, price] of datePrices) {
-          const epoch = new Date(dateStr + 'T12:00:00Z').getTime();
-          if (!existingEpochs.has(epoch)) {
-            existing[stationId][fuelName].push([epoch, Math.round(price * 1000) / 1000]);
-            addedTotal++;
-          }
-        }
-        existing[stationId][fuelName].sort((a, b) => a[0] - b[0]);
-        const before = existing[stationId][fuelName].length;
-        existing[stationId][fuelName] = pruneOldEntries(existing[stationId][fuelName]);
-        prunedTotal += before - existing[stationId][fuelName].length;
-      }
-    }
-
-    writeFileSync(filePath, JSON.stringify(existing));
-  }
-
-  console.log(`Merged ${addedTotal} new station-level data points (pruned ${prunedTotal} stale points beyond ${RETENTION_DAYS} days).`);
-}
-
-/**
- * Convert dailyPrices map to the output format:
- * { fuels: { Gazole: [[epoch, avgPrice], ...], ... }, updated: ISO }
- * Sorted by date ascending.
- */
-function computeAverages(dailyPrices) {
-  const fuels = {};
-  for (const fuel of FUELS_TO_TRACK) {
-    fuels[fuel] = [];
-  }
-
-  // Sort dates
-  const sortedDates = [...dailyPrices.keys()].sort();
-
-  for (const dateStr of sortedDates) {
-    const epoch = new Date(dateStr + 'T12:00:00Z').getTime();
-    const dayMap = dailyPrices.get(dateStr);
-
-    for (const fuel of FUELS_TO_TRACK) {
-      const prices = dayMap.get(fuel);
-      if (!prices || prices.length < 10) continue; // need enough data points
-      const avg = prices.reduce((s, p) => s + p, 0) / prices.length;
-      fuels[fuel].push([epoch, Math.round(avg * 1000) / 1000]);
-    }
-  }
-
-  return fuels;
-}
-
-function loadExistingHistory() {
-  if (!existsSync(HISTORY_PATH)) return null;
+async function run(mode) {
+  const now = new Date();
   try {
-    return JSON.parse(readFileSync(HISTORY_PATH, 'utf-8'));
-  } catch {
-    return null;
-  }
-}
-
-function saveHistory(history) {
-  mkdirSync(DATA_DIR, { recursive: true });
-  // Apply the same retention window to the national daily averages so the
-  // top-of-app history.json stays bounded (currently ~16 KB; without
-  // pruning it would cross 100 KB after a few years).
-  if (history && history.fuels) {
-    for (const fuel of Object.keys(history.fuels)) {
-      history.fuels[fuel] = pruneOldEntries(history.fuels[fuel]);
-    }
-  }
-  writeFileSync(HISTORY_PATH, JSON.stringify(history));
-  const sizeKB = (Buffer.byteLength(JSON.stringify(history)) / 1024).toFixed(1);
-  console.log(`Saved history.json (${sizeKB} KB)`);
-}
-
-function cleanup() {
-  try { unlinkSync(TMP_ZIP); } catch {}
-  try { unlinkSync(TMP_XML); } catch {}
-}
-
-// ─── Bootstrap: full annual archive ──────────────────────
-
-async function bootstrap() {
-  console.log('=== Bootstrap: generating history from 2026 archive ===\n');
-
-  await downloadFile(ANNUAL_URL, TMP_ZIP);
-  await unzipFile(TMP_ZIP, TMP_XML);
-
-  // 1. National averages
-  const dailyPrices = await parseXMLForAverages(TMP_XML);
-  const fuels = computeAverages(dailyPrices);
-
-  const totalPoints = Object.values(fuels).reduce((s, arr) => s + arr.length, 0);
-  console.log(`\nComputed ${totalPoints} national average data points.`);
-
-  const history = { fuels, updated: new Date().toISOString() };
-  saveHistory(history);
-
-  // 2. Per-station history
-  const stationPrices = await parseXMLForStationHistory(TMP_XML);
-  saveStationHistory(stationPrices);
-
-  cleanup();
-  console.log('Done!');
-}
-
-// ─── Daily: append yesterday's average ───────────────────
-
-async function daily() {
-  console.log('=== Daily: appending latest data ===\n');
-
-  await downloadFile(DAILY_URL, TMP_ZIP);
-  await unzipFile(TMP_ZIP, TMP_XML);
-
-  const dailyPrices = await parseXMLForAverages(TMP_XML);
-  const newFuels = computeAverages(dailyPrices);
-
-  // Load existing history and merge
-  const existing = loadExistingHistory();
-  if (!existing) {
-    console.error('No existing history.json — run with --bootstrap first.');
-    cleanup();
-    process.exit(1);
+    console.log(`Restoring the published history: ${await restorePublishedHistory()}.`);
+  } catch (err) {
+    annotate('warning', `history: live copy unavailable (${err.message}) — merging into the checkout copy`);
   }
 
-  let added = 0;
-  for (const fuel of FUELS_TO_TRACK) {
-    const existingDates = new Set(existing.fuels[fuel]?.map(([e]) => e) ?? []);
-    for (const [epoch, avg] of (newFuels[fuel] ?? [])) {
-      if (!existingDates.has(epoch)) {
-        if (!existing.fuels[fuel]) existing.fuels[fuel] = [];
-        existing.fuels[fuel].push([epoch, avg]);
-        added++;
-      }
-    }
-    // Keep sorted
-    existing.fuels[fuel]?.sort((a, b) => a[0] - b[0]);
+  mkdirSync(cfg.pipelineDir, { recursive: true });
+  const zipPath = join(cfg.pipelineDir, 'fr-history.zip');
+  let parsed;
+  let url;
+  try {
+    url = await downloadArchive(mode, zipPath);
+    const xml = await openFirstEntryStream(zipPath);
+    xml.setEncoding('latin1');
+    parsed = await parseHistoryLines(createInterface({ input: xml, crlfDelay: Infinity }));
+  } finally {
+    rmSync(zipPath, { force: true });
   }
+  console.log(`Parsed ${url}: ${parsed.daily.size} dates, ${parsed.stations.size} stations.`);
 
-  existing.updated = new Date().toISOString();
-  saveHistory(existing);
+  const newFuels = computeAverages(parsed.daily);
+  const history = mergeNationalHistory(readJsonFile(HISTORY_PATH), newFuels, now);
+  writeJsonAtomic(HISTORY_PATH, history);
+  console.log(`history.json: ${Object.values(history.fuels).reduce((n, s) => n + s.length, 0)} points.`);
 
-  // 2. Per-station history (merge new data)
-  const stationPrices = await parseXMLForStationHistory(TMP_XML);
-  mergeStationHistory(stationPrices);
-
-  cleanup();
-  console.log(`Added ${added} new national data points. Done!`);
+  mkdirSync(cfg.historyDir, { recursive: true });
+  let files = 0;
+  for (const [dept, incoming] of stationHistoryByDept(parsed.stations)) {
+    const path = join(cfg.historyDir, `${dept}.json`);
+    writeJsonAtomic(path, mergeDeptHistory(readJsonFile(path, {}) ?? {}, incoming, now));
+    files++;
+  }
+  console.log(`Station history: ${files} department files merged.`);
+  writeStatus(cfg, 'history', { status: 'ok', source: url, dates: parsed.daily.size });
 }
-
-// ─── CLI ─────────────────────────────────────────────────
 
 const mode = process.argv[2];
-if (mode === '--bootstrap') {
-  bootstrap().catch(err => { console.error('FATAL:', err); process.exit(1); });
-} else if (mode === '--daily') {
-  daily().catch(err => { console.error('FATAL:', err); process.exit(1); });
-} else {
+if (mode !== '--bootstrap' && mode !== '--daily') {
   console.log('Usage: node scripts/generate-history.mjs [--bootstrap|--daily]');
   process.exit(1);
 }
+console.log(`=== FuelRadar — price history (${mode}) ===\n`);
+run(mode).catch((err) => {
+  // Optional source: keep whatever history is in place, never block prices.
+  annotate('warning', `history not updated (${err.message}) — previous history kept`);
+  try { writeStatus(cfg, 'history', { status: 'stale', error: err.message }); } catch { /* status is best effort */ }
+});
