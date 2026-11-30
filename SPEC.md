@@ -42,8 +42,13 @@ est visible (run rouge, annotation), sans écraser le dernier bon fichier.
 - R1.3 Toutes les requêtes HTTP du pipeline passent par le même client (UA, délai, relances).
 - R1.4 Source principale (flux prix d'un pays) en échec ou rejetée par les garde-fous : on garde le
   **dernier fichier publié** de ce pays, récupéré sur le site en ligne
-  (`FUEL_LIVE_BASE_URL`, défaut `https://lingelo.github.io/fuel-radar/data/`). Si le site est
-  injoignable, repli sur les fichiers du checkout, signalé comme tel. Les autres pays sont publiés.
+  (`FUEL_LIVE_BASE_URL`, défaut `https://lingelo.github.io/fuel-radar/data/`). Les autres pays
+  sont publiés. Si le site est injoignable, les fichiers du checkout restent sur disque mais
+  **rien n'est déployé** (révisé après revue : déployer le checkout ferait reculer le site à
+  mai 2026) ; en local sans site configuré, le checkout est accepté.
+- R1.4 bis Chaque source a une échéance globale (FR 15 min, ES 10, PT 10, archive historique
+  20) en plus du délai par requête : une source qui accepte la connexion sans répondre ne peut
+  plus consommer le timeout du job et empêcher le déploiement des autres pays.
 - R1.5 Un pays en échec rend le run rouge **après** le déploiement des autres (étape finale).
 - R1.6 Le flux PT est récupéré carburant par carburant : un carburant manquant = pays en échec
   (pas de JSON tronqué).
@@ -67,6 +72,10 @@ est visible (run rouge, annotation), sans écraser le dernier bon fichier.
 - R3.2 L'historique est **fusionné** dans le dernier historique publié (et non remplacé), pour
   survivre au changement d'année ; les nouveaux points remplacent ceux de la même date.
 - R3.3 Un échec de l'historique ne bloque pas les prix (annotation, historique précédent gardé).
+  Exception (révisée après revue) : si l'historique publié ne peut pas être restauré, on ne
+  fusionne pas dans la copie du checkout et on ne déploie pas — sinon cette copie deviendrait le
+  « dernier publié » du run suivant (perte définitive au changement d'année).
+- R2.6 Un pays sans fichier de statut (script interrompu) bloque le déploiement.
 
 ### R4 — Fermetures et ruptures (FR)
 - Station sans aucun prix : exclue (comportement réel du flux actuel).
@@ -128,4 +137,5 @@ apps/web/scripts/
 - H1 Le « dernier bon fichier » est celui **publié en ligne**, pas celui du dépôt (périmé).
 - H2 `meta.lastUpdate` = plus ancien des pays (honnête mais pessimiste si un pays reste en panne).
 - H3 Un échec d'historique ou de marques = annotation, pas run rouge ; un échec de pays = run rouge.
+  Données de repli non vérifiables (checkout, statut manquant) = pas de déploiement.
 - H4 Seuils (planchers, ±20 %, 2 %, bornes de prix) choisis d'après les volumes du 30/11/2026.
