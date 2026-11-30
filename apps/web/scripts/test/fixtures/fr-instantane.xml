@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="ISO-8859-1" standalone="yes"?>
+<pdv_liste>
+  <pdv id="5100009" latitude="4493400" longitude="673300" cp="05100" pop="R">
+    <adresse>RN 94</adresse>
+    <ville>Montgenèvre</ville>
+    <horaires automate-24-24="1">
+      <jour id="1" nom="Lundi" ferme="1"/>
+      <jour id="2" nom="Mardi" ferme="1"/>
+      <jour id="3" nom="Mercredi" ferme="1"/>
+      <jour id="4" nom="Jeudi" ferme="1"/>
+      <jour id="5" nom="Vendredi" ferme="1"/>
+      <jour id="6" nom="Samedi" ferme="1"/>
+      <jour id="7" nom="Dimanche" ferme="1"/>
+    </horaires>
+    <services>
+      <service>Automate CB 24/24</service>
+      <service>Bornes électriques</service>
+      <service>Piste poids lourds</service>
+      <service>Station de gonflage</service>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-27 16:11:48" valeur="2.090"/>
+    <prix nom="E85" id="3" maj="2026-11-27 16:11:48" valeur="0.945"/>
+    <prix nom="E10" id="5" maj="2026-11-27 16:11:48" valeur="2.050"/>
+    <prix nom="SP98" id="6" maj="2026-11-27 16:11:48" valeur="2.100"/>
+  </pdv>
+  <pdv id="18200011" latitude="4675200" longitude="241600" cp="18200" pop="A">
+    <adresse>Autoroute A71 - La GazonnièreSens Bourges &#8211; Clermond-Ferrand</adresse>
+    <ville>FARGE ALLICHAMPS</ville>
+    <horaires automate-24-24="">
+      <jour id="1" nom="Lundi" ferme=""/>
+      <jour id="2" nom="Mardi" ferme=""/>
+      <jour id="3" nom="Mercredi" ferme=""/>
+      <jour id="4" nom="Jeudi" ferme=""/>
+      <jour id="5" nom="Vendredi" ferme=""/>
+      <jour id="6" nom="Samedi" ferme=""/>
+      <jour id="7" nom="Dimanche" ferme=""/>
+    </horaires>
+    <services>
+      <service>DAB (Distributeur automatique de billets)</service>
+      <service>Toilettes publiques</service>
+      <service>Espace bébé</service>
+      <service>Restauration à emporter</service>
+      <service>Restauration sur place</service>
+      <service>Boutique alimentaire</service>
+      <service>Boutique non alimentaire</service>
+      <service>Carburant additivé</service>
+      <service>Aire de camping-cars</service>
+      <service>Station de gonflage</service>
+      <service>Piste poids lourds</service>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-26 11:08:00" valeur="2.325"/>
+    <prix nom="GPLc" id="4" maj="2026-11-26 11:08:00" valeur="1.189"/>
+    <prix nom="E10" id="5" maj="2026-11-26 11:08:00" valeur="2.183"/>
+    <prix nom="SP98" id="6" maj="2026-11-26 11:08:00" valeur="2.283"/>
+  </pdv>
+  <pdv id="69700002" latitude="4556000" longitude="481000" cp="69700" pop="R">
+    <adresse>1293 Route de Beaucaire (Ex.45 R.N. 86)</adresse>
+    <ville>LOIRE-SUR-RHôNE</ville>
+    <horaires automate-24-24="">
+      <jour id="1" nom="Lundi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.00"/>
+      </jour>
+      <jour id="2" nom="Mardi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.00"/>
+      </jour>
+      <jour id="3" nom="Mercredi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.00"/>
+      </jour>
+      <jour id="4" nom="Jeudi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.00"/>
+      </jour>
+      <jour id="5" nom="Vendredi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.00"/>
+      </jour>
+      <jour id="6" nom="Samedi" ferme="">
+        <horaire ouverture="07.30" fermeture="12.00"/>
+      </jour>
+      <jour id="7" nom="Dimanche" ferme="1"/>
+    </horaires>
+    <services>
+      <service>Boutique non alimentaire</service>
+      <service>Carburant additivé</service>
+      <service>Station de gonflage</service>
+      <service>Services réparation / entretien</service>
+      <service>Piste poids lourds</service>
+      <service>Toilettes publiques</service>
+      <service>Vente de gaz domestique (Butane, Propane)</service>
+      <service>Vente d'additifs carburants</service>
+    </services>
+  </pdv>
+  <pdv id="20137007" latitude="4160200" longitude="927600" cp="20137" pop="R">
+    <adresse>Station TOTAL - Quartier La Poretta</adresse>
+    <ville>PORTO-VECCHIO</ville>
+    <horaires automate-24-24="1">
+      <jour id="1" nom="Lundi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.30"/>
+      </jour>
+      <jour id="2" nom="Mardi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.30"/>
+      </jour>
+      <jour id="3" nom="Mercredi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.30"/>
+      </jour>
+      <jour id="4" nom="Jeudi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.30"/>
+      </jour>
+      <jour id="5" nom="Vendredi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.30"/>
+      </jour>
+      <jour id="6" nom="Samedi" ferme="">
+        <horaire ouverture="07.00" fermeture="19.30"/>
+      </jour>
+      <jour id="7" nom="Dimanche" ferme="1"/>
+    </horaires>
+    <services>
+      <service>Toilettes publiques</service>
+      <service>Boutique non alimentaire</service>
+      <service>Vente de gaz domestique (Butane, Propane)</service>
+      <service>Lavage automatique</service>
+      <service>Station de gonflage</service>
+      <service>Services réparation / entretien</service>
+      <service>Automate CB 24/24</service>
+      <service>Vente d'additifs carburants</service>
+      <service>Vente de fioul domestique</service>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-19 06:34:24" valeur="2.220"/>
+    <prix nom="SP95" id="2" maj="2026-11-27 06:56:07" valeur="1.990"/>
+  </pdv>
+  <pdv id="20200006" latitude="4272858.526" longitude="945947.796" cp="20200" pop="R">
+    <adresse>37 ROUTE DU CAP</adresse>
+    <ville>SAN-MARTINO-DI-LOTA</ville>
+    <services>
+      <service>Toilettes publiques</service>
+      <service>Relais colis</service>
+      <service>Boutique alimentaire</service>
+      <service>Boutique non alimentaire</service>
+      <service>Vente de gaz domestique (Butane, Propane)</service>
+      <service>Vente de fioul domestique</service>
+      <service>Vente de pétrole lampant</service>
+      <service>Station de gonflage</service>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-14 11:17:19" valeur="2.230"/>
+    <prix nom="SP95" id="2" maj="2026-11-14 11:17:19" valeur="1.990"/>
+  </pdv>
+  <pdv id="24400005" latitude="4503300" longitude="32100" cp="24400" pop="R">
+    <adresse>RN 89 au 50 rue de la paix (entre sortie 12 et 13 Autoroute A89/E70)</adresse>
+    <ville>SAINT-MÉDARD-DE-MUSSIDAN</ville>
+    <horaires automate-24-24="1">
+      <jour id="1" nom="Lundi" ferme=""/>
+      <jour id="2" nom="Mardi" ferme=""/>
+      <jour id="3" nom="Mercredi" ferme=""/>
+      <jour id="4" nom="Jeudi" ferme=""/>
+      <jour id="5" nom="Vendredi" ferme=""/>
+      <jour id="6" nom="Samedi" ferme=""/>
+      <jour id="7" nom="Dimanche" ferme=""/>
+    </horaires>
+    <services>
+      <service>Automate CB 24/24</service>
+      <service>Piste poids lourds</service>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-25 12:30:00" valeur="1.990"/>
+    <prix nom="SP95" id="2" maj="2026-11-23 17:00:00" valeur="1.988"/>
+  </pdv>
+  <pdv id="60350003" latitude="4940400" longitude="300800" cp="60350" pop="R">
+    <adresse>ROUTE DE SOISSONS- RN 31</adresse>
+    <ville>Cuise-la-Motte</ville>
+    <horaires automate-24-24="1">
+      <jour id="1" nom="Lundi" ferme="">
+        <horaire ouverture="06.30" fermeture="20.30"/>
+      </jour>
+      <jour id="2" nom="Mardi" ferme="">
+        <horaire ouverture="06.30" fermeture="20.30"/>
+      </jour>
+      <jour id="3" nom="Mercredi" ferme="">
+        <horaire ouverture="06.30" fermeture="20.30"/>
+      </jour>
+      <jour id="4" nom="Jeudi" ferme="">
+        <horaire ouverture="06.30" fermeture="20.30"/>
+      </jour>
+      <jour id="5" nom="Vendredi" ferme="">
+        <horaire ouverture="06.30" fermeture="20.30"/>
+      </jour>
+      <jour id="6" nom="Samedi" ferme="">
+        <horaire ouverture="08.00" fermeture="20.00"/>
+      </jour>
+      <jour id="7" nom="Dimanche" ferme="">
+        <horaire ouverture="08.00" fermeture="20.00"/>
+      </jour>
+    </horaires>
+    <services>
+      <service>DAB (Distributeur automatique de billets)</service>
+      <service>Boutique alimentaire</service>
+      <service>Carburant additivé</service>
+      <service>Piste poids lourds</service>
+      <service>Station de gonflage</service>
+      <service>Vente de gaz domestique (Butane, Propane)</service>
+      <service>Automate CB 24/24</service>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-30 00:01:00" valeur="1.980"/>
+  </pdv>
+  <!-- SYNTHETIQUE : absent du flux du 30/11/2026, structure copiee des blocs reels ci-dessus.
+       99000001 : prix vide + prix aberrant (17.89) a ecarter, E10 valide garde. -->
+  <pdv id="99000001" latitude="4886000" longitude="234000" cp="75001" pop="R">
+    <adresse>1 Rue de la Fixture</adresse>
+    <ville>Paris</ville>
+    <services>
+    </services>
+    <prix nom="Gazole" id="1" maj="2026-11-29 08:00:00" valeur=""/>
+    <prix nom="SP95" id="2" maj="2026-11-29 08:00:00" valeur="17.89"/>
+    <prix nom="E10" id="5" maj="2026-11-29 08:00:00" valeur="1.799"/>
+  </pdv>
+  <!-- SYNTHETIQUE : fermeture definitive commencee (format documente, attributs type/debut/fin). -->
+  <pdv id="99000002" latitude="4886100" longitude="234100" cp="75002" pop="R">
+    <adresse>2 Rue de la Fixture</adresse>
+    <ville>Paris</ville>
+    <prix nom="Gazole" id="1" maj="2026-09-29 08:00:00" valeur="1.699"/>
+    <fermeture type="D" debut="2026-10-01 00:00:00" fin=""/>
+  </pdv>
+  <!-- SYNTHETIQUE : fermeture temporaire terminee -> station gardee. -->
+  <pdv id="99000003" latitude="4886200" longitude="234200" cp="75003" pop="R">
+    <adresse>3 Rue de la Fixture</adresse>
+    <ville>Paris</ville>
+    <prix nom="Gazole" id="1" maj="2026-11-29 08:00:00" valeur="1.709"/>
+    <fermeture type="T" debut="2026-01-01 00:00:00" fin="2026-01-10 00:00:00"/>
+  </pdv>
+  <!-- SYNTHETIQUE : rupture de Gazole en cours (fin vide) -> Gazole retire ; rupture SP98 terminee -> SP98 garde. -->
+  <pdv id="99000004" latitude="4886300" longitude="234300" cp="75004" pop="R">
+    <adresse>4 Rue de la Fixture</adresse>
+    <ville>Paris</ville>
+    <prix nom="Gazole" id="1" maj="2026-11-29 08:00:00" valeur="1.719"/>
+    <prix nom="SP98" id="6" maj="2026-11-29 08:00:00" valeur="1.919"/>
+    <rupture id="1" nom="Gazole" debut="2026-11-20 00:00:00" fin="" type="temporaire"/>
+    <rupture id="6" nom="SP98" debut="2026-11-01 00:00:00" fin="2026-11-05 00:00:00" type="temporaire"/>
+  </pdv>
+  <!-- SYNTHETIQUE : rupture sur son unique carburant -> plus aucun prix -> station exclue. -->
+  <pdv id="99000005" latitude="4886400" longitude="234400" cp="75005" pop="R">
+    <adresse>5 Rue de la Fixture</adresse>
+    <ville>Paris</ville>
+    <prix nom="E85" id="3" maj="2026-11-29 08:00:00" valeur="0.799"/>
+    <rupture id="3" nom="E85" debut="2026-11-25 00:00:00" fin=""/>
+  </pdv>
+</pdv_liste>

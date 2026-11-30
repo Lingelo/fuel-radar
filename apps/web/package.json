@@ -15,6 +15,7 @@
     "build": "tsc -b && vite build",
     "build:full": "npm run data && npm run build",
     "lint": "eslint .",
+    "test": "node --test \"scripts/test/*.test.mjs\"",
     "preview": "vite preview"
   },
   "dependencies": {
