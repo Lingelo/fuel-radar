@@ -1,0 +1,210 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pipelineConfig } from '../lib/config.mjs';
+import { validateCountry } from '../lib/validate.mjs';
+import { readStatuses, runCountry } from '../lib/publish.mjs';
+import { buildMeta, checkPublication } from '../lib/meta.mjs';
+
+const silent = { log() {}, warn() {}, error() {} };
+const NOW = new Date('2026-11-30T12:00:00Z');
+const LIVE = 'https://live.test/data/';
+
+/** n synthetic stations, ids from `start`. */
+function stations(n, { start = 1, price = 1.8 } = {}) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: start + i, lat: 40 + i * 1e-4, lng: -3 - i * 1e-4, addr: '', city: '', cp: '', fuels: { Gazole: { p: price, d: '2026-11-30' } },
+  }));
+}
+
+// ─── validateCountry ────────────────────────────────────
+
+test('validateCountry accepte un pays cohérent', () => {
+  const v = validateCountry('PT', { 'PT-lisboa': stations(1600) }, { previousStations: 1700 });
+  assert.equal(v.ok, true, v.reasons.join());
+});
+
+test('validateCountry rejette sous le plancher absolu (flux tronqué)', () => {
+  const v = validateCountry('ES', { 'ES-28': stations(800) });
+  assert.equal(v.ok, false);
+  assert.match(v.reasons[0], /below the floor of 5000/);
+});
+
+test('validateCountry rejette un écart > 20 % avec le précédent publié', () => {
+  assert.equal(validateCountry('PT', { 'PT-x': stations(1600) }, { previousStations: 3100 }).ok, false);
+  assert.equal(validateCountry('PT', { 'PT-x': stations(3800) }, { previousStations: 3100 }).ok, false);
+  assert.equal(validateCountry('PT', { 'PT-x': stations(3000) }, { previousStations: 3100 }).ok, true);
+});
+
+test('validateCountry rejette les doublons d’id', () => {
+  const list = stations(1600);
+  const v = validateCountry('PT', { 'PT-a': list, 'PT-b': [list[0]] });
+  assert.equal(v.ok, false);
+  assert.ok(v.reasons.some((r) => /duplicate/.test(r)));
+});
+
+test('validateCountry : quelques prix écartés tolérés, > 2 % = rejet', () => {
+  assert.equal(validateCountry('PT', { x: stations(2000) }, { rejectedPrices: 10 }).ok, true);
+  assert.equal(validateCountry('PT', { x: stations(2000) }, { rejectedPrices: 100 }).ok, false);
+});
+
+test('validateCountry rejette une médiane hors bornes et une station sans prix', () => {
+  // Prices are filtered per line, so a whole feed at 0.3 €/L passes the line
+  // check but not the median one (e.g. a currency or unit change upstream).
+  assert.equal(validateCountry('PT', { x: stations(2000, { price: 0.3 }) }).ok, false);
+  const list = stations(2000);
+  list[5].fuels = {};
+  assert.equal(validateCountry('PT', { x: list }).ok, false);
+});
+
+// ─── runCountry : publication atomique et repli ─────────
+
+let dir;
+let cfg;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'fuel-pipeline-'));
+  cfg = pipelineConfig({ FUEL_DATA_DIR: join(dir, 'data'), FUEL_PIPELINE_DIR: join(dir, 'pipeline'), FUEL_LIVE_BASE_URL: LIVE });
+  // Checkout state: stale July files for PT and a FR file.
+  mkdirSync(cfg.deptDir, { recursive: true });
+  writeFileSync(join(cfg.deptDir, 'PT-lisboa.json'), JSON.stringify(stations(5, { start: 200_000_001 })));
+  writeFileSync(join(cfg.deptDir, 'PT-gone.json'), JSON.stringify(stations(1, { start: 200_009_999 })));
+  writeFileSync(join(cfg.deptDir, '75.json'), JSON.stringify(stations(3)));
+  writeFileSync(join(cfg.dataDir, 'dept-bbox.json'), JSON.stringify({ '75': [1, 2, 3, 4], 'PT-lisboa': [0, 0, 0, 0], 'PT-gone': [0, 0, 0, 0] }));
+  writeFileSync(join(cfg.dataDir, 'meta.json'), JSON.stringify({ lastUpdate: '2026-05-01T19:48:48.644Z' }));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** Fake GitHub Pages serving the last publication. */
+function liveSite(files) {
+  const calls = [];
+  const impl = async (url) => {
+    calls.push(url);
+    const path = url.slice(LIVE.length);
+    if (!(path in files)) return new Response('Not Found', { status: 404 });
+    return new Response(JSON.stringify(files[path]), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  return { impl, calls };
+}
+const deadSite = async () => { throw new TypeError('fetch failed'); };
+const opts = (fetchImpl) => ({ cfg, fetchImpl, log: silent, now: NOW, sleep: async () => {} });
+const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+
+test('pays valide : fichiers remplacés, fichiers obsolètes du pays supprimés, bbox des autres pays conservée', async () => {
+  const live = liveSite({ 'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { PT: { stations: 1700, lastUpdate: '2026-11-29T10:00:00Z' } } } });
+  const fresh = { 'PT-lisboa': stations(900, { start: 200_000_001 }), 'PT-porto': stations(800, { start: 200_100_001 }) };
+  const st = await runCountry('PT', async () => ({ groups: fresh, stats: {} }), opts(live.impl));
+
+  assert.equal(st.status, 'ok');
+  assert.equal(st.stations, 1700);
+  assert.equal(st.lastUpdate, NOW.toISOString());
+  assert.deepEqual(readdirSync(cfg.deptDir).sort(), ['75.json', 'PT-lisboa.json', 'PT-porto.json']);
+  assert.equal(readJson(join(cfg.deptDir, 'PT-porto.json')).length, 800);
+  const bbox = readJson(join(cfg.dataDir, 'dept-bbox.json'));
+  assert.deepEqual(bbox['75'], [1, 2, 3, 4]);
+  assert.ok(bbox['PT-porto'] && !bbox['PT-gone']);
+  assert.equal(existsSync(cfg.stagingDir), false, 'staging nettoyé');
+});
+
+test('source principale en panne : dernier publié restauré depuis le site, statut stale, run signalé', async () => {
+  const livePt = stations(1600, { start: 200_000_001 });
+  const live = liveSite({
+    'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { PT: { stations: 1600, lastUpdate: '2026-11-29T08:00:00Z' } } },
+    'dept-bbox.json': { '75': [9, 9, 9, 9], 'PT-lisboa': [38, 39, -10, -9] },
+    'departments/PT-lisboa.json': livePt,
+  });
+  const st = await runCountry('PT', async () => { throw new Error('HTTP 503 for DGEG'); }, opts(live.impl));
+
+  assert.equal(st.status, 'stale');
+  assert.equal(st.source, 'live');
+  assert.equal(st.lastUpdate, '2026-11-29T08:00:00Z', 'date du dernier bon, pas maintenant');
+  assert.match(st.error, /503/);
+  assert.deepEqual(readJson(join(cfg.deptDir, 'PT-lisboa.json')), livePt, 'pas les fichiers de juillet du checkout');
+  assert.equal(existsSync(join(cfg.deptDir, 'PT-gone.json')), false);
+  const bbox = readJson(join(cfg.dataDir, 'dept-bbox.json'));
+  assert.deepEqual(bbox['PT-lisboa'], [38, 39, -10, -9]);
+  assert.deepEqual(bbox['75'], [1, 2, 3, 4], 'bbox FR locale intacte');
+  assert.equal(readStatuses(cfg).PT.status, 'stale');
+});
+
+test('flux tronqué rejeté par les garde-fous : on ne publie pas ce pays', async () => {
+  const live = liveSite({
+    'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { PT: { stations: 1600, lastUpdate: '2026-11-29T10:00:00Z' } } },
+    'dept-bbox.json': { 'PT-lisboa': [38, 39, -10, -9] },
+    'departments/PT-lisboa.json': stations(1600, { start: 200_000_001 }),
+  });
+  const st = await runCountry('PT', async () => ({ groups: { 'PT-lisboa': stations(1500, { start: 200_000_001 }).slice(0, 40) }, stats: {} }), opts(live.impl));
+  assert.equal(st.status, 'stale');
+  assert.match(st.error, /below the floor/);
+  assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 1600);
+});
+
+test('site en ligne injoignable : fichiers du checkout gardés, source « checkout », date pessimiste', async () => {
+  const st = await runCountry('PT', async () => { throw new Error('DGEG down'); }, opts(deadSite));
+  assert.equal(st.status, 'stale');
+  assert.equal(st.source, 'checkout');
+  assert.equal(st.lastUpdate, '2026-05-01T19:48:48.644Z');
+  assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 5);
+});
+
+test('restauration partielle impossible (un fichier en 404) : rien n’est mélangé', async () => {
+  const live = liveSite({
+    'meta.json': { lastUpdate: '2026-11-29T10:00:00Z' },
+    'dept-bbox.json': { 'PT-lisboa': [0, 0, 0, 0], 'PT-porto': [0, 0, 0, 0] },
+    'departments/PT-lisboa.json': stations(10, { start: 200_000_001 }),
+  });
+  const st = await runCountry('PT', async () => { throw new Error('down'); }, opts(live.impl));
+  assert.equal(st.source, 'checkout');
+  assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 5);
+});
+
+// ─── meta.json ──────────────────────────────────────────
+
+test('buildMeta : lastUpdate = plus ancien des pays, détail par pays, contrat conservé', () => {
+  const meta = buildMeta({
+    statuses: {
+      FR: { status: 'ok', lastUpdate: '2026-11-30T12:00:00.000Z', stations: 9623 },
+      ES: { status: 'stale', lastUpdate: '2026-11-29T08:00:00.000Z', stations: 11370, source: 'live' },
+      PT: { status: 'ok', lastUpdate: '2026-11-30T12:01:00.000Z', stations: 3122 },
+    },
+    previousMeta: { lastUpdate: '2026-11-29T08:00:00Z' },
+    now: NOW,
+  });
+  assert.equal(meta.lastUpdate, '2026-11-29T08:00:00.000Z');
+  assert.equal(meta.generatedAt, NOW.toISOString());
+  assert.deepEqual(meta.countries.ES, { lastUpdate: '2026-11-29T08:00:00.000Z', stations: 11370, status: 'stale' });
+});
+
+test('buildMeta : statut absent (script planté) → valeurs précédentes, statut unknown', () => {
+  const meta = buildMeta({
+    statuses: { FR: { status: 'ok', lastUpdate: NOW.toISOString(), stations: 9000 } },
+    previousMeta: { lastUpdate: '2026-11-28T00:00:00Z', countries: { ES: { lastUpdate: '2026-11-27T00:00:00Z', stations: 11000 } } },
+    now: NOW,
+  });
+  assert.equal(meta.countries.ES.status, 'unknown');
+  assert.equal(meta.countries.ES.lastUpdate, '2026-11-27T00:00:00Z');
+  assert.equal(meta.countries.PT.lastUpdate, '2026-11-28T00:00:00Z');
+  assert.equal(meta.lastUpdate, '2026-11-27T00:00:00Z');
+});
+
+test('checkPublication : cohérence bbox ↔ fichiers, doublons entre pays, meta lisible', () => {
+  writeFileSync(join(cfg.dataDir, 'meta.json'), JSON.stringify({ lastUpdate: NOW.toISOString() }));
+  rmSync(join(cfg.deptDir, 'PT-gone.json'));
+  writeFileSync(join(cfg.deptDir, 'ES-28.json'), JSON.stringify(stations(2, { start: 100_000_001 })));
+  writeFileSync(join(cfg.dataDir, 'dept-bbox.json'), JSON.stringify({ '75': [1, 2, 3, 4], 'ES-28': [0, 0, 0, 0], 'PT-lisboa': [0, 0, 0, 0] }));
+  assert.deepEqual(checkPublication(cfg, { now: NOW }).errors, []);
+
+  writeFileSync(join(cfg.deptDir, 'PT-dup.json'), JSON.stringify(stations(1)));
+  writeFileSync(join(cfg.deptDir, 'PT-empty.json'), '[]');
+  writeFileSync(join(cfg.dataDir, 'dept-bbox.json'), JSON.stringify({ '75': [1, 2, 3, 4], 'ES-28': [0, 0, 0, 0], 'PT-lisboa': [0, 0, 0, 0], 'PT-missing': [0, 0, 0, 0] }));
+  const { errors } = checkPublication(cfg, { now: NOW });
+  assert.ok(errors.some((e) => /PT-missing/.test(e)), 'clé bbox sans fichier');
+  assert.ok(errors.some((e) => /PT-empty/.test(e)), 'fichier vide');
+  assert.ok(errors.some((e) => /duplicate/i.test(e)), 'id 1 en FR et PT');
+});
+
+test('checkPublication : meta.json absent ou illisible = erreur', () => {
+  writeFileSync(join(cfg.dataDir, 'meta.json'), '{oops');
+  assert.ok(checkPublication(cfg, { now: NOW }).errors.some((e) => /meta\.json/.test(e)));
+});
