@@ -21,6 +21,18 @@ export const COUNT_RATIO = Object.freeze({ min: 0.8, max: 1.2 });
 /** Max share of price lines dropped by the parsers. */
 export const MAX_REJECTED_PRICE_RATIO = 0.02;
 
+/**
+ * Escape hatch for a LEGITIMATE lasting change of a feed's size (new
+ * coverage, new fuel): without it the ±20 % guard would reject that country
+ * on every run, since the baseline is the last published count. Set
+ * FUEL_ACCEPT_COUNT_CHANGE=PT (comma-separated) for ONE manual run; it skips
+ * the ratio check only — floor, prices, median and duplicates still apply.
+ */
+export function acceptedCountChanges(env = process.env) {
+  const known = new Set(Object.keys(MIN_STATIONS));
+  return new Set(String(env.FUEL_ACCEPT_COUNT_CHANGE ?? '').split(',').map((c) => c.trim().toUpperCase()).filter((c) => known.has(c)));
+}
+
 export function isPlausiblePrice(p) {
   return typeof p === 'number' && Number.isFinite(p) && p >= PRICE_BOUNDS.min && p <= PRICE_BOUNDS.max;
 }
@@ -61,10 +73,10 @@ export function summarizeGroups(groups) {
  * Decide whether a freshly parsed country may replace the published one.
  * @param {'FR'|'ES'|'PT'} country
  * @param {Record<string, object[]>} groups
- * @param {{ previousStations?: number|null, rejectedPrices?: number }} context
+ * @param {{ previousStations?: number|null, rejectedPrices?: number, acceptCountChange?: boolean }} context
  * @returns {{ ok: boolean, reasons: string[], summary: ReturnType<typeof summarizeGroups> }}
  */
-export function validateCountry(country, groups, { previousStations = null, rejectedPrices = 0 } = {}) {
+export function validateCountry(country, groups, { previousStations = null, rejectedPrices = 0, acceptCountChange = false } = {}) {
   const summary = summarizeGroups(groups);
   const reasons = [];
   const floor = MIN_STATIONS[country] ?? 1;
@@ -72,7 +84,7 @@ export function validateCountry(country, groups, { previousStations = null, reje
   if (summary.stations < floor) {
     reasons.push(`${summary.stations} stations, below the floor of ${floor}`);
   }
-  if (Number.isFinite(previousStations) && previousStations > 0) {
+  if (!acceptCountChange && Number.isFinite(previousStations) && previousStations > 0) {
     const ratio = summary.stations / previousStations;
     if (ratio < COUNT_RATIO.min || ratio > COUNT_RATIO.max) {
       reasons.push(`${summary.stations} stations vs ${previousStations} previously (×${ratio.toFixed(2)}, allowed ${COUNT_RATIO.min}–${COUNT_RATIO.max})`);

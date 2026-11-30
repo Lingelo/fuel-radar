@@ -7,6 +7,16 @@ on:
     # workflow_dispatch every 2 h; keep both.
     - cron: '0 */2 * * *'
   workflow_dispatch: # Manual / external trigger (NAS)
+    inputs:
+      accept_count_change:
+        description: >-
+          Countries (e.g. "PT" or "ES,PT") whose station count may differ by
+          more than 20 % from the last publication, for THIS run only. Use
+          after checking the feed changed for a legitimate reason. Leave empty
+          for the scheduled/NAS runs.
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -59,9 +69,14 @@ jobs:
       # stays green so the other countries are still deployed.
       - name: Generate fuel data (France)
         run: node scripts/process-data.mjs
+        env:
+          # Passed through env, never interpolated into the script.
+          FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
 
       - name: Generate fuel data (Spain & Portugal)
         run: node scripts/process-data-iberia.mjs
+        env:
+          FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
 
       - name: Generate price history (national + per-station)
         run: node scripts/generate-history.mjs --bootstrap

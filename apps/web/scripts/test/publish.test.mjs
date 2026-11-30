@@ -38,6 +38,16 @@ test('validateCountry rejette un écart > 20 % avec le précédent publié', () 
   assert.equal(validateCountry('PT', { 'PT-x': stations(3000) }, { previousStations: 3100 }).ok, true);
 });
 
+test('soupape FUEL_ACCEPT_COUNT_CHANGE : saute seulement le ratio, pas le plancher', async () => {
+  const { acceptedCountChanges } = await import('../lib/validate.mjs');
+  assert.deepEqual([...acceptedCountChanges({ FUEL_ACCEPT_COUNT_CHANGE: 'pt, ES ,xx' })].sort(), ['ES', 'PT']);
+  assert.equal(acceptedCountChanges({}).size, 0);
+  const grown = { 'PT-x': stations(4000) };
+  assert.equal(validateCountry('PT', grown, { previousStations: 3100 }).ok, false);
+  assert.equal(validateCountry('PT', grown, { previousStations: 3100, acceptCountChange: true }).ok, true);
+  assert.equal(validateCountry('PT', { x: stations(100) }, { previousStations: 3100, acceptCountChange: true }).ok, false, 'plancher toujours appliqué');
+});
+
 test('validateCountry rejette les doublons d’id', () => {
   const list = stations(1600);
   const v = validateCountry('PT', { 'PT-a': list, 'PT-b': [list[0]] });

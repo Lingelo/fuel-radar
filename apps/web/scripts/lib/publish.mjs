@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, r
 import { join } from 'node:path';
 import { countryOfKey } from './config.mjs';
 import { fetchJson } from './http.mjs';
-import { validateCountry } from './validate.mjs';
+import { acceptedCountChanges, validateCountry } from './validate.mjs';
 
 export function readJsonFile(path, fallback = null) {
   try {
@@ -210,7 +210,9 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
     // A produce() that completed is valid even if the deadline fired during
     // an optional step it absorbed (e.g. Overpass → cached brands).
     const { groups, stats = {} } = await produce({ signal: deadline });
-    const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0 });
+    const acceptCountChange = acceptedCountChanges().has(country);
+    if (acceptCountChange) annotate('warning', `${country}: station-count ratio check skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
+    const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
     if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
     swapCountryFiles(cfg, country, groups);
     status = { country, status: 'ok', lastUpdate: now.toISOString(), stations: verdict.summary.stations, departments: verdict.summary.departments, stats };
