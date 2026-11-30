@@ -2,7 +2,7 @@
 
 Comparateur de prix des carburants (France, Espagne, Portugal) alimenté par les données
 ouvertes officielles. Ce dépôt regroupe deux applications qui partagent la **même source de
-données** : des fichiers JSON statiques régénérés toutes les 2 h et servis par GitHub Pages.
+données** : des fichiers JSON statiques régénérés environ toutes les 2 h et servis par GitHub Pages.
 
 ## Structure
 
@@ -29,6 +29,9 @@ cd apps/web && npm install && npm run dev
 ## Déploiement
 
 `apps/web` est déployé sur GitHub Pages via GitHub Actions
-([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) ; la data est rafraîchie toutes
-les 2 h ([`.github/workflows/update-data.yml`](.github/workflows/update-data.yml)). Le
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) ; la data est rafraîchie environ
+toutes les 2 h ([`.github/workflows/update-data.yml`](.github/workflows/update-data.yml),
+planification GitHub + déclencheur externe `workflow_dispatch`, car le cron GitHub seul ne
+passe que toutes les 7 à 10 h). L'heure affichée dans l'app vient de `meta.json`. La CI
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) lance lint, tests et build sur chaque PR. Le
 sous-chemin publié reste `https://lingelo.github.io/fuel-radar/`.

@@ -3,7 +3,7 @@ import { invalidateHistory, invalidateStations } from '../lib/data';
 
 /** Hidden for at least this long → refresh when the app comes back. */
 const STALE_AFTER_HIDDEN_MS = 60_000;
-/** Data is regenerated every 2 h; refresh an app left open on screen this often. */
+/** Data is regenerated roughly every 2 h (see meta.json for the real time); refresh an app left open on screen this often. */
 const MAX_AGE_MS = 30 * 60_000;
 const CHECK_INTERVAL_MS = 60_000;
 

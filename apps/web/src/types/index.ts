@@ -47,8 +47,22 @@ export interface Station {
   fuels: Partial<Record<FuelType, FuelPrice>>;
 }
 
+export type CountryCode = 'FR' | 'ES' | 'PT';
+
+export interface CountryMeta {
+  lastUpdate: string | null;
+  stations: number | null;
+  /** 'ok' = refreshed by the last run; 'stale' = source down, last known prices kept. */
+  status: 'ok' | 'stale' | 'unknown';
+}
+
+/** public/data/meta.json — written by scripts/finalize-meta.mjs. */
 export interface MetaData {
+  /** Oldest update among the countries: never claims more freshness than the data has. */
   lastUpdate: string;
+  generatedAt?: string;
+  /** Absent from metas published before 30/11/2026. */
+  countries?: Partial<Record<CountryCode, CountryMeta>>;
 }
 
 /** Per-station price history: stationId -> fuel -> [epoch, price][] */
