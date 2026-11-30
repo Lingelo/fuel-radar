@@ -2,22 +2,65 @@ name: Update Fuel Data
 
 on:
   schedule:
-    # Every 2 hours
-    - cron: '0 */2 * * *'
-  workflow_dispatch: # Manual trigger
+    # Target: fresh data every ~2 h, GitHub only (no external trigger).
+    # GitHub delays or drops scheduled runs under load, worst at minute 0
+    # (observed: one run every 7–10 h with '0 */2 * * *' in Nov 2026). So we
+    # ask often, at off-peak minutes, and the `freshness` job skips the run
+    # when the live publication is less than 100 min old.
+    - cron: '17 * * * *'
+    - cron: '47 * * * *'
+  workflow_dispatch: # Manual trigger (always runs, no freshness skip)
+    inputs:
+      accept_count_change:
+        description: >-
+          Countries (e.g. "PT" or "ES,PT") whose station count may differ by
+          more than 20 % from the last publication, for THIS run only. Use
+          after checking the feed changed for a legitimate reason. Leave empty
+          for regular runs.
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
   pages: write
   id-token: write
 
+# Shared with deploy.yml. cancel-in-progress: false — the INCOMING run decides
+# whether to cancel the running one, and cancelling a run between the Pages
+# upload and the deploy (or mid commit/push) leaves things half done. GitHub
+# keeps at most one pending run per group: an older pending run is replaced
+# (shown as "cancelled", not "failed").
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  update-and-deploy:
+  # Scheduled runs only: skip when the live meta.json is recent enough.
+  # Any doubt (fetch error, unreadable date) => run.
+  freshness:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - id: check
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          last=$(curl -fsS --max-time 20 "https://lingelo.github.io/fuel-radar/data/meta.json?t=$(date +%s)" | jq -r '.lastUpdate // empty' 2>/dev/null || true)
+          ts=$(date -d "$last" +%s 2>/dev/null || echo 0)
+          age=$(( ( $(date +%s) - ts ) / 60 ))
+          echo "Live lastUpdate: ${last:-unknown} (${age} min ago)"
+          if [ "$ts" -gt 0 ] && [ "$age" -lt 100 ]; then echo "due=false" >> "$GITHUB_OUTPUT"; else echo "due=true" >> "$GITHUB_OUTPUT"; fi
+
+  update-and-deploy:
+    needs: freshness
+    if: needs.freshness.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    # Worst case with every source hanging: FR 15 + ES 10 + PT 10 min (script
+    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min.
+    timeout-minutes: 90
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
     # whose relative paths now resolve under apps/web. `uses:` actions ignore
@@ -27,23 +70,36 @@ jobs:
         working-directory: apps/web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: apps/web/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate fuel data
+      # Data scripts are unit-tested; never publish with a broken pipeline.
+      - name: Test data pipeline
+        run: npm test
+
+      # Each country is validated and published on its own. A source that is
+      # down or fails the guards keeps its last published files (fetched from
+      # the live site) and is reported by the last step — the step itself
+      # stays green so the other countries are still deployed.
+      - name: Generate fuel data (France)
         run: node scripts/process-data.mjs
+        env:
+          # Passed through env, never interpolated into the script.
+          FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
 
       - name: Generate fuel data (Spain & Portugal)
         run: node scripts/process-data-iberia.mjs
+        env:
+          FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
 
       - name: Generate price history (national + per-station)
         run: node scripts/generate-history.mjs --bootstrap
@@ -53,34 +109,60 @@ jobs:
       - name: Append per-country daily averages
         run: node scripts/generate-history-countries.mjs
 
-      - name: Commit brands cache and country history if changed
-        id: commit
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add brands-cache.json public/data/history-countries.json
-          if git diff --staged --quiet; then
-            echo "No brand or history changes"
-          else
-            git commit -m "chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            git push
-          fi
+      # meta.json (lastUpdate = oldest country) + whole-publication checks.
+      # Fails on a structural problem: nothing is deployed, the site keeps
+      # the previous publication.
+      - name: Finalize meta.json and check publication
+        run: node scripts/finalize-meta.mjs
 
       - name: Build
         run: npm run build
         env:
           # Same opt-in MapTiler injection as deploy.yml — keeps cron and
           # push-deploy in sync so the FR-tile path is identical whether
-          # the deploy was triggered by main push or the 2h cron. When
+          # the deploy was triggered by main push or the scheduled run. When
           # the secret is absent (current state), BaseTileLayer falls
           # back to CARTO automatically — no error.
           VITE_MAPTILER_KEY: ${{ secrets.MAPTILER_KEY }}
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: apps/web/dist
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+
+      # After the deploy on purpose: a push race with a human commit must not
+      # block the publication. Rebase-and-retry once; a lost day point is
+      # re-added by the next run (one point per calendar day).
+      - name: Commit brands cache and country history if changed
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add brands-cache.json public/data/history-countries.json
+          if git diff --staged --quiet; then
+            echo "No brand or history changes"
+            exit 0
+          fi
+          git commit -m "chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for attempt in 1 2 3; do
+            if [ "$attempt" -gt 1 ]; then
+              echo "Push rejected — rebasing on the remote branch (attempt $attempt)"
+              # --autostash: the regenerated data files are tracked but not committed.
+              if ! git pull --rebase --autostash; then
+                git rebase --abort || true
+                break
+              fi
+            fi
+            if git push; then exit 0; fi
+          done
+          echo "::warning::Could not push the brands cache / country history; the next run will retry."
+          exit 1
+
+      # Red run when a country's prices could not be refreshed, AFTER the
+      # other countries were deployed.
+      - name: Report failed sources
+        run: node scripts/finalize-meta.mjs --check-sources

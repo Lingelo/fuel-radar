@@ -1,0 +1,242 @@
+/**
+ * Per-country publication: validate, then swap files atomically; on any
+ * failure keep the LAST PUBLISHED files of that country.
+ *
+ * "Last published" means the live site, not the checkout: the data files
+ * tracked by git are a months-old snapshot (only brands-cache.json and
+ * history-countries.json are committed back by CI). Publishing them as a
+ * fallback would show stale prices as fresh. The checkout is used only when
+ * the live site itself cannot be reached, and the status says so.
+ */
+
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync, copyFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { countryOfKey } from './config.mjs';
+import { fetchJson } from './http.mjs';
+import { acceptedCountChanges, validateCountry } from './validate.mjs';
+
+export function readJsonFile(path, fallback = null) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+/** Write via a temp file + rename so a reader never sees a half-written file. */
+export function writeJsonAtomic(path, value) {
+  const tmp = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(value));
+  renameSync(tmp, path);
+}
+
+function moveFile(from, to) {
+  try {
+    renameSync(from, to);
+  } catch (err) {
+    if (err.code !== 'EXDEV') throw err;
+    copyFileSync(from, to); // FUEL_PIPELINE_DIR on another filesystem
+    rmSync(from);
+  }
+}
+
+export function computeBbox(deptStations) {
+  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+  for (const s of deptStations) {
+    if (s.lat < minLat) minLat = s.lat;
+    if (s.lat > maxLat) maxLat = s.lat;
+    if (s.lng < minLng) minLng = s.lng;
+    if (s.lng > maxLng) maxLng = s.lng;
+  }
+  if (!Number.isFinite(minLat)) return null;
+  const r = (n) => Math.round(n * 1000) / 1000;
+  return [r(minLat), r(maxLat), r(minLng), r(maxLng)];
+}
+
+/** Run `fn` over `items` with at most `limit` in flight. */
+export async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+/**
+ * Previous publication's meta.json: live site first, checkout second.
+ * @returns {Promise<{ meta: object|null, source: 'live'|'local'|null }>}
+ */
+export async function fetchPreviousMeta(cfg, { fetchImpl = fetch, log = console, sleep } = {}) {
+  if (cfg.liveBaseUrl) {
+    try {
+      const meta = await fetchJson(`${cfg.liveBaseUrl}meta.json`, { fetchImpl, log, sleep, attempts: 2, baseDelayMs: 3000, timeoutMs: 30_000 });
+      if (meta && typeof meta === 'object') return { meta, source: 'live' };
+    } catch (err) {
+      log.warn(`  previous meta.json unavailable from the live site (${err.message}) — using the checkout copy`);
+    }
+  }
+  const local = readJsonFile(join(cfg.dataDir, 'meta.json'));
+  return local ? { meta: local, source: 'local' } : { meta: null, source: null };
+}
+
+/** { stations, lastUpdate } of a country in a previous meta.json (older metas only have lastUpdate). */
+export function previousCountryInfo(meta, country) {
+  const c = meta?.countries?.[country];
+  return {
+    stations: Number.isFinite(c?.stations) ? c.stations : null,
+    lastUpdate: c?.lastUpdate ?? meta?.lastUpdate ?? null,
+  };
+}
+
+function countLocalStations(cfg, country) {
+  if (!existsSync(cfg.deptDir)) return 0;
+  let n = 0;
+  for (const f of readdirSync(cfg.deptDir)) {
+    if (!f.endsWith('.json') || countryOfKey(f) !== country) continue;
+    const list = readJsonFile(join(cfg.deptDir, f), []);
+    if (Array.isArray(list)) n += list.length;
+  }
+  return n;
+}
+
+/**
+ * Atomically replace a country's department files and its dept-bbox entries.
+ * Files are staged first; the live directory is only touched once every file
+ * is written, and other countries' files and bbox keys are never modified.
+ * @param {Record<string, object[]>} groups
+ * @param {Record<string, number[]>} [bboxOverride] bbox entries to use instead of recomputing
+ */
+export function swapCountryFiles(cfg, country, groups, bboxOverride) {
+  const staging = join(cfg.stagingDir, country);
+  rmSync(staging, { recursive: true, force: true });
+  mkdirSync(staging, { recursive: true });
+  mkdirSync(cfg.deptDir, { recursive: true });
+  try {
+    const bboxes = {};
+    for (const [dept, list] of Object.entries(groups)) {
+      if (countryOfKey(dept) !== country) throw new Error(`key ${dept} does not belong to ${country}`);
+      writeFileSync(join(staging, `${dept}.json`), JSON.stringify(list));
+      const bb = bboxOverride ? bboxOverride[dept] : computeBbox(list);
+      if (bb) bboxes[dept] = bb;
+    }
+
+    const fresh = new Set(Object.keys(groups).map((d) => `${d}.json`));
+    for (const file of readdirSync(cfg.deptDir)) {
+      if (file.endsWith('.json') && countryOfKey(file) === country && !fresh.has(file)) rmSync(join(cfg.deptDir, file));
+    }
+    for (const file of fresh) moveFile(join(staging, file), join(cfg.deptDir, file));
+
+    const bboxPath = join(cfg.dataDir, 'dept-bbox.json');
+    const existing = readJsonFile(bboxPath, {}) ?? {};
+    for (const key of Object.keys(existing)) if (countryOfKey(key) === country) delete existing[key];
+    writeJsonAtomic(bboxPath, { ...existing, ...bboxes });
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+    try { rmdirSync(cfg.stagingDir); } catch { /* other countries still staging, or already gone */ }
+  }
+}
+
+/**
+ * Fetch every department file of `country` from the live site, all or nothing.
+ * @returns {Promise<{ groups: Record<string, object[]>, bbox: Record<string, number[]> }>}
+ */
+export async function fetchLiveCountry(cfg, country, { fetchImpl = fetch, log = console, sleep } = {}) {
+  if (!cfg.liveBaseUrl) throw new Error('live site disabled (FUEL_LIVE_BASE_URL empty)');
+  const http = { fetchImpl, log, sleep, attempts: 3, baseDelayMs: 3000, timeoutMs: 60_000 };
+  const liveBbox = await fetchJson(`${cfg.liveBaseUrl}dept-bbox.json`, http);
+  const keys = Object.keys(liveBbox ?? {}).filter((k) => countryOfKey(k) === country);
+  if (keys.length === 0) throw new Error(`live dept-bbox.json lists no ${country} department`);
+  const lists = await mapLimit(keys, 8, async (key) => {
+    const list = await fetchJson(`${cfg.liveBaseUrl}departments/${encodeURIComponent(key)}.json`, http);
+    if (!Array.isArray(list)) throw new Error(`live departments/${key}.json is not an array`);
+    return list;
+  });
+  const groups = {};
+  const bbox = {};
+  keys.forEach((k, i) => { groups[k] = lists[i]; bbox[k] = liveBbox[k]; });
+  return { groups, bbox };
+}
+
+export function writeStatus(cfg, name, status) {
+  mkdirSync(cfg.statusDir, { recursive: true });
+  writeJsonAtomic(join(cfg.statusDir, `${name}.json`), { ...status, writtenAt: new Date().toISOString() });
+}
+
+/**
+ * Status files of the current run. Older ones (a previous local run) are
+ * ignored so they cannot vouch for data this run did not produce.
+ */
+export function readStatuses(cfg, { now = new Date(), maxAgeMs = 6 * 3600_000 } = {}) {
+  const out = {};
+  if (!existsSync(cfg.statusDir)) return out;
+  for (const f of readdirSync(cfg.statusDir)) {
+    if (!f.endsWith('.json')) continue;
+    const st = readJsonFile(join(cfg.statusDir, f));
+    const written = Date.parse(st?.writtenAt ?? '');
+    if (st && Number.isFinite(written) && now.getTime() - written <= maxAgeMs) out[f.slice(0, -5)] = st;
+  }
+  return out;
+}
+
+/** GitHub Actions annotation (plain log line elsewhere). */
+export function annotate(level, message, log = console) {
+  const line = process.env.GITHUB_ACTIONS ? `::${level}::${message}` : `[${level}] ${message}`;
+  (level === 'error' ? log.error ?? log.warn : log.warn).call(log, line);
+}
+
+/**
+ * Produce → validate → publish one country; on failure, restore its last
+ * published files. Never throws for a source failure: the status file records
+ * it and finalize-meta.mjs --check-sources turns it into a red run after deploy.
+ *
+ * @param {'FR'|'ES'|'PT'} country
+ * @param {(ctx: { signal: AbortSignal }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number } }>} produce
+ *   must pass `signal` to its requests: it aborts at `deadlineMs`, so a source
+ *   that accepts connections but never answers cannot eat the job's timeout
+ *   (and with it the deployment of the other countries).
+ */
+export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log = console, now = new Date(), sleep, deadlineMs = 12 * 60_000 } = {}) {
+  const { meta: previousMeta } = await fetchPreviousMeta(cfg, { fetchImpl, log, sleep });
+  const previous = previousCountryInfo(previousMeta, country);
+
+  let status;
+  const deadline = AbortSignal.timeout(deadlineMs);
+  try {
+    // A produce() that completed is valid even if the deadline fired during
+    // an optional step it absorbed (e.g. Overpass → cached brands).
+    const { groups, stats = {} } = await produce({ signal: deadline });
+    const acceptCountChange = acceptedCountChanges().has(country);
+    if (acceptCountChange) annotate('warning', `${country}: station-count ratio check skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
+    const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
+    if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
+    swapCountryFiles(cfg, country, groups);
+    status = { country, status: 'ok', lastUpdate: now.toISOString(), stations: verdict.summary.stations, departments: verdict.summary.departments, stats };
+    log.log(`${country}: published ${verdict.summary.stations} stations in ${verdict.summary.departments} departments.`);
+  } catch (cause) {
+    const err = deadline.aborted ? new Error(`source deadline of ${Math.round(deadlineMs / 1000)} s exceeded (${cause.message})`) : cause;
+    annotate('error', `${country} prices not updated — ${err.message}`, log);
+    let source = 'checkout';
+    let stations = null;
+    // The checkout files are only as fresh as the checkout's own meta.json.
+    let lastUpdate = previousCountryInfo(readJsonFile(join(cfg.dataDir, 'meta.json')), country).lastUpdate ?? previous.lastUpdate;
+    try {
+      const live = await fetchLiveCountry(cfg, country, { fetchImpl, log, sleep });
+      swapCountryFiles(cfg, country, live.groups, live.bbox);
+      source = 'live';
+      lastUpdate = previous.lastUpdate;
+      stations = Object.values(live.groups).reduce((n, l) => n + l.length, 0);
+      log.warn(`${country}: kept the last published files (${stations} stations from the live site).`);
+    } catch (restoreErr) {
+      stations = countLocalStations(cfg, country);
+      annotate('warning', `${country}: live site unavailable (${restoreErr.message}) — keeping the checkout files (${stations} stations), which may be old`, log);
+    }
+    status = { country, status: 'stale', source, lastUpdate, stations, error: err.message };
+  }
+  writeStatus(cfg, country, status);
+  return status;
+}

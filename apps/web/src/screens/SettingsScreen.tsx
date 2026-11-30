@@ -10,6 +10,9 @@ import { Icon } from '../components/Icon';
 import { InstallButton } from '../components/InstallButton';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { donateUrl } from '../lib/donate';
+import type { CountryCode, MetaData } from '../types';
+
+const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
 
 export function SettingsScreen() {
   const s = useSettings();
@@ -17,7 +20,7 @@ export function SettingsScreen() {
   const f = useFilters();
   const foregroundVersion = useForegroundRefresh();
   const permission = useGeolocationPermission();
-  const [lastUpdate, setLastUpdate] = useState<string | null>(null);
+  const [meta, setMeta] = useState<MetaData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   // Re-fetch meta every mount + every time the app returns to foreground.
@@ -26,12 +29,20 @@ export function SettingsScreen() {
   useEffect(() => {
     let cancelled = false;
     fetchMeta().then((m) => {
-      if (!cancelled && m) setLastUpdate(m.lastUpdate);
+      if (!cancelled && m) setMeta(m);
     });
     return () => {
       cancelled = true;
     };
   }, [foregroundVersion]);
+
+  const lastUpdate = meta?.lastUpdate ?? null;
+  // Per-country detail only when a country lags behind: lastUpdate is the
+  // oldest of the three, so a single source outage would otherwise make the
+  // whole app look stale without saying which country is concerned.
+  const lagging = (Object.keys(COUNTRY_KEYS) as CountryCode[]).filter(
+    (c) => meta?.countries?.[c] && meta.countries[c]!.status !== 'ok',
+  );
 
   const refreshLocation = async () => {
     setRefreshing(true);
@@ -244,6 +255,24 @@ export function SettingsScreen() {
               {lastUpdate ? timeAgo(lastUpdate) : '—'}
             </span>
           </div>
+          {lagging.length > 0 && (
+            <div className="px-2 pt-1 space-y-1" role="status">
+              {(Object.keys(COUNTRY_KEYS) as CountryCode[]).map((c) => {
+                const cm = meta?.countries?.[c];
+                if (!cm) return null;
+                return (
+                  <div key={c} className="flex items-center justify-between text-body-sm">
+                    <span className="text-on-surface flex items-center gap-1">
+                      {cm.status !== 'ok' && <Icon name="warning" size={16} />}
+                      {t(COUNTRY_KEYS[c])}
+                    </span>
+                    <span className="text-on-surface-variant">{cm.lastUpdate ? timeAgo(cm.lastUpdate) : '—'}</span>
+                  </div>
+                );
+              })}
+              <p className="text-body-sm text-on-surface-variant">{t('settings.countryLagging')}</p>
+            </div>
+          )}
           <p className="text-body-sm text-on-surface-variant px-2 pt-1">
             {t('settings.sources')}
           </p>

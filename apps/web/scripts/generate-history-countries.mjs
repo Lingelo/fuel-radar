@@ -25,14 +25,22 @@
  * Run after process-data.mjs and process-data-iberia.mjs.
  */
 
-import { writeFileSync, existsSync, readFileSync, readdirSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pipelineConfig } from './lib/config.mjs';
+import { readStatuses } from './lib/publish.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..');
-const DEPT_DIR = join(ROOT, 'public', 'data', 'departments');
-const OUT_PATH = join(ROOT, 'public', 'data', 'history-countries.json');
+const cfg = pipelineConfig();
+const DEPT_DIR = cfg.deptDir;
+const OUT_PATH = join(cfg.dataDir, 'history-countries.json');
+
+// A country whose prices were not refreshed this run is served from older
+// files (last publication, or the months-old checkout): averaging them would
+// stamp a point with an old date, and 'ALL' would mix fresh and old data.
+// Without status files (manual local run) every country is used.
+const statuses = readStatuses(cfg);
+const SKIPPED = new Set(['FR', 'ES', 'PT'].filter((c) => statuses[c] && statuses[c].status !== 'ok'));
+if (SKIPPED.size > 0) SKIPPED.add('ALL');
 
 const FUELS = ['Gazole', 'SP95', 'E10', 'SP98', 'E85', 'GPLc'];
 const SCOPES = ['FR', 'ES', 'PT', 'ALL'];
@@ -102,8 +110,10 @@ function main() {
 
   const pruneCutoff = Date.now() - RETENTION_DAYS * 86400_000;
   let added = 0;
+  if (SKIPPED.size > 0) console.log(`Not refreshed this run, no new point: ${[...SKIPPED].join(', ')}.`);
   for (const scope of SCOPES) {
     if (!history.countries[scope]) history.countries[scope] = {};
+    if (SKIPPED.has(scope)) continue;
     for (const fuel of FUELS) {
       const { prices, latestDate } = acc.get(scope).get(fuel);
       const series = (history.countries[scope][fuel] ?? []).filter(([e]) => e >= pruneCutoff);

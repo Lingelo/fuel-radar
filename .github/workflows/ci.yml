@@ -1,0 +1,48 @@
+name: CI (web)
+
+# Quality gate for the web app and its data pipeline. No secrets, no network
+# access to the data sources: tests run on fixtures, the build uses the data
+# files of the checkout. Deployment stays in deploy.yml / update-data.yml.
+on:
+  pull_request:
+    paths-ignore: ['apps/android/**', '.github/workflows/android.yml']
+  push:
+    branches: [main]
+    paths-ignore: ['apps/android/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test (data pipeline)
+        run: npm test
+
+      # `tsc -b` inside the build is the typecheck.
+      - name: Typecheck and build
+        run: npm run build
