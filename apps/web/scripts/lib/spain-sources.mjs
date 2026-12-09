@@ -56,9 +56,6 @@ export const ES_SOURCES = Object.freeze([
     format: 'third-party-csv',
     url: ES_THIRD_PARTY_CSV_URL,
     maxAgeMs: THIRD_PARTY_MAX_AGE_MS,
-    // Its "Actualizado:" is an exact UTC instant: published as the country's
-    // lastUpdate, so day-old prices are never shown as "just refreshed".
-    snapshotIsLastUpdate: true,
     budgetMs: 2 * 60_000,
     http: { timeoutMs: 60_000, attempts: 2, baseDelayMs: 5_000 },
     optInEnv: 'FUEL_ES_THIRD_PARTY',
@@ -81,24 +78,42 @@ async function loadPayload(source, http) {
   return fetchJson(source.url, http);
 }
 
-/** Throws when an otherwise well-formed result must not be published. */
-export function checkSpainResult(payload, groups, { now = new Date(), minStations = MIN_STATIONS.ES, maxAgeMs = OFFICIAL_MAX_AGE_MS } = {}) {
+/** Clock skew tolerated between the source's Fecha and the runner. */
+export const MAX_FUTURE_SKEW_MS = 15 * 60_000;
+
+/**
+ * Throws when an otherwise well-formed result must not be published.
+ * `notBefore` (epoch ms): the published data's date — a source older than
+ * what is already online would move the country backwards.
+ * @returns {number} the snapshot instant (epoch ms)
+ */
+export function checkSpainResult(payload, groups, { now = new Date(), minStations = MIN_STATIONS.ES, maxAgeMs = OFFICIAL_MAX_AGE_MS, notBefore } = {}) {
   const snapshot = spainSnapshotTime(payload);
   if (!Number.isFinite(snapshot)) throw new Error('no snapshot date (Fecha) in the payload');
   const age = now.getTime() - snapshot;
   if (age > maxAgeMs) throw new Error(`snapshot ${payload.Fecha} is ${Math.round(age / 3600_000)} h old (max ${maxAgeMs / 3600_000} h)`);
+  if (-age > MAX_FUTURE_SKEW_MS) throw new Error(`snapshot ${payload.Fecha} is in the future`);
+  if (Number.isFinite(notBefore) && snapshot < notBefore) {
+    throw new Error(`snapshot ${payload.Fecha} is older than the published data (${new Date(notBefore).toISOString()})`);
+  }
   const stations = Object.values(groups).reduce((n, l) => n + l.length, 0);
   if (stations < minStations) throw new Error(`${stations} stations, below the floor of ${minStations}`);
+  return snapshot;
 }
 
 /**
  * Try each source in order. `signal` is the country deadline: once aborted,
  * no further source is tried.
+ * `previousLastUpdate` (ISO, the published ES date): a NON-official source
+ * older than it is refused — a day-old CSV must not replace fresher official
+ * prices kept online. Official sources are bounded by their max age only.
  * `minStations` / `maxAgeMs` override the floor and every source's max age (tests).
- * @returns {Promise<{ groups: Record<string, object[]>, stats: object, feed: { id: string, official: boolean }, snapshotAt?: string }>}
+ * @returns {Promise<{ groups: Record<string, object[]>, stats: object, feed: { id: string, official: boolean }, snapshotAt: string }>}
+ *   `snapshotAt` = the payload's own instant, used as the country's lastUpdate.
  * @throws {Error} listing every source and why it was not used
  */
-export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs } = {}) {
+export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate } = {}) {
+  const published = Date.parse(previousLastUpdate ?? '');
   const failures = [];
   for (const source of sources) {
     if (source.disabled) {
@@ -115,13 +130,13 @@ export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, 
     try {
       const payload = await loadPayload(source, { ...source.http, signal: sourceSignal, fetchImpl, sleep, log });
       const result = buildSpainGroups(payload, { now });
-      checkSpainResult(payload, result.groups, { now, minStations, maxAgeMs: maxAgeMs ?? source.maxAgeMs });
+      const snapshot = checkSpainResult(payload, result.groups, {
+        now, minStations, maxAgeMs: maxAgeMs ?? source.maxAgeMs, notBefore: source.official ? undefined : published,
+      });
       if (!source.official) {
         annotate('warning', `ES: prices taken from the NON-OFFICIAL source ${source.id} (official sources: ${failures.join(' ; ') || 'none tried'})`, log);
       }
-      const out = { ...result, feed: { id: source.id, official: source.official } };
-      if (source.snapshotIsLastUpdate) out.snapshotAt = new Date(spainSnapshotTime(payload)).toISOString();
-      return out;
+      return { ...result, feed: { id: source.id, official: source.official }, snapshotAt: new Date(snapshot).toISOString() };
     } catch (err) {
       // "fetch failed" alone does not say whether DNS, TCP or TLS failed.
       const detail = err.cause?.code ? `${err.message} (${err.cause.code})` : err.message;

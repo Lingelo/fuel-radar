@@ -28,8 +28,8 @@ const ES_DEADLINE_MS = 12 * 60_000;
 const PT_DEADLINE_MS = 10 * 60_000;
 const PT_FEED = Object.freeze({ id: 'precoscombustiveis.dgeg.gov.pt', official: true });
 
-async function produceSpain({ signal }) {
-  const result = await fetchSpain({ signal });
+async function produceSpain({ signal, previous }) {
+  const result = await fetchSpain({ signal, previousLastUpdate: previous.lastUpdate });
   console.log(`Spain (${result.feed.id}): ${JSON.stringify(result.stats)}`);
   return result;
 }

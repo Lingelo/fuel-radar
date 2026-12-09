@@ -226,16 +226,39 @@ export function buildSpainGroups(payload, { now = new Date() } = {}) {
   return { groups, stats };
 }
 
+// MINETUR timestamps are Madrid wall-clock time (CET/CEST), for the whole
+// payload — Canarias included.
+const MADRID = 'Europe/Madrid';
+const madridOffsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: MADRID, timeZoneName: 'longOffset' });
+const madridWallFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: MADRID, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+
+/** Madrid's UTC offset (ms) at `epochMs`: 3 600 000 in winter, 7 200 000 in summer. */
+function madridOffsetMs(epochMs) {
+  const name = madridOffsetFormat.formatToParts(new Date(epochMs)).find((p) => p.type === 'timeZoneName')?.value ?? '';
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
+  return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) * 60_000 : 0;
+}
+
 /**
- * Snapshot time of a MINETUR payload ("30/11/2026 1:14:59", Madrid local time
- * read as UTC — at most 2 h off, irrelevant for a freshness check in hours).
+ * Snapshot instant of a MINETUR payload ("30/11/2026 1:14:59", Madrid time).
  * @returns {number} epoch ms, NaN when absent or unparsable
  */
 export function spainSnapshotTime(payload) {
-  const m = String(payload?.Fecha ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const m = String(payload?.Fecha ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*$/);
   if (!m) return NaN;
   const [, dd, mm, yyyy, hh = '0', mi = '0', ss = '0'] = m;
-  return Date.UTC(+yyyy, +mm - 1, +dd, +hh, +mi, +ss);
+  const wall = Date.UTC(+yyyy, +mm - 1, +dd, +hh, +mi, +ss);
+  // Two passes settle the offset on the right side of a DST change.
+  const first = wall - madridOffsetMs(wall);
+  return wall - madridOffsetMs(first);
+}
+
+/** Epoch ms → MINETUR "dd/mm/yyyy HH:MM:SS" in Madrid time. */
+export function formatMadridFecha(epochMs) {
+  const p = Object.fromEntries(madridWallFormat.formatToParts(new Date(epochMs)).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}:${p.second}`;
 }
 
 /**
@@ -278,6 +301,7 @@ const THIRD_PARTY_PRICE_COLUMNS = Object.freeze({
   gasolina_98_eur_l: 'Precio Gasolina 98 E5',
   glp_eur_l: 'Precio Gases licuados del petróleo',
 });
+export const MAX_MALFORMED_ROW_RATIO = 0.01;
 const THIRD_PARTY_REQUIRED = ['id_ministerio', 'latitud', 'longitud', 'codigo_ine_provincia', 'direccion', 'municipio', 'marca', 'abierta_24h', ...Object.keys(THIRD_PARTY_PRICE_COLUMNS)];
 
 /**
@@ -287,9 +311,11 @@ const THIRD_PARTY_REQUIRED = ['id_ministerio', 'latitud', 'longitud', 'codigo_in
  * and no E85 column. `rotulo` is a station name ("Repsol Vitoria-Atube km. 6"),
  * so the brand comes from `marca`.
  * Throws on a missing column (format change) rather than publishing holes.
+ * A row whose field count differs from the header (unescaped comma: every
+ * column shifted) is dropped; above MAX_MALFORMED_ROW_RATIO the file is rejected.
  */
 export function thirdPartyCsvToMinetur(text) {
-  const lines = String(text ?? '').split(/\r?\n/);
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/);
   let updated;
   let start = 0;
   while (start < lines.length && lines[start].startsWith('#')) {
@@ -302,14 +328,14 @@ export function thirdPartyCsvToMinetur(text) {
   if (missing.length > 0) throw new Error(`third-party CSV lacks columns: ${missing.join(', ')}`);
   const col = Object.fromEntries(header.map((name, i) => [name, i]));
 
-  const pad = (n) => String(n).padStart(2, '0');
-  const fecha = updated && Number.isFinite(updated.getTime())
-    ? `${pad(updated.getUTCDate())}/${pad(updated.getUTCMonth() + 1)}/${updated.getUTCFullYear()} ${pad(updated.getUTCHours())}:${pad(updated.getUTCMinutes())}:${pad(updated.getUTCSeconds())}`
-    : undefined;
+  // Written back in Madrid time, like MINETUR's own Fecha.
+  const fecha = updated && Number.isFinite(updated.getTime()) ? formatMadridFecha(updated.getTime()) : undefined;
 
   const list = [];
+  let malformed = 0;
   for (const r of rows) {
     if (r.length === 1 && r[0] === '') continue; // blank line
+    if (r.length !== header.length) { malformed++; continue; }
     const get = (name) => r[col[name]] ?? '';
     const row = {
       IDEESS: get('id_ministerio'),
@@ -326,6 +352,10 @@ export function thirdPartyCsvToMinetur(text) {
     };
     for (const [csvColumn, mineturColumn] of Object.entries(THIRD_PARTY_PRICE_COLUMNS)) row[mineturColumn] = get(csvColumn);
     list.push(row);
+  }
+  const total = list.length + malformed;
+  if (total > 0 && malformed / total > MAX_MALFORMED_ROW_RATIO) {
+    throw new Error(`third-party CSV: ${malformed} of ${total} rows have the wrong number of fields`);
   }
   return fecha ? { Fecha: fecha, ListaEESSPrecio: list } : { ListaEESSPrecio: list };
 }

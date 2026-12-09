@@ -172,8 +172,12 @@ apps/web/scripts/
   invalide, liste vide, moins de `MIN_STATIONS.ES` stations, instantané (`Fecha` /
   `Actualizado:`) absent ou trop vieux : 6 h pour les sources officielles (rafraîchies toutes
   les 30 min), 36 h pour le CSV tiers (quotidien). Un miroir figé ne doit pas être publié comme frais.
-- R7.2 bis Source tierce publiée : `lastUpdate` du pays = son `Actualizado:` (instant UTC exact),
-  pas l'heure du run — des prix vieux de 20 h ne sont pas affichés « à l'instant ».
+  Un instantané daté de plus de 15 min dans le futur est aussi refusé.
+- R7.2 bis `lastUpdate` d'ES publié = l'instant de l'instantané (`Fecha` converti de l'heure de
+  Madrid, ou `Actualizado:` du CSV), jamais l'heure du run : des prix vieux de 20 h ne sont
+  pas affichés « à l'instant ».
+- R7.2 ter La source tierce est refusée si son instantané est plus ancien que les données ES
+  déjà publiées : elle ne remplace jamais des prix officiels plus récents (ES reste `stale`).
 - R7.3 Budget de temps par source (5 / 4 / 2 min) à l'intérieur de l'échéance ES (portée à
   12 min) ; l'échéance globale arrête la chaîne.
 - R7.4 Échec de toutes les sources : message unique listant chaque source et sa raison ; le
@@ -194,8 +198,8 @@ apps/web/scripts/
 - H6 XLS Geoportal non intégré : injoignable pour vérification, et un vrai `.xls` (BIFF/OLE2)
   exigerait une dépendance (règle « demander d'abord »). Décision à prendre sur la base des
   octets magiques relevés par le diagnostic (`d0cf11e0` = BIFF, `504b` = xlsx, `3c` = HTML/XML).
-- H7 La fraîcheur compare `Fecha` (heure de Madrid) à l'heure UTC : erreur ≤ 2 h sur un seuil
-  de 36 h, acceptée.
+- H7 `Fecha` est l'heure de Madrid pour tout le flux (Canaries comprises) ; conversion en UTC
+  par `Intl` (CET/CEST), sans dépendance.
 - H8 La source tierce ne remplit pas `C.P.` ni E85 (absents du CSV) ; marque = colonne `marca`
   (`rotulo` est un nom de station). Si elle est activée, l'attribution CC BY 4.0 devra être
   affichée dans l'app et la mention « données ouvertes officielles » devient inexacte (non
@@ -207,7 +211,12 @@ apps/web/scripts/
 
 - Tant qu'ES est `stale`, `meta.lastUpdate` (= pays le plus ancien) reste vieux : le job
   `freshness` relance tout le pipeline à chaque cron (2 fois par heure). Lire `generatedAt`
-  dans ce job corrigerait, mais change le comportement : à décider.
+  dans ce job corrigerait, mais change le comportement : à décider. Même effet si la source
+  tierce est activée : son `lastUpdate` (quotidien) dépasse toujours le seuil de 100 min.
+- Avec `vars.FUEL_ES_THIRD_PARTY=1`, un lancement manuel avec `es_third_party=false` ne peut
+  pas désactiver le tiers (l'entrée ne fait qu'activer).
+- Le pas de diagnostic tourne à chaque run tant qu'il est présent (≈ 48 téléchargements par
+  jour du XLS et du CSV) : à retirer dès la vérification faite.
 
 ## Vérifier en CI (Hermes)
 

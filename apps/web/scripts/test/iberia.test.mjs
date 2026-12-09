@@ -131,7 +131,8 @@ test('parseCsv : guillemets, virgules et guillemets doublés, CRLF, ligne finale
 
 test('ES tiers : mêmes identifiants, autoroutes et filtres que le flux officiel (CSV réel)', () => {
   const payload = thirdPartyCsvToMinetur(csvText());
-  assert.equal(payload.Fecha, '09/12/2026 07:10:00');
+  assert.equal(payload.Fecha, '09/12/2026 08:10:00', '07:10 UTC réécrit en heure de Madrid, comme le Fecha officiel');
+  assert.equal(new Date(spainSnapshotTime(payload)).toISOString(), '2026-12-09T07:10:00.000Z');
   const { groups, stats } = buildSpainGroups(payload);
   // Les ids sont les IDEESS du ministère : favoris et liens profonds restent valides.
   assert.equal(byId(groups, ES_ID_OFFSET + 5312).hw, true, 'Carretera A-30 km. 328,2');
@@ -159,10 +160,25 @@ test('ES tiers : colonne manquante ou date absente = refus explicite', () => {
   assert.ok(Number.isNaN(spainSnapshotTime(undated)));
 });
 
-test('spainSnapshotTime : heure à un chiffre, date seule, valeur illisible', () => {
-  assert.equal(spainSnapshotTime({ Fecha: '30/11/2026 1:14:59' }), Date.UTC(2026, 10, 30, 1, 14, 59));
-  assert.equal(spainSnapshotTime({ Fecha: '30/11/2026' }), Date.UTC(2026, 10, 30));
+test('ES tiers : BOM accepté ; ligne décalée (virgule non échappée) écartée, > 1 % = refus', () => {
+  const text = csvText();
+  assert.equal(thirdPartyCsvToMinetur(`\uFEFF${text}`).ListaEESSPrecio.length, 10);
+  // Virgule non échappée dans l'adresse : toutes les colonnes suivantes glissent d'un cran.
+  const shifted = text.replace('"Calle Alto de Armentia, 10"', 'Calle Alto de Armentia, 10');
+  assert.throws(() => thirdPartyCsvToMinetur(shifted), /1 of 10 rows have the wrong number of fields/);
+  const lines = text.trimEnd().split('\n');
+  const many = [...lines, ...Array.from({ length: 200 }, () => lines.at(-1))].join('\n');
+  const ok = thirdPartyCsvToMinetur(many.replace('"Calle Alto de Armentia, 10"', 'Calle Alto de Armentia, 10'));
+  assert.equal(ok.ListaEESSPrecio.length, 209, 'une ligne sur 210 écartée, le reste gardé');
+  assert.ok(!ok.ListaEESSPrecio.some((r) => r.IDEESS === '13064'));
+});
+
+test('spainSnapshotTime : heure de Madrid (hiver/été) → UTC, date seule, valeur illisible ou suivie de texte', () => {
+  assert.equal(spainSnapshotTime({ Fecha: '30/11/2026 1:14:59' }), Date.UTC(2026, 10, 30, 0, 14, 59), 'CET = UTC+1');
+  assert.equal(spainSnapshotTime({ Fecha: '15/07/2026 14:43:33' }), Date.UTC(2026, 6, 15, 12, 43, 33), 'CEST = UTC+2');
+  assert.equal(spainSnapshotTime({ Fecha: '30/11/2026' }), Date.UTC(2026, 10, 29, 23));
   assert.ok(Number.isNaN(spainSnapshotTime({ Fecha: 'hier' })));
+  assert.ok(Number.isNaN(spainSnapshotTime({ Fecha: '30/11/2026 1:14:59\n::error::x' })));
   assert.ok(Number.isNaN(spainSnapshotTime(null)));
 });
 
@@ -191,9 +207,9 @@ const ENERGIA = 'energia.serviciosmin.gob.es';
 const LEGACY = 'sedeaplicaciones.minetur.gob.es';
 const TIERS = 'preciosgasolina.es';
 
-function chain(routes, { env = {}, sources, signal, now = ES_NOW, minStations = 3, log = quiet } = {}) {
+function chain(routes, { env = {}, sources, signal, now = ES_NOW, minStations = 3, log = quiet, previousLastUpdate } = {}) {
   const f = fakeFetch(routes);
-  const run = fetchSpain({ sources: sources ?? spainSources(env), fetchImpl: f.impl, sleep: async () => {}, log, now, minStations, signal });
+  const run = fetchSpain({ sources: sources ?? spainSources(env), fetchImpl: f.impl, sleep: async () => {}, log, now, minStations, signal, previousLastUpdate });
   return { run, calls: f.calls };
 }
 
@@ -233,11 +249,12 @@ test('chaîne ES : instantané périmé (miroir figé) ou sans date → refusé,
 });
 
 test('chaîne ES : seuil de fraîcheur par source — API officielle 6 h, CSV tiers quotidien 36 h', async () => {
-  const eightHoursLater = new Date('2026-11-30T09:15:00Z');
+  // Fecha 30/11/2026 1:14:59 heure de Madrid = 00:14:59 UTC.
+  const eightHoursLater = new Date('2026-11-30T08:15:00Z');
   const err = await chain({ [ENERGIA]: body(mineturText()), [LEGACY]: body(mineturText()) }, { now: eightHoursLater }).run.catch((e) => e);
   assert.match(err.message, new RegExp(`${ENERGIA}: snapshot 30/11/2026 1:14:59 is 8 h old \\(max 6 h\\)`));
   const ok = await chain({ [ENERGIA]: body(mineturText()) }).run;
-  assert.equal(ok.snapshotAt, undefined, 'source officielle : datée par le run (rafraîchie toutes les 30 min)');
+  assert.equal(ok.snapshotAt, '2026-11-30T00:14:59.000Z', 'datée par son Fecha, pas par l’heure du run');
 
   const csvRoutes = { [LEGACY]: httpStatus(503), [TIERS]: () => new Response(csvText()) };
   const env = { FUEL_ES_THIRD_PARTY: '1' };
@@ -245,6 +262,26 @@ test('chaîne ES : seuil de fraîcheur par source — API officielle 6 h, CSV ti
   assert.equal(r.feed.id, TIERS);
   const tooOld = await chain(csvRoutes, { env, now: new Date('2026-12-10T20:00:00Z') }).run.catch((e) => e); // 37 h
   assert.match(tooOld.message, new RegExp(`${TIERS}: snapshot .* is 37 h old \\(max 36 h\\)`));
+});
+
+test('chaîne ES : Fecha dans le futur (> 15 min) refusé', async () => {
+  const future = mineturText().replace('"30/11/2026 1:14:59"', '"30/11/2026 5:00:00"'); // 04:00 UTC, run à 03:00
+  const r = await chain({ [ENERGIA]: body(future), [LEGACY]: body(mineturText()) }).run;
+  assert.equal(r.feed.id, LEGACY);
+});
+
+test('chaîne ES : le tiers ne remplace jamais des données publiées plus récentes ; l’officiel n’est pas concerné', async () => {
+  const csvRoutes = { [LEGACY]: httpStatus(503), [TIERS]: () => new Response(csvText()) };
+  const env = { FUEL_ES_THIRD_PARTY: '1' };
+  const now = new Date('2026-12-09T20:00:00Z');
+  // Publié depuis l'officiel à 10:00, CSV daté de 07:10 : refusé, ES reste « stale » avec les prix de 10:00.
+  const err = await chain(csvRoutes, { env, now, previousLastUpdate: '2026-12-09T10:00:00Z' }).run.catch((e) => e);
+  assert.match(err.message, new RegExp(`${TIERS}: snapshot 09/12/2026 08:10:00 is older than the published data`));
+  // Publié le 01/12 (panne en cours) : le CSV du jour passe.
+  assert.equal((await chain(csvRoutes, { env, now, previousLastUpdate: '2026-12-01T23:17:58Z' }).run).feed.id, TIERS);
+  // Une source officielle n'est bornée que par son âge maximal.
+  const official = await chain({ [ENERGIA]: body(mineturText()) }, { previousLastUpdate: '2026-11-30T02:00:00Z' }).run;
+  assert.equal(official.feed.id, ENERGIA);
 });
 
 test('chaîne ES : flux sous le plancher national → source suivante, raison par source', async () => {
@@ -280,15 +317,30 @@ test('chaîne ES : tiers activé explicitement → dernier recours, marqué non 
 test('chaîne ES : une source qui ne répond jamais est coupée par son budget, la suivante est essayée', async () => {
   const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
   const sources = spainSources({}).map((s) => (s.id === ENERGIA ? { ...s, budgetMs: 30 } : s));
+  const warnings = [];
+  const log = { ...quiet, warn: (m) => warnings.push(m) };
   const t0 = Date.now();
-  const r = await chain({ [ENERGIA]: hang, [LEGACY]: body(mineturText()) }, { sources }).run;
+  const r = await chain({ [ENERGIA]: hang, [LEGACY]: body(mineturText()) }, { sources, log }).run;
   assert.ok(Date.now() - t0 < 2000);
   assert.equal(r.feed.id, LEGACY);
+  assert.ok(warnings.some((w) => w.includes(`${ENERGIA} not used: time budget of 0 s exceeded`)), warnings.join('\n'));
 });
 
-test('chaîne ES : échéance du pays atteinte → plus aucune source essayée', async () => {
+test('chaîne ES : échéance du pays atteinte avant → plus aucune source essayée', async () => {
   const { run, calls } = chain({ [ENERGIA]: body(mineturText()) }, { signal: AbortSignal.abort(new Error('deadline')) });
   const err = await run.catch((e) => e);
   assert.equal(calls.length, 0);
   assert.match(err.message, /energia\.serviciosmin\.gob\.es: not tried \(country deadline reached\)/);
+});
+
+test('chaîne ES : échéance du pays atteinte pendant une requête → coupe la requête, pas étiquetée « budget », suite non essayée', async () => {
+  const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  const deadline = AbortSignal.timeout(40); // budgets réels (minutes) : seule l'échéance du pays peut couper
+  const t0 = Date.now();
+  const { run, calls } = chain({ [ENERGIA]: hang, [LEGACY]: body(mineturText()) }, { signal: deadline });
+  const err = await run.catch((e) => e);
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(!calls.includes(LEGACY));
+  assert.doesNotMatch(err.message, /time budget/);
+  assert.match(err.message, new RegExp(`${LEGACY}: not tried \\(country deadline reached\\)`));
 });

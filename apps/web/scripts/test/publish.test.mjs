@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipelineConfig } from '../lib/config.mjs';
 import { validateCountry } from '../lib/validate.mjs';
-import { readStatuses, runCountry } from '../lib/publish.mjs';
+import { annotate, readStatuses, runCountry } from '../lib/publish.mjs';
 import { buildMeta, checkPublication, runBlockers } from '../lib/meta.mjs';
 
 const silent = { log() {}, warn() {}, error() {} };
@@ -242,6 +242,18 @@ test('runCountry : la source utilisée (feed) est enregistrée seulement si le p
   const rejected = await runCountry('PT', async () => ({ groups: { 'PT-lisboa': stations(10, { start: 200_000_001 }) }, feed }), opts(live.impl));
   assert.equal(rejected.status, 'stale');
   assert.equal(rejected.feed, undefined);
+});
+
+test('annotate : texte distant échappé (pas d’injection de commande de workflow)', () => {
+  const lines = [];
+  const prev = process.env.GITHUB_ACTIONS;
+  process.env.GITHUB_ACTIONS = 'true';
+  try {
+    annotate('error', 'ES: snapshot 30/11\n::add-mask::x 100%\r', { warn: (l) => lines.push(l), error: (l) => lines.push(l) });
+  } finally {
+    if (prev === undefined) delete process.env.GITHUB_ACTIONS; else process.env.GITHUB_ACTIONS = prev;
+  }
+  assert.deepEqual(lines, ['::error::ES: snapshot 30/11%0A::add-mask::x 100%25%0D']);
 });
 
 test('runCountry : snapshotAt d’une source quotidienne date la publication (jamais dans le futur)', async () => {

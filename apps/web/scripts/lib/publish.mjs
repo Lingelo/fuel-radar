@@ -184,9 +184,14 @@ export function readStatuses(cfg, { now = new Date(), maxAgeMs = 6 * 3600_000 } 
   return out;
 }
 
-/** GitHub Actions annotation (plain log line elsewhere). */
+/**
+ * GitHub Actions annotation (plain log line elsewhere). Messages may carry
+ * remote text (HTTP errors, feed dates): %, CR and LF are escaped like
+ * @actions/core does, so a payload cannot inject a workflow command.
+ */
 export function annotate(level, message, log = console) {
-  const line = process.env.GITHUB_ACTIONS ? `::${level}::${message}` : `[${level}] ${message}`;
+  const safe = String(message).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const line = process.env.GITHUB_ACTIONS ? `::${level}::${safe}` : `[${level}] ${message}`;
   (level === 'error' ? log.error ?? log.warn : log.warn).call(log, line);
 }
 
@@ -196,7 +201,7 @@ export function annotate(level, message, log = console) {
  * it and finalize-meta.mjs --check-sources turns it into a red run after deploy.
  *
  * @param {'FR'|'ES'|'PT'} country
- * @param {(ctx: { signal: AbortSignal }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number }, feed?: { id: string, official: boolean } }>} produce
+ * @param {(ctx: { signal: AbortSignal, previous: ReturnType<typeof previousCountryInfo> }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number }, feed?: { id: string, official: boolean } }>} produce
  *   `feed` names the upstream source actually used; it is recorded only when
  *   the country is published (a stale country keeps the previous meta's feed).
  *   `snapshotAt` (ISO), when given, dates the publication instead of `now`.
@@ -213,7 +218,7 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
   try {
     // A produce() that completed is valid even if the deadline fired during
     // an optional step it absorbed (e.g. Overpass → cached brands).
-    const { groups, stats = {}, feed = null, snapshotAt } = await produce({ signal: deadline });
+    const { groups, stats = {}, feed = null, snapshotAt } = await produce({ signal: deadline, previous });
     const acceptCountChange = acceptedCountChanges().has(country);
     if (acceptCountChange) annotate('warning', `${country}: station-count ratio check skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
     const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });

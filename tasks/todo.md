@@ -33,3 +33,7 @@
   - Vérif : YAML parsé (js-yaml), `bash -n` et exécution locale du diagnostic ; `npm run lint && npm test && npm run build`
 - [x] Vérif réseau réelle depuis le NAS (09/12, 19 h UTC) : energia `fetch failed`, ancien hôte 503,
   tiers 11 359 stations acceptées par les garde-fous (précédent publié : 11 375). **Reste : run CI.**
+- [x] Revue (kaizen:code-reviewer, contexte neuf) : `Fecha` converti de l'heure de Madrid et
+  utilisé comme `lastUpdate`, Fecha futur refusé, tiers jamais plus ancien que le publié, lignes
+  CSV décalées écartées (> 1 % = refus), BOM, annotations échappées, test d'échéance en cours de
+  requête. Dette documentée : job `freshness`, entrée manuelle qui ne désactive pas la variable.
