@@ -26,10 +26,13 @@ import { StationListItem } from '../components/StationListItem';
 import { InstallButton } from '../components/InstallButton';
 import { Icon } from '../components/Icon';
 import { useEv } from '../state/EvContext';
+import { ModeSwitch } from '../components/ModeSwitch';
+import { EvListItem } from '../components/ev/EvListItem';
+import { modeView } from '../lib/mapMode';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
 import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
 import { evNetworkLabelOfKey } from '../lib/evNetworks';
-import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type FuelType, type Station } from '../types';
+import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type EvMinKw, type EvNetwork, type EvStation, type FuelType, type Station } from '../types';
 
 // Charging layer: code fetched only once the user turns the layer on.
 const EvLayer = lazy(() => import('../components/ev/EvLayer'));
@@ -295,6 +298,8 @@ function StationsCluster({
       });
       const marker = L.marker([station.lat, station.lng], {
         icon,
+        // Accessible name of the focusable pin (role="button"), like the charging pins.
+        title: `${station.brand ?? station.city ?? ''} · ${formatPrice(price)} €`.replace(/^ · /, ''),
         fuelPrice: price,
         fuelColor: color,
       } as L.MarkerOptions);
@@ -433,7 +438,7 @@ export function MapScreen() {
   const [popupId, setPopupId] = useState<number | null>(null);
   const [bounds, setBounds] = useState<L.LatLngBounds | null>(null);
   const [panTarget, setPanTarget] = useState<{ lat: number; lng: number; key: number } | null>(null);
-  const [openMenu, setOpenMenu] = useState<'fuel' | 'sort' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'fuel' | 'sort' | 'kw' | 'network' | null>(null);
   /** 'hidden' = sheet is fully tucked away (default; small pill to reopen).
    *  'collapsed' = ~200 px peek with horizontal carousel.
    *  'expanded'  = ~60vh full vertical scrollable list. */
@@ -448,6 +453,7 @@ export function MapScreen() {
   // the map after refreshing the location from Settings).
   const [recenterKey, setRecenterKey] = useState(0);
   const sidePanelRef = useRef<HTMLDivElement>(null);
+  const carouselRef = useRef<HTMLDivElement>(null);
 
   // OSRM route state (spec §4). `routeSeq` guards against a stale response
   // overwriting a newer request or a request cancelled by the user.
@@ -457,8 +463,10 @@ export function MapScreen() {
     (RouteResult & { stationId: number | string; origin: typeof f.userLocation }) | null
   >(null);
 
-  // Charging layer (off by default; no request while off).
+  // Map mode: fuel pins OR charging pins, never both (SPEC B10). Charging data
+  // is only requested in « Bornes » mode.
   const ev = useEv();
+  const view = modeView(ev.mode);
   const evData = useNearbyEvStations();
   const [evPopupId, setEvPopupId] = useState<string | null>(null);
   // « Libre maintenant » only applies where recent availability exists: in
@@ -477,8 +485,8 @@ export function MapScreen() {
     [ev.network, ev.minKw, ev.operators, ev.connectors, ev.freeNow, evFreeNow],
   );
   const evVisible = useMemo(
-    () => (ev.enabled ? evData.stations.filter((s) => matchesEvFilters(s, evFilters, evData.loadedAt)) : []),
-    [ev.enabled, evFilters, evData.stations, evData.loadedAt],
+    () => (view.evPins ? evData.stations.filter((s) => matchesEvFilters(s, evFilters, evData.loadedAt)) : []),
+    [view.evPins, evFilters, evData.stations, evData.loadedAt],
   );
   // Active EV filters, quoted by the « no charger » toast.
   const evFilterSummary = useMemo(() => {
@@ -502,6 +510,8 @@ export function MapScreen() {
   const onSelectEv = useCallback((id: string) => {
     setPopupId(null);
     setEvPopupId(id);
+    const el = carouselRef.current?.querySelector(`[data-ev-station="${CSS.escape(id)}"]`);
+    if (el) (el as HTMLElement).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }, []);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -511,7 +521,11 @@ export function MapScreen() {
   // On mount, pick up any focus-station id passed by the previous screen.
   useEffect(() => {
     const id = nav.consumeFocusStation();
-    if (id !== null) setPendingFocusId(id);
+    if (id !== null) {
+      setPendingFocusId(id);
+      // A fuel station was asked for (favorites, details): invisible in « Bornes » mode.
+      if (ev.mode !== 'fuel') ev.setMode('fuel');
+    }
     // Run once when MapScreen mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -525,7 +539,6 @@ export function MapScreen() {
     setPanTarget({ lat: match.lat, lng: match.lng, key: Date.now() });
     setPendingFocusId(null);
   }, [pendingFocusId, stations]);
-  const carouselRef = useRef<HTMLDivElement>(null);
 
   // Stable identity: StationsCluster rebuilds every marker when it changes,
   // and the charging layer now re-renders this screen more often.
@@ -588,6 +601,17 @@ export function MapScreen() {
     }
   }, [visible, selectedId]);
 
+  // « Bornes » mode list: chargers in view, nearest first (no price to sort on).
+  const evInView = useMemo(() => {
+    const loc = f.userLocation;
+    return evVisible
+      .filter((s) => !bounds || bounds.contains([s.lat, s.lng] as L.LatLngTuple))
+      .map((s) => ({ station: s, distance: loc ? haversineKm(loc.lat, loc.lng, s.lat, s.lng) : 0 }))
+      .sort((a, b) => a.distance - b.distance);
+  }, [evVisible, bounds, f.userLocation]);
+  const listCount = view.evPins ? evInView.length : visible.length;
+  const listLoading = view.evPins ? evData.loading : loading;
+
   // When the user-driven inputs change OR the visible viewport changes
   // (zoom/pan — `bounds` only updates on moveend/zoomend, never mid-drag),
   // reset both scroll containers to the start so the first station in the
@@ -599,7 +623,7 @@ export function MapScreen() {
     if (sidePanelRef.current) {
       sidePanelRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [f.selectedFuel, f.selectedBrands, f.radiusKm, f.openH24Only, f.userLocation, f.sortBy, bounds]);
+  }, [f.selectedFuel, f.selectedBrands, f.radiusKm, f.openH24Only, f.userLocation, f.sortBy, bounds, ev.mode, evFilters]);
 
   const [shareToast, setShareToast] = useState<string | null>(null);
   useEffect(() => {
@@ -693,7 +717,17 @@ export function MapScreen() {
     setEvPopupId(null);
   };
 
-  const popupStation = popupId !== null ? priced.find((p) => p.station.id === popupId) : null;
+  // New object each time, so PanToStation flies again to the same place.
+  const panTo = (lat: number, lng: number) => setPanTarget((prev) => ({ lat, lng, key: (prev?.key ?? 0) + 1 }));
+  const selectEv = (s: EvStation) => {
+    setPopupId(null);
+    setEvPopupId(s.id);
+    panTo(s.lat, s.lng);
+  };
+
+  // Gated on the mode at render time: covers every way of switching (segment,
+  // filter sheet, focus from favorites).
+  const popupStation = view.fuelPins && popupId !== null ? priced.find((p) => p.station.id === popupId) : null;
   const hasLocation = f.userLocation !== null;
   // Default view: rough center of metropolitan France, zoomed out to a country-level view.
   const center: [number, number] = hasLocation
@@ -706,6 +740,23 @@ export function MapScreen() {
     { id: 'distance' as const, label: t('stations.sortDistance') },
   ];
   const fuelOptions = FUEL_TYPES.map((fuel) => ({ id: fuel as FuelType, label: FUEL_LABELS[fuel] }));
+  const kwOptions = ([50, 150, 250] as const).map((kw) => ({ id: String(kw) as `${EvMinKw}`, label: `≥ ${kw} kW` }));
+  const networkOptions = (['all', 'tesla', 'others'] as const).map((n) => ({
+    id: n as EvNetwork,
+    label: t(n === 'all' ? 'ev.networkAll' : n === 'tesla' ? 'ev.networkTesla' : 'ev.networkOthers'),
+  }));
+
+  const renderEvItem = ({ station: s, distance }: { station: EvStation; distance: number }) => (
+    <EvListItem
+      key={s.id}
+      station={s}
+      distanceKm={distance}
+      selected={evPopupId === s.id}
+      now={evData.loadedAt}
+      onSelect={() => selectEv(s)}
+      onLocate={() => panTo(s.lat, s.lng)}
+    />
+  );
 
   const renderListItem = (p: PricedStation) => (
     <StationListItem
@@ -762,24 +813,52 @@ export function MapScreen() {
           />
         </div>
 
-        {/* Controls: fuel ▾ / sort ▾ / filters */}
+        {/* Map mode first: the single switch between fuel and charging pins */}
+        <div className="px-4 pb-2 shrink-0">
+          <ModeSwitch mode={ev.mode} onChange={ev.setMode} />
+        </div>
+
+        {/* Controls: fuel ▾ / sort ▾ / filters — or power ▾ / network ▾ / filters */}
         <div className="px-4 pb-3 grid grid-cols-3 gap-2 shrink-0">
-          <DropdownChip
-            label={t('chips.fuel')}
-            value={FUEL_LABELS[f.selectedFuel]}
-            options={fuelOptions}
-            open={openMenu === 'fuel'}
-            onToggle={() => setOpenMenu((m) => (m === 'fuel' ? null : 'fuel'))}
-            onSelect={(fuel) => f.setSelectedFuel(fuel)}
-          />
-          <DropdownChip
-            label={t('chips.sort')}
-            value={sortOptions.find((o) => o.id === f.sortBy)?.label ?? ''}
-            options={sortOptions}
-            open={openMenu === 'sort'}
-            onToggle={() => setOpenMenu((m) => (m === 'sort' ? null : 'sort'))}
-            onSelect={(s) => f.setSortBy(s)}
-          />
+          {view.fuelFilters ? (
+            <>
+              <DropdownChip
+                label={t('chips.fuel')}
+                value={FUEL_LABELS[f.selectedFuel]}
+                options={fuelOptions}
+                open={openMenu === 'fuel'}
+                onToggle={() => setOpenMenu((m) => (m === 'fuel' ? null : 'fuel'))}
+                onSelect={(fuel) => f.setSelectedFuel(fuel)}
+              />
+              <DropdownChip
+                label={t('chips.sort')}
+                value={sortOptions.find((o) => o.id === f.sortBy)?.label ?? ''}
+                options={sortOptions}
+                open={openMenu === 'sort'}
+                onToggle={() => setOpenMenu((m) => (m === 'sort' ? null : 'sort'))}
+                onSelect={(s) => f.setSortBy(s)}
+              />
+            </>
+          ) : (
+            <>
+              <DropdownChip
+                label={t('ev.minPower')}
+                value={`≥ ${ev.minKw} kW`}
+                options={kwOptions}
+                open={openMenu === 'kw'}
+                onToggle={() => setOpenMenu((m) => (m === 'kw' ? null : 'kw'))}
+                onSelect={(kw) => ev.setFilters({ minKw: Number(kw) as EvMinKw })}
+              />
+              <DropdownChip
+                label={t('ev.network')}
+                value={networkOptions.find((o) => o.id === ev.network)?.label ?? ''}
+                options={networkOptions}
+                open={openMenu === 'network'}
+                onToggle={() => setOpenMenu((m) => (m === 'network' ? null : 'network'))}
+                onSelect={(n) => ev.setFilters({ network: n })}
+              />
+            </>
+          )}
           <button
             onClick={() => setFilterOpen(true)}
             className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-semibold bg-surface-container text-on-surface border border-outline-variant hover:border-outline-strong transition-colors active:scale-95 whitespace-nowrap"
@@ -789,44 +868,14 @@ export function MapScreen() {
           </button>
         </div>
 
-        {/* Charging layer toggle */}
-        <div className="px-4 pb-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => ev.setEnabled(!ev.enabled)}
-            aria-pressed={ev.enabled}
-            className={[
-              'w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold border transition-colors active:scale-[0.98]',
-              ev.enabled
-                ? 'bg-[#0f766e]/25 text-on-surface border-[#14b8a6]'
-                : 'bg-surface-container text-on-surface border-outline-variant hover:border-outline-strong',
-            ].join(' ')}
-          >
-            <Icon name="bolt" size={18} filled className={ev.enabled ? 'text-[#2dd4bf]' : 'text-on-surface-variant'} />
-            <span className="flex-1 text-left truncate">{t('ev.layerTitle')}</span>
-            {ev.enabled && hasLocation && (
-              <span className="text-[12px] text-on-surface-variant tabular-nums">
-                {evData.loading ? '…' : t('ev.count', { n: evVisible.length })}
-              </span>
-            )}
-            <span
-              className={[
-                'w-9 h-5 rounded-full relative transition-colors shrink-0',
-                ev.enabled ? 'bg-[#14b8a6]' : 'bg-surface-container-high border border-outline-variant',
-              ].join(' ')}
-              aria-hidden="true"
-            >
-              <span className={['absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all', ev.enabled ? 'left-[18px]' : 'left-0.5'].join(' ')} />
-            </span>
-          </button>
-        </div>
-
         {/* List header */}
         <div className="px-4 pb-2 flex items-center justify-between gap-2 shrink-0">
           <span className="text-body-sm text-on-surface-variant truncate">
-            {t('common.stationsCount', { n: visible.length })} · {f.radiusKm} km
+            {view.evPins
+              ? `${t('ev.count', { n: evInView.length })} · ${f.radiusKm} km · ${t('map.sortedByDistance')}`
+              : `${t('common.stationsCount', { n: visible.length })} · ${f.radiusKm} km`}
           </span>
-          {hasLocation && (
+          {hasLocation && view.shareZone && (
             <button
               onClick={onShareZone}
               className="p-1.5 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-transform shrink-0"
@@ -838,7 +887,7 @@ export function MapScreen() {
           )}
         </div>
 
-        {/* Scrollable station list */}
+        {/* Scrollable list: fuel stations or chargers, by mode */}
         <div
           ref={sidePanelRef}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 flex flex-col gap-2"
@@ -848,17 +897,17 @@ export function MapScreen() {
               {t('map.welcome')}
             </p>
           )}
-          {hasLocation && loading && visible.length === 0 && (
+          {hasLocation && listLoading && listCount === 0 && (
             <p className="text-center text-body-sm text-on-surface-variant py-lg">
-              {t('map.loadingStations')}
+              {t(view.evPins ? 'ev.loading' : 'map.loadingStations')}
             </p>
           )}
-          {hasLocation && !loading && visible.length === 0 && (
+          {hasLocation && !listLoading && listCount === 0 && (
             <p className="text-center text-body-sm text-on-surface-variant py-lg px-2">
-              {t('map.noVisibleHint')}
+              {view.evPins ? (evData.failed ? t('ev.unavailable') : t('map.noVisibleChargersHint')) : t('map.noVisibleHint')}
             </p>
           )}
-          {visible.slice(0, 50).map(renderListItem)}
+          {view.evPins ? evInView.slice(0, 50).map(renderEvItem) : visible.slice(0, 50).map(renderListItem)}
         </div>
 
         {/* Footer nav: Favorites · Trends · Settings */}
@@ -923,15 +972,18 @@ export function MapScreen() {
           <BoundsTracker onChange={setBounds} />
           <PanToStation station={panTarget} />
           <RouteLayer route={activeRoute} />
-          <StationsCluster
-            priced={priced}
-            cheapestId={cheapestId}
-            selectedId={selectedId}
-            onSelect={onSelectFuel}
-          />
-          {ev.enabled && (
+          {/* Exclusive: one family of pins at a time (SPEC B10). */}
+          {view.fuelPins && (
+            <StationsCluster
+              priced={priced}
+              cheapestId={cheapestId}
+              selectedId={selectedId}
+              onSelect={onSelectFuel}
+            />
+          )}
+          {view.evPins && (
             <Suspense fallback={null}>
-              <EvLayer stations={evVisible} selectedId={evPopupId} onSelect={onSelectEv} attribution={evAttribution} />
+              <EvLayer stations={evVisible} selectedId={evPopupId} onSelect={onSelectEv} now={evData.loadedAt} attribution={evAttribution} />
             </Suspense>
           )}
         </MapContainer>
@@ -952,58 +1004,60 @@ export function MapScreen() {
             const quickList = QUICK.includes(f.selectedFuel)
               ? QUICK
               : [f.selectedFuel, ...QUICK];
+            const chip = 'shrink-0 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap shadow-[0_2px_8px_rgba(0,0,0,0.35)]';
+            const idle = 'bg-surface-container text-on-surface border border-outline-variant';
             return (
               // One scrollable row so the chips never pile up over the map.
               <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                {/* First chip: the charging layer must be reachable without
-                    scrolling at 375 px (the fuel chips scroll after it). */}
-                <button
-                  type="button"
-                  onClick={() => ev.setEnabled(!ev.enabled)}
-                  aria-pressed={ev.enabled}
-                  aria-label={t('ev.layerTitle')}
-                  className={[
-                    'shrink-0 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap flex items-center gap-1 active:scale-95 transition-transform shadow-[0_2px_8px_rgba(0,0,0,0.35)]',
-                    ev.enabled
-                      ? 'bg-[#0f766e] text-white border border-[#14b8a6]'
-                      : 'bg-surface-container text-on-surface border border-outline-variant',
-                  ].join(' ')}
-                >
-                  <Icon name="bolt" size={13} filled />
-                  {t('ev.layer')}
-                  {ev.enabled && !evData.loading && hasLocation && <span className="tabular-nums">· {evVisible.length}</span>}
-                </button>
-                {quickList.map((fuel) => {
-                  const active = f.selectedFuel === fuel;
-                  return (
-                    <button
-                      key={fuel}
-                      onClick={() => f.setSelectedFuel(fuel)}
-                      className={[
-                        'shrink-0 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap transition-colors active:scale-95 shadow-[0_2px_8px_rgba(0,0,0,0.35)]',
-                        active
-                          ? 'bg-primary text-on-primary'
-                          : 'bg-surface-container text-on-surface border border-outline-variant',
-                      ].join(' ')}
-                    >
-                      {FUEL_LABELS[fuel]}
-                    </button>
-                  );
-                })}
-                <span className="shrink-0 bg-surface-container text-on-surface border border-outline-variant px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap">
-                  {f.radiusKm} km
-                </span>
-                {f.selectedBrands.size > 0 && (
-                  <span className="shrink-0 bg-surface-container text-on-surface border border-outline-variant px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap">
-                    {t('map.brandsCount', { n: f.selectedBrands.size })}
-                  </span>
+                {/* First: the map mode, visible without scrolling at 375 px;
+                    the chips after it belong to the current mode only. */}
+                <ModeSwitch mode={ev.mode} onChange={ev.setMode} variant="chip" />
+                {view.fuelFilters &&
+                  quickList.map((fuel) => {
+                    const active = f.selectedFuel === fuel;
+                    return (
+                      <button
+                        key={fuel}
+                        onClick={() => f.setSelectedFuel(fuel)}
+                        className={[chip, 'transition-colors active:scale-95', active ? 'bg-primary text-on-primary' : idle].join(' ')}
+                      >
+                        {FUEL_LABELS[fuel]}
+                      </button>
+                    );
+                  })}
+                {view.evFilters &&
+                  ([50, 150, 250] as const).map((kw) => {
+                    const active = ev.minKw === kw;
+                    return (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => ev.setFilters({ minKw: kw })}
+                        aria-pressed={active}
+                        className={[chip, 'transition-colors active:scale-95 tabular-nums', active ? 'bg-[#0f766e] text-white border border-[#14b8a6]' : idle].join(' ')}
+                      >
+                        ≥ {kw} kW
+                      </button>
+                    );
+                  })}
+                <span className={[chip, idle].join(' ')}>{f.radiusKm} km</span>
+                {view.fuelFilters && f.selectedBrands.size > 0 && (
+                  <span className={[chip, idle].join(' ')}>{t('map.brandsCount', { n: f.selectedBrands.size })}</span>
                 )}
-                {f.openH24Only && (
-                  <span className="shrink-0 bg-tertiary-container text-on-tertiary-container border border-primary/30 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap flex items-center gap-1">
+                {view.fuelFilters && f.openH24Only && (
+                  <span className={[chip, 'bg-tertiary-container text-on-tertiary-container border border-primary/30 flex items-center gap-1'].join(' ')}>
                     <Icon name="schedule" size={12} filled /> 24/7
                   </span>
                 )}
-                {hasLocation && (
+                {view.evFilters && ev.network !== 'all' && (
+                  <span className={[chip, idle].join(' ')}>{t(ev.network === 'tesla' ? 'ev.networkTesla' : 'ev.networkOthers')}</span>
+                )}
+                {view.evFilters && evFilters.freeNow && (
+                  <span className={[chip, idle, 'flex items-center gap-1'].join(' ')}>
+                    <span className="inline-block w-2 h-2 rounded-full bg-[#22c55e]" aria-hidden /> {t('ev.freeNow')}
+                  </span>
+                )}
+                {hasLocation && view.shareZone && (
                   <button
                     type="button"
                     onClick={onShareZone}
@@ -1019,13 +1073,13 @@ export function MapScreen() {
           })()}
         </div>
 
-        {loading && (
+        {listLoading && hasLocation && (
           <div className="absolute top-32 md:top-6 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-1 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant whitespace-nowrap">
-            {t('map.loadingStations')}
+            {t(view.evPins ? 'ev.loading' : 'map.loadingStations')}
           </div>
         )}
 
-        {!loading && stations.length > 0 && priced.length === 0 && hasLocation && (
+        {view.fuelPins && !loading && stations.length > 0 && priced.length === 0 && hasLocation && (
           <div className="absolute top-32 md:top-6 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant max-w-[90%] text-center">
             {f.openH24Only
               ? t('map.noStationsH24', { fuel: FUEL_LABELS[f.selectedFuel] })
@@ -1116,10 +1170,10 @@ export function MapScreen() {
           <button
             onClick={() => setSheetState('collapsed')}
             className="md:hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-[450] bg-primary text-on-primary rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] px-4 py-2.5 flex items-center gap-2 text-body-sm font-semibold active:scale-95 transition-transform"
-            aria-label={t('map.showList')}
+            aria-label={t(view.evPins ? 'map.showChargerList' : 'map.showList')}
           >
             <Icon name="expand_less" size={18} />
-            {t('map.seeStations', { n: visible.length })}
+            {t(view.evPins ? 'map.seeChargers' : 'map.seeStations', { n: listCount })}
           </button>
         )}
 
@@ -1139,7 +1193,7 @@ export function MapScreen() {
             >
               <Icon name={sheetExpanded ? 'expand_more' : 'expand_less'} size={20} className="text-primary shrink-0" />
               <span className="text-body-lg font-semibold text-on-surface truncate">
-                {t('common.stationsCount', { n: visible.length })}
+                {view.evPins ? t('ev.count', { n: listCount }) : t('common.stationsCount', { n: listCount })}
               </span>
               <span className="text-body-sm text-primary truncate">
                 {sheetExpanded ? t('map.collapse') : t('map.expandAll')}
@@ -1163,12 +1217,22 @@ export function MapScreen() {
                 : 'overflow-x-auto snap-x snap-mandatory flex no-scrollbar touch-pan-x',
             ].join(' ')}
           >
-            {visible.length === 0 && (
+            {listCount === 0 && (
               <p className="text-center text-body-sm text-on-surface-variant py-lg w-full">
-                {t('map.noVisible')}
+                {view.evPins ? (listLoading ? t('ev.loading') : t('map.noVisibleChargers')) : t('map.noVisible')}
               </p>
             )}
-            {visible.slice(0, sheetExpanded ? 50 : 20).map((p) =>
+            {view.evPins &&
+              evInView.slice(0, sheetExpanded ? 50 : 20).map((e) =>
+                sheetExpanded ? (
+                  renderEvItem(e)
+                ) : (
+                  <div key={e.station.id} className="snap-center shrink-0 w-[85%] max-w-[340px] flex">
+                    {renderEvItem(e)}
+                  </div>
+                ),
+              )}
+            {view.fuelPins && visible.slice(0, sheetExpanded ? 50 : 20).map((p) =>
               sheetExpanded ? (
                 renderListItem(p)
               ) : (
@@ -1219,7 +1283,7 @@ export function MapScreen() {
         )}
 
         {/* Charging layer status: nothing in the radius, or data unavailable */}
-        {ev.enabled && hasLocation && !evData.loading && evVisible.length === 0 && !activeRoute && (
+        {view.evPins && hasLocation && !evData.loading && evVisible.length === 0 && !activeRoute && (
           <div
             role="status"
             className="absolute top-[10.5rem] md:top-16 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
@@ -1243,7 +1307,7 @@ export function MapScreen() {
 
       {/* Mounted per opening so its local draft starts from the current
           filters (quick chips may have changed them meanwhile). */}
-      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} evStations={ev.enabled ? evData.stations : undefined} evFreeNow={ev.enabled ? evFreeNow : 'none'} />}
+      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} evStations={view.evPins ? evData.stations : undefined} evFreeNow={view.evPins ? evFreeNow : 'none'} />}
     </div>
   );
 }

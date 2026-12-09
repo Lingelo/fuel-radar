@@ -1,50 +1,29 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { EvConnector, EvMinKw, EvNetwork } from '../types';
+import { EV_DEFAULTS, modeOf, parseEvPrefs, withMode, type EvFilters, type MapMode } from '../lib/mapMode';
 
 /**
- * Charging layer state, kept apart from the fuel filters so the fuel map
- * code paths stay untouched. Off by default; persisted like the filters.
+ * Map mode (« Carburants » | « Bornes ») and the charging filters, kept apart
+ * from the fuel filters so the fuel code paths stay untouched. Fuel mode by
+ * default; persisted like the filters (parsing in lib/mapMode.ts, tested).
  */
 const KEY = 'fuelradar-ev-v1';
-const CONNECTORS: readonly EvConnector[] = ['ccs', 'chademo', 't2'];
 
-export interface EvFilters {
-  enabled: boolean;
-  network: EvNetwork;
-  minKw: EvMinKw;
-  /** Normalized operator keys (lib/evNetworks.ts); empty = all. */
-  operators: string[];
-  /** Only stations with a free point in a recent reading. */
-  freeNow: boolean;
-  /** At least one of these connectors; empty = all. */
-  connectors: EvConnector[];
-}
-
-export const EV_DEFAULTS: EvFilters = { enabled: false, network: 'all', minKw: 50, operators: [], freeNow: false, connectors: [] };
+export { EV_DEFAULTS, type EvFilters, type MapMode };
 
 function load(): EvFilters {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return EV_DEFAULTS;
-    const p = JSON.parse(raw) as Partial<EvFilters>;
-    return {
-      enabled: p.enabled === true,
-      network: p.network === 'tesla' || p.network === 'others' ? p.network : 'all',
-      minKw: p.minKw === 150 || p.minKw === 250 ? p.minKw : 50,
-      operators: Array.isArray(p.operators) ? p.operators.filter((o): o is string => typeof o === 'string' && o.length > 0).slice(0, 50) : [],
-      freeNow: p.freeNow === true,
-      connectors: Array.isArray(p.connectors) ? CONNECTORS.filter((c) => p.connectors!.includes(c)) : [],
-    };
+    return parseEvPrefs(localStorage.getItem(KEY));
   } catch {
     return EV_DEFAULTS;
   }
 }
 
 export interface EvState extends EvFilters {
-  setEnabled: (v: boolean) => void;
-  /** Every filter at once (the filter sheet applies a draft). */
-  setFilters: (f: Omit<EvFilters, 'enabled'>) => void;
+  mode: MapMode;
+  setMode: (m: MapMode) => void;
+  /** Some or all filters (the filter sheet applies a whole draft, chips one value). */
+  setFilters: (f: Partial<Omit<EvFilters, 'enabled'>>) => void;
 }
 
 const EvContext = createContext<EvState | null>(null);
@@ -64,7 +43,8 @@ export function EvProvider({ children }: { children: ReactNode }) {
   const value = useMemo<EvState>(
     () => ({
       ...state,
-      setEnabled: (enabled) => setState((s) => ({ ...s, enabled })),
+      mode: modeOf(state),
+      setMode: (m) => setState((s) => withMode(s, m)),
       setFilters: (f) => setState((s) => ({ ...s, ...f })),
     }),
     [state],

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { FUEL_LABELS, FUEL_TYPES, type EvConnector, type EvMinKw, type EvNetwork, type EvStation, type FuelType } from '../types';
 import { useFilters } from '../state/FiltersContext';
 import { EV_DEFAULTS, useEv } from '../state/EvContext';
+import { modeView, type MapMode } from '../lib/mapMode';
+import { ModeSwitch } from './ModeSwitch';
 import { EV_CONNECTOR_LABEL, type EvFreeNowState } from '../lib/ev';
 import { evNetworkLabelOfKey, evNetworksIn } from '../lib/evNetworks';
 import { useI18n } from '../i18n';
@@ -52,7 +54,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
   const [localBrands, setLocalBrands] = useState<Set<string>>(new Set(f.selectedBrands));
   const [localH24, setLocalH24] = useState(f.openH24Only);
   const ev = useEv();
-  const [localEv, setLocalEv] = useState(ev.enabled);
+  const [localMode, setLocalMode] = useState<MapMode>(ev.mode);
   const [localNetwork, setLocalNetwork] = useState<EvNetwork>(ev.network);
   const [localMinKw, setLocalMinKw] = useState<EvMinKw>(ev.minKw);
   const [localOperators, setLocalOperators] = useState<Set<string>>(() => new Set(ev.operators));
@@ -68,10 +70,15 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
     const missing = ev.operators.filter((k) => !keys.has(k)).map((k) => ({ key: k, label: evNetworkLabelOfKey(k), count: 0 }));
     return [...present, ...missing];
   }, [evStations, ev.operators]);
+  // Charging data is only loaded in « Bornes » mode: switching to it here, the
+  // operators and the availability state are known once the filters are applied.
+  const evLoaded = ev.mode === 'ev';
   const availabilityPublished = evFreeNow === 'ok';
+  const freeNowUsable = availabilityPublished || !evLoaded;
   const freeNowUnavailableKey = evFreeNow === 'stale' ? 'ev.freeNowStale' : 'ev.freeNowUnavailable';
 
   if (!open) return null;
+  const mv = modeView(localMode);
 
   const toggleIn = <T,>(set: Set<T>, v: T): Set<T> => {
     const next = new Set(set);
@@ -92,7 +99,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
     f.setSortBy(localSort);
     f.setSelectedBrands(localBrands);
     f.setOpenH24Only(localH24);
-    ev.setEnabled(localEv);
+    ev.setMode(localMode);
     ev.setFilters({
       network: localNetwork,
       minKw: localMinKw,
@@ -109,7 +116,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
     setLocalSort('price');
     setLocalBrands(new Set());
     setLocalH24(false);
-    setLocalEv(EV_DEFAULTS.enabled);
+    // The mode is a view choice, not a filter: reset keeps it.
     setLocalNetwork(EV_DEFAULTS.network);
     setLocalMinKw(EV_DEFAULTS.minKw);
     setLocalOperators(new Set());
@@ -163,6 +170,14 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
       {/* Body */}
       <main className="flex-grow overflow-y-auto p-md md:max-w-2xl md:mx-auto w-full pb-32">
         <div className="flex flex-col gap-lg">
+          {/* Map mode: decides which filters below apply */}
+          <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant">
+            <h2 className="text-headline-md font-semibold text-on-surface mb-sm">{t('mode.label')}</h2>
+            <ModeSwitch mode={localMode} onChange={setLocalMode} />
+          </section>
+
+          {mv.fuelFilters && (
+          <>
           {/* Fuel Type */}
           <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant">
             <h2 className="text-headline-md font-semibold text-on-surface mb-sm">
@@ -242,25 +257,18 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
             </label>
           </section>
 
-          {/* Charging layer */}
+          </>
+          )}
+
+          {/* Charging filters */}
+          {mv.evFilters && (
           <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant">
             <h2 className="text-headline-md font-semibold text-on-surface mb-sm flex items-center gap-2">
               <Icon name="bolt" size={20} className="text-tertiary" filled />
               {t('ev.layerTitle')}
             </h2>
-            <label className="flex items-start justify-between gap-3 p-2 cursor-pointer">
-              <div className="min-w-0 flex-1">
-                <div className="text-body-lg text-on-surface">{t('ev.show')}</div>
-                <div className="text-body-sm text-on-surface-variant">{t('ev.layerDesc')}</div>
-              </div>
-              <input
-                type="checkbox"
-                checked={localEv}
-                onChange={(e) => setLocalEv(e.target.checked)}
-                className="w-5 h-5 accent-secondary mt-1 shrink-0"
-              />
-            </label>
-            <fieldset className="p-2" disabled={!localEv}>
+            <p className="text-body-sm text-on-surface-variant px-2">{t('ev.layerDesc')}</p>
+            <fieldset className="p-2">
               <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.network')}</legend>
               <div className="flex flex-wrap gap-2">
                 {(['all', 'tesla', 'others'] as const).map((n) => (
@@ -270,7 +278,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
                 ))}
               </div>
             </fieldset>
-            <fieldset className="p-2" disabled={!localEv}>
+            <fieldset className="p-2">
               <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.minPower')}</legend>
               <div className="flex flex-wrap gap-2">
                 {([50, 150, 250] as const).map((kw) => (
@@ -280,7 +288,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
                 ))}
               </div>
             </fieldset>
-            <fieldset className="p-2" disabled={!localEv}>
+            <fieldset className="p-2">
               <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.connectorFilter')}</legend>
               <div className="flex flex-wrap gap-2">
                 {EV_CONNECTORS.map((c) => (
@@ -297,27 +305,27 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
               </div>
               <p className="text-body-sm text-on-surface-variant mt-1.5">{t('ev.connectorsHint')}</p>
             </fieldset>
-            <label className={['flex items-start justify-between gap-3 p-2', localEv && availabilityPublished ? 'cursor-pointer' : 'opacity-60'].join(' ')}>
+            <label className={['flex items-start justify-between gap-3 p-2', freeNowUsable ? 'cursor-pointer' : 'opacity-60'].join(' ')}>
               <div className="min-w-0 flex-1">
                 <div className="text-body-lg text-on-surface flex items-center gap-2">
                   <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#22c55e]" aria-hidden />
                   {t('ev.freeNow')}
                 </div>
                 <div className="text-body-sm text-on-surface-variant">
-                  {availabilityPublished ? t('ev.freeNowDesc') : t(freeNowUnavailableKey)}
+                  {freeNowUsable ? t('ev.freeNowDesc') : t(freeNowUnavailableKey)}
                 </div>
               </div>
               <input
                 type="checkbox"
-                checked={localFreeNow && availabilityPublished}
-                disabled={!localEv || !availabilityPublished}
+                checked={localFreeNow && freeNowUsable}
+                disabled={!freeNowUsable}
                 onChange={(e) => setLocalFreeNow(e.target.checked)}
                 className="w-5 h-5 accent-secondary mt-1 shrink-0"
               />
             </label>
-            <fieldset className="p-2" disabled={!localEv}>
+            <fieldset className="p-2">
               <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.operators')}</legend>
-              {networks.length === 0 && <p className="text-body-sm text-on-surface-variant">{t('ev.operatorsEmpty')}</p>}
+              {networks.length === 0 && <p className="text-body-sm text-on-surface-variant">{t(evLoaded ? 'ev.operatorsEmpty' : 'ev.operatorsAfterApply')}</p>}
               {networks.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -354,8 +362,9 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
               {networks.length > 0 && <p className="text-body-sm text-on-surface-variant mt-1.5">{t('ev.operatorsHint')}</p>}
             </fieldset>
           </section>
+          )}
 
-          {/* Search Radius */}
+          {/* Search Radius (both modes) */}
           <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant">
             <div className="flex justify-between items-center mb-sm">
               <h2 className="text-headline-md font-semibold text-on-surface">
@@ -385,6 +394,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
           </section>
 
           {/* Brands */}
+          {mv.fuelFilters && (
           <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant">
             <div className="flex justify-between items-center mb-sm">
               <h2 className="text-headline-md font-semibold text-on-surface">{t('filters.brands')}</h2>
@@ -417,6 +427,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
               ))}
             </div>
           </section>
+          )}
         </div>
       </main>
 
