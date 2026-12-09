@@ -296,3 +296,61 @@ Remplace B5 (robot) et complète B6 (app). Le reste de la spec est inchangé.
 - Priorité claire : épingles carburants au-dessus ; épingles bornes dans un pane Leaflet inférieur,
   en « drapeau » décalé en haut à droite du point réel (point visible), pour rester lisibles à côté
   d'une station carburant au même endroit.
+
+## v3 — mode Bornes et vraies épingles (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (mode headless, une passe, sans
+> question). Périmètre : `apps/web/src` uniquement, plus de nouveaux fichiers de test dans
+> `scripts/test/`. Aucun fichier existant de `scripts/` n'est modifié (une autre session y travaille).
+
+Retour d'Angelo (10/12, mot pour mot) : « Quand j'affiche les bornes, les pins des stations avec
+leur prix restent. D'ailleurs pourquoi ce ne sont pas des pins comme les stations, les bornes ? »
+
+Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
+
+### B10 — Mode exclusif « Carburants | Bornes »
+- La carte a un **mode** : `fuel` (défaut) ou `ev`. En mode Bornes, aucune épingle ni cluster
+  carburant (donc aucun prix) ; en mode Carburants, aucune épingle borne. Jamais les deux.
+- Bascule visible : segment « ⛽ Carburants | ⚡ Bornes » (icônes Material `local_gas_station` /
+  `bolt`) en tête de la rangée de puces mobile (visible sans défiler à 375 px), en tête des
+  contrôles de la barre latérale desktop, et en tête des Filtres.
+- Mémorisé dans la préférence existante `fuelradar-ev-v1` : le champ `enabled` devient le mode
+  (`true` = Bornes). Pas de migration : un utilisateur qui avait la couche allumée rouvre en mode
+  Bornes (cohérent avec son dernier choix ; la bascule est en tête de carte).
+- Liste et compteurs suivent le mode : barre latérale, feuille mobile et pilule « Voir N bornes »
+  listent les bornes de la zone visible, **triées par distance** (pas de tri prix en mode Bornes).
+  Clic sur une ligne → fiche borne + carte centrée.
+- Filtres : en mode Bornes, sections carburant, tri, 24/7 et enseignes masquées ; en mode
+  Carburants, section bornes masquée. Le rayon est commun. « Réinitialiser » remet les filtres à
+  zéro **sans changer de mode**.
+- Puces mobiles en mode Bornes : puissance (≥ 50/150/250 kW) à la place des carburants, rayon ;
+  « Partager la zone » (lien carburant) n'est proposé qu'en mode Carburants.
+- Arrivée depuis Favoris / détail d'une station (focus station carburant) → mode Carburants forcé,
+  sinon la station demandée serait invisible.
+- Toasts : « chargement des stations » et « aucune station pour ce carburant » en mode Carburants
+  seulement ; « chargement des bornes » / « aucune borne… » en mode Bornes.
+
+### B11 — Épingles bornes au design des épingles stations
+- Même silhouette que l'épingle station : disque 38 px bordé de blanc 2 px, ombre identique,
+  badge sous le disque, ancre au centre du disque (icône 64 × 64, ancre 32/19), mêmes classes
+  `fuel-pin` / `fuel-pin-selected` (agrandissement + pulsation à la sélection), même cluster
+  (rayon 50 px, plus de regroupement à partir du zoom 15), focus clavier Leaflet (Tab, Entrée
+  ouvre la fiche) avec un nom accessible (nom, puissance, disponibilité).
+- Disque : icône ⚡ blanche sur la couleur du réseau — Tesla `#e31937`, autres `#0f766e` (teal
+  déjà utilisé pour la couche). Badge : « 250 kW » (puissance max arrondie).
+- Pastille de disponibilité, seulement si un relevé est publié **et récent** (< 3 h, même règle
+  que « libre maintenant ») : « N libres » (vert) si au moins un point libre, « complet » (gris)
+  si aucun libre et au moins un occupé. Tous les points hors service ou inconnus → pas de
+  pastille (la fiche détaille) : « complet » serait faux.
+- Contrastes (WCAG, vérifiés par test) : texte des badges ≥ 4,5:1, icône sur disque ≥ 3:1.
+- Cluster : disque 40 px avec le **nombre de bornes**, badge « ⚡ max kW » du groupe (pendant du
+  prix mini des clusters carburants).
+- La fiche (`EvStationCard`) prend la même couleur réseau que l'épingle.
+
+### Critères v3
+1. Tests `node --test` : bascule et persistance du mode, groupes de filtres par mode, HTML des
+   épingles (kW, pastilles, récence, Tesla vs autres, échappement), cluster, contrastes.
+2. `npm run lint && npm test && npm run build` verts.
+3. Captures 375 et 1280 `v3-*` (mode carburants, mode bornes, épingle Tesla, épingle « N libres »,
+   cluster), avec assertions Playwright : 0 épingle carburant en mode Bornes et inversement,
+   Tab + Entrée sur une épingle ouvre la fiche.

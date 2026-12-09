@@ -38,3 +38,10 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
 - [x] V2 Filtres opérateur / libre maintenant / prises
 - [x] V3 Mobile : puce ⚡ visible, épingles sans masquage
 - [x] V4 Run réel, captures v2 375/1280, corrections (aide « Opérateur » sous les puces comme pour les prises), docs, fond de carte vérifié (prod = MapTiler avec clé injectée ; « API KEY REQUIRED » = repli CARTO local sans clé)
+
+## v3 — mode Bornes et épingles (portes validées d'avance par Angelo le 10/12/2026)
+
+- [ ] W1 `lib/mapMode.ts`, `lib/evPin.ts`, `isAvailabilityRecent` + tests
+- [ ] W2 `EvLayer` épingles/cluster au design station, couleur réseau dans la fiche
+- [ ] W3 Mode exclusif (carte, listes, puces, Filtres, focus favori), i18n 4 langues
+- [ ] W4 lint / test / build, captures `v3-*` 375/1280 + assertions, corrections
