@@ -84,10 +84,17 @@ function titleIfShouting(s: string): string {
   return s.toLowerCase().replace(/(^|[\s\-/'(])([a-zà-ÿ])/g, (_m, p: string, c: string) => p + c.toUpperCase());
 }
 
-/** Normalized network of an operator name; null when the name is empty. */
+// Not an operator: a street address typed in the brand field ("3 rue de l'Artisanat").
+const ADDRESS = /^\d+\s*(bis|ter)?[\s,]+(rue|avenue|av\.?|bd|boulevard|route|rte|chemin|ch\.?|place|pl\.?|all[ée]e|impasse|imp\.?|zone|za|zi|zac|quai|cours|lieu[\s-]dit|lotissement|parc|centre|calle|avenida|rua)\b/i;
+
+/**
+ * Normalized network of an operator name; null when the name carries no
+ * operator (empty, a bare number — ~450 French stations have "1165"-style
+ * values — or a street address).
+ */
 export function evNetworkOf(op: string | undefined | null): EvNetworkRef | null {
   const raw = (op ?? '').replace(/\s+/g, ' ').trim();
-  if (!raw) return null;
+  if (!raw || !/\p{L}/u.test(raw) || ADDRESS.test(raw)) return null;
   for (const [re, label] of KNOWN) {
     if (re.test(raw)) return { key: keyOf(label), label };
   }

@@ -38,6 +38,13 @@ test('opérateurs inconnus : forme juridique, pays et majuscules retirés, varia
   assert.equal(key('Électricité Locale'), 'electricite-locale');
   assert.equal(evNetworkOf(''), null);
   assert.equal(evNetworkOf(undefined), null);
+  // Not operators (real IRVE values): bare numbers, street addresses.
+  assert.equal(evNetworkOf('1165'), null);
+  assert.equal(evNetworkOf('3 rue de l\'Artisanat'), null);
+  assert.equal(evNetworkOf('12 bis, Avenue de la Gare'), null);
+  assert.equal(label('R3'), 'R3');
+  assert.equal(label('Z-E-N'), 'Z-E-N');
+  assert.equal(label('m2A'), 'm2A');
 });
 
 test('evNetworksIn : comptage par réseau, tri par nombre puis alphabétique', () => {

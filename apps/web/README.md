@@ -23,20 +23,29 @@ Pipeline automatique lancé environ toutes les 2 h via GitHub Actions (planifica
 
 ### Bornes de recharge rapide (≥ 50 kW)
 
-`npm run data:ev` (`scripts/process-ev.mjs`) publie une couche séparée, sans toucher aux fichiers carburants :
+Couche séparée, produite par son **propre workflow** ([`update-ev.yml`](../../.github/workflows/update-ev.yml)), jamais par les workflows carburants :
 
-| Pays | Source | Licence | Rafraîchissement |
+| Mode | Contenu | Fréquence | Téléchargé | Durée locale mesurée |
+|---|---|---|---|---|
+| `npm run data:ev` (`--mode=static`) | listes FR / ES / PT + disponibilité FR | 1×/jour (03:23 UTC) + manuel | ~224 Mo | 95 s |
+| `npm run data:ev -- --mode=availability` | disponibilité FR seule, sur les fichiers publiés + `ev/FR/points.json` | ~toutes les 2 h | ~10 Mo | 2 s |
+
+Le mode disponibilité bascule en statique si l'état publié est inutilisable (pas de `points.json`, correspondance cassée, liste statique de plus de 26 h).
+
+| Pays | Source | Licence | Source mise à jour |
 |---|---|---|---|
-| FR | [Base nationale des IRVE](https://transport.data.gouv.fr/datasets/base-nationale-des-points-de-recharge-pour-vehicules-electriques-en-france-irve), fichier consolidé statique + dynamique (proxy transport.data.gouv.fr) | Licence Ouverte 2.0 | à chaque run (~2 h) ; statique quotidien, dynamique au rythme de chaque opérateur |
-| ES | [DGT NAP — DATEX II `electrolineras.xml`](https://nap.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml) (MITERD) | CC BY 4.0 | à chaque run ; source ~24 h |
+| FR | [Base nationale des IRVE](https://transport.data.gouv.fr/datasets/base-nationale-des-points-de-recharge-pour-vehicules-electriques-en-france-irve), fichier consolidé statique + dynamique (proxy transport.data.gouv.fr) | Licence Ouverte 2.0 | statique quotidien, dynamique au rythme de chaque opérateur |
+| ES | [DGT NAP — DATEX II `electrolineras.xml`](https://nap.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml) (MITERD) | CC BY 4.0 | ~24 h |
 | PT | OpenStreetMap via Overpass (`amenity=charging_station`) — Mobi.E n'a pas de flux ouvert | ODbL 1.0 | au plus une requête par ~20 h |
 
-Sortie : `public/data/ev/{FR,ES,PT}/{lat}_{lng}.json` (tuiles de 1°), `public/data/ev/{CC}/index.json` (emprises des tuiles) et `public/data/ev/meta.json` (statut, volumes, source et licence par pays). Les points de charge sont regroupés par station ; clés courtes (`kw`, `n`, `c`, `h`, `acc`, `tesla`, `price`, `av`) décrites dans `scripts/lib/ev-model.mjs`.
+Sortie : `public/data/ev/{FR,ES,PT}/{lat}_{lng}.json` (tuiles de 1°), `public/data/ev/{CC}/index.json` (emprises des tuiles), `public/data/ev/FR/points.json` (station → points de charge, pour le mode disponibilité, jamais lu par l'app) et `public/data/ev/meta.json` (statut, volumes, source et licence par pays). Les points de charge sont regroupés par station ; clés courtes (`kw`, `n`, `c`, `h`, `acc`, `tesla`, `price`, `av`) décrites dans `scripts/lib/ev-model.mjs`.
+
+**Publication** — Pages publie un site complet à chaque déploiement : le job `deploy` d'`update-ev.yml` repart du **dernier artefact Pages** (`scripts/ci/last-pages-site.sh`, carburants compris), remplace `data/ev`, contrôle le site (`scripts/check-site.mjs`) puis déploie. Les workflows carburants reportent `data/ev` depuis ce même artefact (`scripts/ci/carry-ev.sh`, repli : copie du site en ligne). Verrou `pages` partagé au niveau des jobs qui déploient ; artefacts Pages conservés 7 jours. Aucune donnée bornes n'est commitée.
 
 Règles :
 - **Disponibilité** (FR uniquement, seul pays qui la publie) : dernier relevé par point, ignoré au-delà de 3 h ; l'app affiche l'heure du relevé et le signale « ancien » après 6 h. Sinon « disponibilité non publiée ».
 - **Prix** (FR uniquement) : publié seulement s'il est un nombre unique en €/kWh ou €/min, plausible, identique sur toute la station et déclaré depuis moins d'un an ; jamais pour Tesla (« prix dans l'appli Tesla »). Sinon « prix non publié par l'opérateur ». Aucun prix estimé.
-- **Fiabilité** : plancher de stations par pays (FR 6000, ES 3000, PT 600), ±40 % par rapport à la publication précédente, coordonnées dans le pays, ids uniques. Une source en panne ou rejetée garde ses derniers fichiers (repli en ligne puis local) ; l'étape est `continue-on-error` et ne bloque jamais les carburants. `meta.json` carburants n'est pas modifié.
+- **Fiabilité** : plancher de stations par pays (FR 6000, ES 3000, PT 600), ±40 % par rapport à la publication précédente, coordonnées dans le pays, ids uniques. Une source en panne ou rejetée garde ses derniers fichiers (repli en ligne puis local) ; le script sort toujours en 0 et ne déploie rien si rien de neuf n'est produit. Les carburants ne dépendent jamais de la couche bornes. `meta.json` carburants n'est pas modifié.
 
 La couche est désactivée par défaut et chargée à la demande (chunks `EvLayer` / `EvStationCard`) ; seules les tuiles autour de la position sont téléchargées.
 
@@ -53,7 +62,7 @@ npm install
 npm run dev            # dev server
 npm run build          # build prod (TS check + vite build + PWA)
 npm run data           # rafraîchit les prix (France + Espagne + Portugal)
-npm run data:ev        # bornes de recharge rapide FR/ES/PT (≈ 230 Mo téléchargés)
+npm run data:ev        # bornes FR/ES/PT, listes complètes (≈ 224 Mo) ; -- --mode=availability : disponibilité FR seule (≈ 10 Mo)
 npm run history:daily  # ajoute les prix du jour à l'historique
 npm run lint
 npm test               # tests du pipeline de données (node --test, fixtures réelles)
@@ -65,16 +74,18 @@ Push sur `main` → GitHub Actions :
 1. `process-data.mjs` (prix instantanés France)
 2. `process-data-iberia.mjs` (prix Espagne + Portugal)
 3. `generate-history.mjs --bootstrap` (historique, fusionné dans l'historique publié)
-4. `process-ev.mjs` (bornes de recharge, optionnel : un échec ne bloque pas le déploiement)
+4. `scripts/ci/carry-ev.sh` (report de la couche bornes depuis le dernier artefact Pages, optionnel)
 5. `finalize-meta.mjs` (`meta.json` + contrôle de cohérence)
 6. `vite build`
 7. `actions/deploy-pages` vers GitHub Pages
+
+Les bornes ont leur propre workflow, `update-ev.yml` (voir « Bornes de recharge rapide »).
 
 `vite.config.ts` configure `base: '/fuel-radar/'` pour le sous-chemin Pages.
 
 ## Écrans
 
-- **Carte** — Leaflet + pins colorés par tier de prix (vert→rouge), cluster, panneau latéral desktop / bottom sheet mobile, recherche d'adresse via `api-adresse.data.gouv.fr` (France) + `photon.komoot.io` (Espagne / Portugal). Couche « Bornes » optionnelle (bascule dans la barre latérale ou la puce ⚡, filtres réseau Tesla/autres et puissance 50/150/250 kW dans Filtres) : épingles carrées colorées par puissance, fiche avec prises, horaires, accès, disponibilité et prix datés.
+- **Carte** — Leaflet + pins colorés par tier de prix (vert→rouge), cluster, panneau latéral desktop / bottom sheet mobile, recherche d'adresse via `api-adresse.data.gouv.fr` (France) + `photon.komoot.io` (Espagne / Portugal). Couche « Bornes » optionnelle (bascule dans la barre latérale ou la puce ⚡, première de la rangée mobile ; filtres dans Filtres : réseau Tesla/autres, puissance 50/150/250 kW, opérateur — noms normalisés par `src/lib/evNetworks.ts` —, type de prise, « libre maintenant » là où la disponibilité est publiée) : épingles « drapeau » colorées par puissance, sous les épingles carburants, fiche avec prises, horaires, accès, disponibilité et prix datés.
 - **Stations** — liste triable par prix/distance, chips de carburant, badge « Le moins cher ».
 - **Détail** — header carte, prix par carburant avec tendance 7 j, graphe en barres, deeplink Google Maps.
 - **Favoris** — persistés en `localStorage`.

@@ -2,6 +2,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { timeAgo } from '../../lib/data';
 import { formatDistance } from '../../lib/distance';
 import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS, evColor, formatEvPrice } from '../../lib/ev';
+import { evNetworkOf } from '../../lib/evNetworks';
 import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
 
@@ -23,7 +24,9 @@ interface Props {
  */
 export function EvStationCard({ station: s, distanceKm, source, now, routeLoading = false, onRoute, onClose }: Props) {
   const { t, localeTag } = useI18n();
-  const title = s.name || s.op || t('ev.fallbackName');
+  // A bare number or an address in the operator field is not shown as an operator.
+  const op = evNetworkOf(s.op) ? s.op : undefined;
+  const title = s.name || op || t('ev.fallbackName');
   const chip =
     'inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant text-[12px] font-semibold text-on-surface-variant whitespace-nowrap';
   const readingAge = s.av ? now - Date.parse(s.av.t) : 0;
@@ -48,7 +51,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
           <h2 className="text-body-lg font-semibold text-on-surface truncate">{title}</h2>
           <p className="text-body-sm text-on-surface-variant truncate">
             {s.tesla && <span className="font-semibold text-[#ff6b6b]">Tesla · </span>}
-            {s.op && s.op !== title && !(s.tesla && /^tesla$/i.test(s.op.trim())) ? `${s.op} · ` : ''}
+            {op && op !== title && !(s.tesla && /^tesla$/i.test(op.trim())) ? `${op} · ` : ''}
             {address}
           </p>
         </div>
