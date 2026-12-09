@@ -21,6 +21,25 @@ Pipeline automatique lancé environ toutes les 2 h via GitHub Actions (planifica
 - `npm run history:daily` met à jour incrémentalement l'historique avec les prix du jour.
 - `node scripts/finalize-meta.mjs` écrit `meta.json` (`lastUpdate` = pays le moins récent, détail dans `countries`) et vérifie la cohérence de la publication avant le build.
 
+### Bornes de recharge rapide (≥ 50 kW)
+
+`npm run data:ev` (`scripts/process-ev.mjs`) publie une couche séparée, sans toucher aux fichiers carburants :
+
+| Pays | Source | Licence | Rafraîchissement |
+|---|---|---|---|
+| FR | [Base nationale des IRVE](https://transport.data.gouv.fr/datasets/base-nationale-des-points-de-recharge-pour-vehicules-electriques-en-france-irve), fichier consolidé statique + dynamique (proxy transport.data.gouv.fr) | Licence Ouverte 2.0 | à chaque run (~2 h) ; statique quotidien, dynamique au rythme de chaque opérateur |
+| ES | [DGT NAP — DATEX II `electrolineras.xml`](https://nap.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml) (MITERD) | CC BY 4.0 | à chaque run ; source ~24 h |
+| PT | OpenStreetMap via Overpass (`amenity=charging_station`) — Mobi.E n'a pas de flux ouvert | ODbL 1.0 | au plus une requête par ~20 h |
+
+Sortie : `public/data/ev/{FR,ES,PT}/{lat}_{lng}.json` (tuiles de 1°), `public/data/ev/{CC}/index.json` (emprises des tuiles) et `public/data/ev/meta.json` (statut, volumes, source et licence par pays). Les points de charge sont regroupés par station ; clés courtes (`kw`, `n`, `c`, `h`, `acc`, `tesla`, `price`, `av`) décrites dans `scripts/lib/ev-model.mjs`.
+
+Règles :
+- **Disponibilité** (FR uniquement, seul pays qui la publie) : dernier relevé par point, ignoré au-delà de 3 h ; l'app affiche l'heure du relevé et le signale « ancien » après 6 h. Sinon « disponibilité non publiée ».
+- **Prix** (FR uniquement) : publié seulement s'il est un nombre unique en €/kWh ou €/min, plausible, identique sur toute la station et déclaré depuis moins d'un an ; jamais pour Tesla (« prix dans l'appli Tesla »). Sinon « prix non publié par l'opérateur ». Aucun prix estimé.
+- **Fiabilité** : plancher de stations par pays (FR 6000, ES 3000, PT 600), ±40 % par rapport à la publication précédente, coordonnées dans le pays, ids uniques. Une source en panne ou rejetée garde ses derniers fichiers (repli en ligne puis local) ; l'étape est `continue-on-error` et ne bloque jamais les carburants. `meta.json` carburants n'est pas modifié.
+
+La couche est désactivée par défaut et chargée à la demande (chunks `EvLayer` / `EvStationCard`) ; seules les tuiles autour de la position sont téléchargées.
+
 ### Fiabilité
 
 Chaque pays est validé puis publié seul (`scripts/lib/publish.mjs`) : plancher et fourchette ±20 % du nombre de stations par rapport à la publication précédente, prix plausibles, pas de doublon d'id. Un pays dont la source est en panne ou rejetée garde **ses derniers fichiers publiés** (récupérés sur le site en ligne) ; les autres pays sont mis à jour et le run finit en rouge (`finalize-meta.mjs --check-sources`). Les marques OSM sont optionnelles : en cas d'échec, `brands-cache.json` est réutilisé.
@@ -34,6 +53,7 @@ npm install
 npm run dev            # dev server
 npm run build          # build prod (TS check + vite build + PWA)
 npm run data           # rafraîchit les prix (France + Espagne + Portugal)
+npm run data:ev        # bornes de recharge rapide FR/ES/PT (≈ 230 Mo téléchargés)
 npm run history:daily  # ajoute les prix du jour à l'historique
 npm run lint
 npm test               # tests du pipeline de données (node --test, fixtures réelles)
@@ -45,15 +65,16 @@ Push sur `main` → GitHub Actions :
 1. `process-data.mjs` (prix instantanés France)
 2. `process-data-iberia.mjs` (prix Espagne + Portugal)
 3. `generate-history.mjs --bootstrap` (historique, fusionné dans l'historique publié)
-4. `finalize-meta.mjs` (`meta.json` + contrôle de cohérence)
-5. `vite build`
-6. `actions/deploy-pages` vers GitHub Pages
+4. `process-ev.mjs` (bornes de recharge, optionnel : un échec ne bloque pas le déploiement)
+5. `finalize-meta.mjs` (`meta.json` + contrôle de cohérence)
+6. `vite build`
+7. `actions/deploy-pages` vers GitHub Pages
 
 `vite.config.ts` configure `base: '/fuel-radar/'` pour le sous-chemin Pages.
 
 ## Écrans
 
-- **Carte** — Leaflet + pins colorés par tier de prix (vert→rouge), cluster, panneau latéral desktop / bottom sheet mobile, recherche d'adresse via `api-adresse.data.gouv.fr` (France) + `photon.komoot.io` (Espagne / Portugal).
+- **Carte** — Leaflet + pins colorés par tier de prix (vert→rouge), cluster, panneau latéral desktop / bottom sheet mobile, recherche d'adresse via `api-adresse.data.gouv.fr` (France) + `photon.komoot.io` (Espagne / Portugal). Couche « Bornes » optionnelle (bascule dans la barre latérale ou la puce ⚡, filtres réseau Tesla/autres et puissance 50/150/250 kW dans Filtres) : épingles carrées colorées par puissance, fiche avec prises, horaires, accès, disponibilité et prix datés.
 - **Stations** — liste triable par prix/distance, chips de carburant, badge « Le moins cher ».
 - **Détail** — header carte, prix par carburant avec tendance 7 j, graphe en barres, deeplink Google Maps.
 - **Favoris** — persistés en `localStorage`.
