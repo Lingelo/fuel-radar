@@ -3,20 +3,25 @@
  *
  *   1. energia.serviciosmin.gob.es      official MITECO REST API (current host)
  *   2. sedeaplicaciones.minetur.gob.es  same API, historical host (503 since 01/12/2026)
- *   3. preciosgasolina.es CSV           third party, CC BY 4.0 — OFF unless FUEL_ES_THIRD_PARTY=1
- *
- * The Geoportal XLS download is not in the chain: unreachable for verification
- * on 09/12/2026 and a real .xls would need a parser dependency (SPEC H6).
+ *   3. geoportalgasolineras.es XLS      official MITECO hourly Excel file; no station
+ *                                       id, so ids come from the last publication
+ *                                       (lib/geoportal-xls.mjs)
+ *   4. preciosgasolina.es CSV           third party, CC BY 4.0 — OFF unless FUEL_ES_THIRD_PARTY=1
  *
  * A source is rejected — and the next one tried — on any HTTP/network error,
  * its own time budget, an unparsable or empty payload, fewer stations than the
  * country floor, or a snapshot older than the source's maxAgeMs: a mirror stuck
- * on an old snapshot must not be published with today's lastUpdate.
+ * on an old snapshot must not be published with today's lastUpdate. The XLS
+ * is also rejected when too many stations cannot be given their official id.
  */
 
-import { fetchJson, fetchText } from './http.mjs';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { countryOfKey } from './config.mjs';
+import { GEOPORTAL_XLS_URL, checkIdCoverage, geoportalRowsToMinetur, parseGeoportalXls } from './geoportal-xls.mjs';
+import { fetchBuffer, fetchJson, fetchText } from './http.mjs';
 import { ES_LEGACY_URL, ES_THIRD_PARTY_CSV_URL, ES_URL, buildSpainGroups, spainSnapshotTime, thirdPartyCsvToMinetur } from './iberia.mjs';
-import { annotate } from './publish.mjs';
+import { annotate, fetchLiveCountry, readJsonFile } from './publish.mjs';
 import { MIN_STATIONS } from './validate.mjs';
 
 /**
@@ -28,8 +33,8 @@ export const OFFICIAL_MAX_AGE_MS = 6 * 3600_000;
 export const THIRD_PARTY_MAX_AGE_MS = 36 * 3600_000;
 
 /**
- * Budgets fit inside the ES deadline of process-data-iberia.mjs (12 min):
- * 5 + 4 + 2 = 11 min even if every source hangs until its budget.
+ * Budgets fit inside the ES deadline of process-data-iberia.mjs (14 min):
+ * 5 + 3 + 3 + 2 = 13 min even if every source hangs until its budget.
  */
 export const ES_SOURCES = Object.freeze([
   {
@@ -47,8 +52,19 @@ export const ES_SOURCES = Object.freeze([
     format: 'minetur-json',
     url: ES_LEGACY_URL,
     maxAgeMs: OFFICIAL_MAX_AGE_MS,
-    budgetMs: 4 * 60_000,
-    http: { timeoutMs: 90_000, attempts: 3, baseDelayMs: 10_000 },
+    budgetMs: 3 * 60_000,
+    http: { timeoutMs: 60_000, attempts: 3, baseDelayMs: 10_000 },
+  },
+  {
+    // Regenerated every hour ("Fecha:" in cell B1): same 6 h bound as the API.
+    // 7.9 MB on 09/12/2026; budget includes loading the id reference.
+    id: 'geoportalgasolineras.es',
+    official: true,
+    format: 'geoportal-xls',
+    url: GEOPORTAL_XLS_URL,
+    maxAgeMs: OFFICIAL_MAX_AGE_MS,
+    budgetMs: 3 * 60_000,
+    http: { timeoutMs: 90_000, attempts: 2, baseDelayMs: 10_000 },
   },
   {
     id: 'preciosgasolina.es',
@@ -71,11 +87,43 @@ export function spainSources(env = process.env, sources = ES_SOURCES) {
   });
 }
 
-async function loadPayload(source, http) {
-  if (source.format === 'third-party-csv') {
-    return thirdPartyCsvToMinetur(await fetchText(source.url, { ...http, headers: { Accept: 'text/csv' } }));
+/**
+ * Station-id reference for the XLS source: the last published ES stations
+ * (live site), else the checkout's ES files (older, still official ids).
+ * @returns {Promise<{ stations: object[], origin: 'live'|'checkout' }>}
+ */
+export async function loadSpainReference(cfg, { signal, fetchImpl, log = console, sleep } = {}) {
+  try {
+    const live = await fetchLiveCountry(cfg, 'ES', { signal, fetchImpl, log, sleep });
+    const stations = Object.values(live.groups).flat();
+    if (stations.length > 0) return { stations, origin: 'live' };
+    throw new Error('no ES station on the live site');
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const stations = existsSync(cfg.deptDir)
+      ? readdirSync(cfg.deptDir).filter((f) => f.endsWith('.json') && countryOfKey(f) === 'ES').flatMap((f) => readJsonFile(join(cfg.deptDir, f), []) ?? [])
+      : [];
+    if (stations.length === 0) throw new Error(`no station-id reference (live site: ${err.message}; no ES file in the checkout)`, { cause: err });
+    annotate('warning', `ES: station ids taken from the checkout files (live site: ${err.message}) — new stations since then are left out`, log);
+    return { stations, origin: 'checkout' };
   }
-  return fetchJson(source.url, http);
+}
+
+async function loadPayload(source, http, { loadReference, log }) {
+  if (source.format === 'third-party-csv') {
+    return { payload: thirdPartyCsvToMinetur(await fetchText(source.url, { ...http, headers: { Accept: 'text/csv' } })) };
+  }
+  if (source.format === 'geoportal-xls') {
+    const buffer = await fetchBuffer(source.url, { ...http, headers: { Accept: 'application/vnd.ms-excel, */*' } });
+    // Downloaded and parsed first: a 503 or a bad file costs no reference fetch.
+    const parsed = await parseGeoportalXls(buffer);
+    if (!loadReference) throw new Error('no station-id reference loader');
+    const reference = await loadReference({ signal: http.signal });
+    const { payload, xlsStats } = geoportalRowsToMinetur(parsed, reference.stations);
+    log.log(`  ${source.id}: ${buffer.length} bytes, Fecha ${payload.Fecha ?? 'absent'}, ids from the ${reference.origin} publication ${JSON.stringify(xlsStats)}`);
+    return { payload, extraStats: { xls: { ...xlsStats, reference: reference.origin } } };
+  }
+  return { payload: await fetchJson(source.url, http) };
 }
 
 /** Clock skew tolerated between the source's Fecha and the runner. */
@@ -108,11 +156,14 @@ export function checkSpainResult(payload, groups, { now = new Date(), minStation
  * older than it is refused — a day-old CSV must not replace fresher official
  * prices kept online. Official sources are bounded by their max age only.
  * `minStations` / `maxAgeMs` override the floor and every source's max age (tests).
+ * `loadReference({ signal })` → `{ stations, origin }`: published ES stations
+ * giving the XLS rows their ids (see loadSpainReference); without it the XLS
+ * source is refused. `maxUnidentifiedRatio` overrides MAX_UNIDENTIFIED_RATIO (tests).
  * @returns {Promise<{ groups: Record<string, object[]>, stats: object, feed: { id: string, official: boolean }, snapshotAt: string }>}
  *   `snapshotAt` = the payload's own instant, used as the country's lastUpdate.
  * @throws {Error} listing every source and why it was not used
  */
-export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate } = {}) {
+export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate, loadReference, maxUnidentifiedRatio } = {}) {
   const published = Date.parse(previousLastUpdate ?? '');
   const failures = [];
   for (const source of sources) {
@@ -128,11 +179,15 @@ export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, 
     const sourceSignal = signal ? AbortSignal.any([signal, budget]) : budget;
     log.log(`Fetching Spanish stations from ${source.id}${source.official ? '' : ' (NON-OFFICIAL)'}...`);
     try {
-      const payload = await loadPayload(source, { ...source.http, signal: sourceSignal, fetchImpl, sleep, log });
-      const result = buildSpainGroups(payload, { now });
+      const { payload, extraStats } = await loadPayload(source, { ...source.http, signal: sourceSignal, fetchImpl, sleep, log }, { loadReference, log });
+      const built = buildSpainGroups(payload, { now });
+      const result = extraStats ? { ...built, stats: { ...built.stats, ...extraStats } } : built;
       const snapshot = checkSpainResult(payload, result.groups, {
         now, minStations, maxAgeMs: maxAgeMs ?? source.maxAgeMs, notBefore: source.official ? undefined : published,
       });
+      if (source.format === 'geoportal-xls') {
+        checkIdCoverage(result.stats, Object.values(result.groups).reduce((n, l) => n + l.length, 0), { maxRatio: maxUnidentifiedRatio });
+      }
       if (!source.official) {
         annotate('warning', `ES: prices taken from the NON-OFFICIAL source ${source.id} (official sources: ${failures.join(' ; ') || 'none tried'})`, log);
       }

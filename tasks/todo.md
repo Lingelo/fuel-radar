@@ -30,6 +30,21 @@
   CSV décalées écartées (> 1 % = refus), BOM, annotations échappées, test d'échéance en cours de
   requête. Dette documentée : job `freshness`, entrée manuelle qui ne désactive pas la variable.
 
+# Tâches lot 3 (10/12/2026) : XLS officiel du Géoportail
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026.
+
+- [x] T12 Structure du fichier réel (Wayback 02/09, `d0cf11e0`), pas d'`IDEESS` → rapprochement mesuré
+  - Vérif : 11 268 identifiées / 18 sans id (réf. REST 03/09) ; 11 131 / 155 (réf. en ligne) ; 0 désaccord
+- [x] T13 SheetJS 0.20.3 vendorisé (Apache-2.0), `fetchBuffer`, `lib/geoportal-xls.mjs`
+- [x] T14 Chaîne à 4 sources, référence d'ids, budgets 13 min / échéance 14 min
+- [x] T15 Fixture `es-geoportal.xls` (15 lignes réelles) + référence + 21 tests
+  - Vérif : `npm test` 154/154
+- [x] T16 Workflow `diagnose_es`, ESLint `no-restricted-imports`, docs
+  - Vérif : `npm ci`, lint 0 erreur, build OK, `dist/` sans SheetJS, YAML parsé, bout en bout
+    sur le fichier réel de 7,8 Mo avec la référence en ligne : 11 131 stations, garde-fous OK, 2,7 s.
+    **Reste : run CI (le Géoportail répond 503 depuis le NAS).**
+
 Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % avec disponibilité, ~3 % avec prix fiable), ES 5 342, PT 2 406.
 
 ## v2 — retouches PR #47 (portes validées d'avance par Angelo)

@@ -1,0 +1,318 @@
+/**
+ * Spain: the ministry's (MITECO) hourly Excel download from the Geoportal,
+ * converted to the MINETUR REST shape so it goes through the very same
+ * buildSpainGroups (filters, motorway detection, price guards).
+ *
+ * File layout (preciosEESS_es.xls, BIFF8 in an OLE2 container, one sheet
+ * "Page 1", every cell a string — checked on the 02/09/2026 copy and by the CI
+ * run of 09/12/2026, magic d0cf11e0a1b11ae1):
+ *   row 1  "Fecha:" | "02/09/2026 05:00"   (Madrid wall-clock time, like REST Fecha)
+ *   row 2  "Descripción:" | ...             row 3  "Siglas:" | ...
+ *   row 4  header: Provincia, Municipio, Localidad, Código postal, Dirección,
+ *          Margen, Longitud, Latitud, Toma de datos, Precio ... (29 products),
+ *          Rótulo, Tipo venta, Rem., Horario, Tipo servicio
+ *   row 5+ one station per row; decimals with a comma ("1,649", "-1,539167").
+ *
+ * The file has NO station id (no IDEESS) and no province code. Ids are taken
+ * from a reference publication (the last published ES files, keyed by
+ * IDEESS) by position — see matchStationIds. A row that cannot be identified
+ * safely is left without an id: buildSpainGroups drops it and counts it in
+ * `badId`. An id is never invented.
+ *
+ * SheetJS (Apache-2.0) is loaded lazily, only when this source is reached; it
+ * is a devDependency of the data scripts, never imported by the web app.
+ */
+
+import { ES_FUEL_COLUMNS, ES_ID_OFFSET, normalizeBrand, parseCoord, parsePrice } from './iberia.mjs';
+
+export const GEOPORTAL_XLS_URL = 'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls';
+
+/** OLE2 compound document signature (legacy .xls). */
+export const OLE2_MAGIC = Buffer.from('d0cf11e0a1b11ae1', 'hex');
+
+/** A real station is at most this far from its reference position (5-decimal rounding ≈ 0.6 m). */
+export const MATCH_RADIUS_M = 2;
+/** Same postcode + address: accepted up to this distance (coordinates corrected upstream). */
+export const ADDRESS_MATCH_MAX_M = 500;
+/** Max share of publishable rows left without an id; above it the source is refused. */
+export const MAX_UNIDENTIFIED_RATIO = 0.05;
+
+// INE province codes = MINETUR IDProvincia. Names as written in both the XLS
+// and the REST feed (all 52 checked against the REST payload of 03/09/2026).
+const PROVINCES = {
+  'ARABA/ÁLAVA': '01', ALBACETE: '02', ALICANTE: '03', 'ALMERÍA': '04', 'ÁVILA': '05', BADAJOZ: '06',
+  'BALEARS (ILLES)': '07', BARCELONA: '08', BURGOS: '09', 'CÁCERES': '10', 'CÁDIZ': '11',
+  'CASTELLÓN / CASTELLÓ': '12', 'CIUDAD REAL': '13', 'CÓRDOBA': '14', 'CORUÑA (A)': '15', CUENCA: '16',
+  GIRONA: '17', GRANADA: '18', GUADALAJARA: '19', GIPUZKOA: '20', HUELVA: '21', HUESCA: '22', 'JAÉN': '23',
+  'LEÓN': '24', LLEIDA: '25', 'RIOJA (LA)': '26', LUGO: '27', MADRID: '28', 'MÁLAGA': '29', MURCIA: '30',
+  NAVARRA: '31', OURENSE: '32', ASTURIAS: '33', PALENCIA: '34', 'PALMAS (LAS)': '35', PONTEVEDRA: '36',
+  SALAMANCA: '37', 'SANTA CRUZ DE TENERIFE': '38', CANTABRIA: '39', SEGOVIA: '40', SEVILLA: '41', SORIA: '42',
+  TARRAGONA: '43', TERUEL: '44', TOLEDO: '45', 'VALENCIA / VALÈNCIA': '46', VALLADOLID: '47', BIZKAIA: '48',
+  ZAMORA: '49', ZARAGOZA: '50', CEUTA: '51', MELILLA: '52',
+};
+
+/** Lower case, no accents, single spaces: the header has tabs and double spaces ("Precio  amoniaco\t"). */
+export function normalizeLabel(raw) {
+  return String(raw ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+const PROVINCE_CODES = new Map(Object.entries(PROVINCES).map(([name, code]) => [normalizeLabel(name), code]));
+
+/**
+ * IDProvincia of a row: the province name, else the postcode's first two
+ * digits (= INE province code; 0 mismatch over the 11 475 REST rows of 03/09/2026).
+ * @returns {string|undefined}
+ */
+export function provinceCode(name, cp) {
+  const byName = PROVINCE_CODES.get(normalizeLabel(name));
+  if (byName) return byName;
+  const m = /^(\d{2})\d{3}$/.exec(cp);
+  return m && +m[1] >= 1 && +m[1] <= 52 ? m[1] : undefined;
+}
+
+// XLS column (normalized) → MINETUR field. Prices: the six fuels the app shows.
+const XLS_COLUMNS = Object.freeze({
+  provincia: 'Provincia',
+  'codigo postal': 'C.P.',
+  direccion: 'Dirección',
+  localidad: 'Localidad',
+  latitud: 'Latitud',
+  longitud: 'Longitud (WGS84)',
+  rotulo: 'Rótulo',
+  'tipo venta': 'Tipo Venta',
+  horario: 'Horario',
+  'precio gasoleo a': 'Precio Gasoleo A',
+  'precio gasolina 95 e5': 'Precio Gasolina 95 E5',
+  'precio gasolina 95 e10': 'Precio Gasolina 95 E10',
+  'precio gasolina 98 e5': 'Precio Gasolina 98 E5',
+  'precio gasolina 95 e85': 'Precio Gasolina 95 E85',
+  'precio gases licuados del petroleo': 'Precio Gases licuados del petróleo',
+});
+
+/** How far down the header row may be (it is row 4 today). */
+const MAX_HEADER_ROW = 20;
+
+function cellText(v) {
+  if (v === null || v === undefined) return '';
+  return typeof v === 'number' ? String(v) : String(v).trim();
+}
+
+/** A numeric postcode cell would lose its leading zero ("2250" for 02250). */
+function postcode(v) {
+  const s = cellText(v);
+  return /^\d{4}$/.test(s) ? `0${s}` : s;
+}
+
+/**
+ * Parse the Geoportal workbook into MINETUR-shaped rows WITHOUT ids.
+ * Throws on anything that is not the expected layout: wrong container (HTML
+ * maintenance page served with 200, xlsx), no header row, missing column.
+ * A missing or unreadable "Fecha:" is NOT thrown here: the payload simply has
+ * no Fecha and the source chain refuses it ("no snapshot date").
+ * @param {Buffer} buffer
+ * @returns {Promise<{ Fecha?: string, rows: object[] }>}
+ */
+export async function parseGeoportalXls(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < OLE2_MAGIC.length || !buffer.subarray(0, OLE2_MAGIC.length).equals(OLE2_MAGIC)) {
+    const head = Buffer.isBuffer(buffer) ? buffer.subarray(0, 8).toString('hex') : typeof buffer;
+    throw new Error(`not a legacy .xls file (first bytes ${head || 'none'}, expected ${OLE2_MAGIC.toString('hex')})`);
+  }
+  const XLSX = await import('xlsx');
+  let wb;
+  try {
+    wb = XLSX.read(buffer, { type: 'buffer', dense: true, cellFormula: false, cellHTML: false, cellStyles: false });
+  } catch (err) {
+    throw new Error(`unreadable .xls (${err.message})`);
+  }
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  if (!sheet) throw new Error('.xls has no sheet');
+  const table = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '', blankrows: false });
+
+  const headerIndex = table.slice(0, MAX_HEADER_ROW).findIndex((r) => {
+    const labels = r.map(normalizeLabel);
+    return labels.includes('provincia') && labels.includes('latitud');
+  });
+  if (headerIndex < 0) throw new Error(`.xls has no header row (Provincia, Latitud) in its first ${MAX_HEADER_ROW} rows`);
+  const header = table[headerIndex].map(normalizeLabel);
+  const missing = Object.keys(XLS_COLUMNS).filter((c) => !header.includes(c));
+  if (missing.length > 0) throw new Error(`.xls lacks columns: ${missing.join(', ')}`);
+  const col = Object.fromEntries(Object.keys(XLS_COLUMNS).map((c) => [c, header.indexOf(c)]));
+
+  // "Fecha:" label, value in the next non-empty cell of the same row.
+  let fecha;
+  for (const r of table.slice(0, headerIndex)) {
+    const i = r.findIndex((c) => normalizeLabel(c) === 'fecha:');
+    if (i >= 0) { fecha = r.slice(i + 1).map(cellText).find((c) => c !== ''); break; }
+  }
+
+  const rows = [];
+  for (const r of table.slice(headerIndex + 1)) {
+    const row = {};
+    for (const [xlsColumn, mineturField] of Object.entries(XLS_COLUMNS)) {
+      const v = r[col[xlsColumn]];
+      row[mineturField] = xlsColumn === 'codigo postal' ? postcode(v) : cellText(v);
+    }
+    if (Object.values(row).every((v) => v === '')) continue;
+    rows.push(row);
+  }
+  return fecha ? { Fecha: fecha, rows } : { rows };
+}
+
+// ─── Station ids from a reference publication ─────────────
+
+const normAddress = (s) => normalizeLabel(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+const addressKey = (cp, addr) => (cp && addr ? `${cp}|${normAddress(addr)}` : '');
+
+/** Equirectangular distance in metres — exact enough below a few km. */
+export function distanceM(a, b) {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6_371_000;
+}
+
+// 0.001° cells (≈ 111 m × 80 m): a 2 m radius only ever needs the 3×3 block.
+const cellOf = (lat, lng) => `${Math.floor(lat * 1000)}|${Math.floor(lng * 1000)}`;
+
+function within(index, p, radius) {
+  const a = Math.floor(p.lat * 1000), b = Math.floor(p.lng * 1000);
+  const out = [];
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const s of index.get(`${a + i}|${b + j}`) ?? []) if (distanceM(p, s) <= radius) out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
+ * True when buildSpainGroups could publish the row (public sale, at least one
+ * of the app's fuels priced): only those take part in id matching, so a
+ * GNV-only installation sharing a site cannot take its neighbour's id.
+ */
+function isPublishable(row) {
+  if (row['Tipo Venta'] && row['Tipo Venta'] !== 'P') return false;
+  return Object.keys(ES_FUEL_COLUMNS).some((c) => parsePrice(row[c]) !== undefined);
+}
+
+/** Among `items`, those agreeing with `target` on address, else on brand; unchanged if none. */
+function narrow(items, target, keyOf, brandOf) {
+  if (items.length < 2) return items;
+  if (target.key) {
+    const same = items.filter((x) => keyOf(x) === target.key);
+    if (same.length > 0) items = same;
+  }
+  if (items.length > 1 && target.brand) {
+    const same = items.filter((x) => brandOf(x) === target.brand);
+    if (same.length > 0) items = same;
+  }
+  return items;
+}
+
+/**
+ * Assign each XLS row the IDEESS of a reference station (a published ES
+ * station: `id` = ES_ID_OFFSET + IDEESS, `lat`, `lng`, optional `cp`, `addr`,
+ * `brand`), or '' when it cannot be done safely. Only publishable rows are
+ * matched (see isPublishable); the others get '' and are dropped downstream
+ * for their own reason.
+ *
+ *   1. position: the only reference station within MATCH_RADIUS_M; when there
+ *      are several (two stations on one site), the one with the same postcode +
+ *      address, else the same brand — still several → no id (ambiguous);
+ *   2. else postcode + address, unique on both sides, within ADDRESS_MATCH_MAX_M
+ *      (only when the reference has postcodes: the third-party CSV has none);
+ *   3. one-to-one: an id claimed by several rows goes to the only claimant with
+ *      the same address, else the same brand; otherwise to none (conflict).
+ *
+ * @returns {{ ids: string[], stats: { reference: number, matched: number, byPosition: number, byAddress: number, ambiguous: number, conflicts: number, unmatched: number } }}
+ */
+export function matchStationIds(rows, reference) {
+  const refs = [];
+  const seen = new Set();
+  for (const s of reference ?? []) {
+    const ideess = Number(s?.id) - ES_ID_OFFSET;
+    if (!Number.isInteger(ideess) || ideess <= 0 || ideess >= ES_ID_OFFSET || seen.has(ideess)) continue;
+    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
+    seen.add(ideess);
+    refs.push({ ideess: String(ideess), lat: s.lat, lng: s.lng, key: addressKey(s.cp, s.addr), brand: s.brand });
+  }
+  const grid = new Map();
+  for (const r of refs) (grid.get(cellOf(r.lat, r.lng)) ?? grid.set(cellOf(r.lat, r.lng), []).get(cellOf(r.lat, r.lng))).push(r);
+  const refByKey = new Map();
+  for (const r of refs) if (r.key) refByKey.set(r.key, refByKey.has(r.key) ? null : r);
+  const items = rows.map((row) => {
+    const lat = parseCoord(row['Latitud']);
+    const lng = parseCoord(row['Longitud (WGS84)']);
+    // Bad coordinates or nothing to publish: dropped later for that reason.
+    if (lat === undefined || lng === undefined || !isPublishable(row)) return null;
+    return { lat, lng, key: addressKey(row['C.P.'], row['Dirección']), brand: normalizeBrand(row['Rótulo']) };
+  });
+  const rowKeyCount = new Map();
+  for (const it of items) if (it?.key) rowKeyCount.set(it.key, (rowKeyCount.get(it.key) ?? 0) + 1);
+
+  const stats = { reference: refs.length, matched: 0, byPosition: 0, byAddress: 0, ambiguous: 0, conflicts: 0, unmatched: 0 };
+  const proposals = items.map((it) => {
+    if (!it) return null;
+    const candidates = narrow(within(grid, it, MATCH_RADIUS_M), it, (c) => c.key, (c) => c.brand);
+    if (candidates.length === 1) return { ref: candidates[0], how: 'byPosition', item: it };
+    if (candidates.length > 1) { stats.ambiguous++; return null; }
+    const byKey = it.key && rowKeyCount.get(it.key) === 1 ? refByKey.get(it.key) : undefined;
+    if (byKey && distanceM(it, byKey) <= ADDRESS_MATCH_MAX_M) return { ref: byKey, how: 'byAddress', item: it };
+    stats.unmatched++;
+    return null;
+  });
+
+  const claimants = new Map();
+  for (const p of proposals) if (p) (claimants.get(p.ref.ideess) ?? claimants.set(p.ref.ideess, []).get(p.ref.ideess)).push(p);
+  const ids = proposals.map((p) => {
+    if (!p) return '';
+    const rivals = claimants.get(p.ref.ideess);
+    if (rivals.length > 1) {
+      const winners = narrow(rivals, p.ref, (x) => x.item.key, (x) => x.item.brand);
+      if (winners.length !== 1 || winners[0] !== p) { stats.conflicts++; return ''; }
+    }
+    stats[p.how]++;
+    stats.matched++;
+    return p.ref.ideess;
+  });
+  return { ids, stats };
+}
+
+/**
+ * Parsed Geoportal rows + reference stations → MINETUR-shaped payload, with
+ * IDEESS and IDProvincia filled in. Rows whose province cannot be told are
+ * dropped here (they would land in a bogus "ES-" department).
+ * @param {{ Fecha?: string, rows: object[] }} parsed from parseGeoportalXls
+ * @returns {{ payload: { Fecha?: string, ListaEESSPrecio: object[] }, xlsStats: object }}
+ */
+export function geoportalRowsToMinetur({ Fecha, rows }, reference) {
+  const kept = [];
+  let badProvince = 0;
+  for (const row of rows) {
+    const code = provinceCode(row.Provincia, row['C.P.']);
+    if (!code) { badProvince++; continue; }
+    kept.push({ ...row, IDProvincia: code });
+  }
+  const { ids, stats } = matchStationIds(kept, reference);
+  const list = kept.map((row, i) => ({ ...row, IDEESS: ids[i] }));
+  const payload = Fecha ? { Fecha, ListaEESSPrecio: list } : { ListaEESSPrecio: list };
+  return { payload, xlsStats: { rows: rows.length, badProvince, ids: stats } };
+}
+
+/** parseGeoportalXls + geoportalRowsToMinetur. */
+export async function geoportalXlsToMinetur(buffer, reference) {
+  return geoportalRowsToMinetur(await parseGeoportalXls(buffer), reference);
+}
+
+/**
+ * Throws when too many publishable stations could not be identified: a stale
+ * or wrong reference would otherwise silently thin the map out.
+ * `badId` (from buildSpainGroups) counts exactly the publishable rows without an id.
+ */
+export function checkIdCoverage(stats, published, { maxRatio = MAX_UNIDENTIFIED_RATIO } = {}) {
+  const unidentified = stats?.badId ?? 0;
+  const total = published + unidentified;
+  if (total > 0 && unidentified / total > maxRatio) {
+    throw new Error(`${unidentified} of ${total} stations could not be matched to a station id (max ${Math.round(maxRatio * 100)} %)`);
+  }
+}

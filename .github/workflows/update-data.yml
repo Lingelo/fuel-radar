@@ -23,8 +23,16 @@ on:
       es_third_party:
         description: >-
           Spain: allow the NON-OFFICIAL preciosgasolina.es CSV (CC BY 4.0) as a
-          last resort when both official MITECO hosts fail, for THIS run only.
-          The repository variable FUEL_ES_THIRD_PARTY=1 enables it for every run.
+          last resort when every official MITECO source (two API hosts, then the
+          Geoportal XLS) fails, for THIS run only. The repository variable
+          FUEL_ES_THIRD_PARTY=1 enables it for every run.
+        required: false
+        default: false
+        type: boolean
+      diagnose_es:
+        description: >-
+          Spain: probe every candidate source URL (HTTP status, time, size,
+          first bytes) and add the table to the run summary. Never blocks.
         required: false
         default: false
         type: boolean
@@ -68,9 +76,9 @@ jobs:
     concurrency:
       group: pages
       cancel-in-progress: false
-    # Worst case with every source hanging: FR 15 + ES 12 + PT 10 min (script
-    # deadlines) + ES diagnostic ≤ 4 + history ≤ 25 min + install/build/deploy
-    # ≈ 76 min.
+    # Worst case with every source hanging: FR 15 + ES 14 + PT 10 min (script
+    # deadlines) + ES diagnostic ≤ 4 (manual runs only) + history ≤ 25 min +
+    # install/build/deploy ≈ 78 min.
     timeout-minutes: 90
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
@@ -107,20 +115,21 @@ jobs:
           # Passed through env, never interpolated into the script.
           FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
 
-      # TEMPORARY (added 09/12/2026) — Spain's official API moved hosts and
-      # cannot be reached from outside GitHub to verify it. Records, for each
-      # candidate URL, the HTTP status, time, size and first bytes (Geoportal
-      # XLS format: d0cf11e0 = BIFF .xls, 504b = xlsx, 3c = HTML/XML) in the run
-      # summary. Never blocks the run. Remove once ES is "ok" in two
-      # consecutive runs (see SPEC.md, "Lot 2", "Vérifier en CI").
-      - name: Diagnose Spanish sources (temporary)
+      # Manual runs only (input diagnose_es): Spain's sources cannot be reached
+      # from outside GitHub. Records, for each candidate URL, the HTTP status,
+      # time, size and first bytes (d0cf11e0 = BIFF .xls, 504b = xlsx,
+      # 3c = HTML/XML) in the run summary. The source chain itself logs why
+      # each source was not used, so scheduled runs no longer download the
+      # files twice. Never blocks the run.
+      - name: Diagnose Spanish sources
+        if: inputs.diagnose_es
         continue-on-error: true
         timeout-minutes: 4
         shell: bash
         run: |
           ua='fuel-radar-data-pipeline/1.0 (+https://github.com/lingelo/fuel-radar)'
           {
-            echo '### Diagnostic sources ES (temporaire)'
+            echo '### Diagnostic sources ES'
             echo ''
             echo '| URL | HTTP | Durée | Taille | Premiers octets | Erreur curl |'
             echo '|---|---|---|---|---|---|'

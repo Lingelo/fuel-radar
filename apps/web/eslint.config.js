@@ -45,6 +45,12 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      // SheetJS reads the Spanish Geoportal file in the data scripts only;
+      // it must never reach the web bundle.
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'xlsx', message: 'Data scripts only (scripts/lib/geoportal-xls.mjs), never in the app bundle.' }],
+        patterns: [{ group: ['xlsx/*'], message: 'Data scripts only, never in the app bundle.' }],
+      }],
     },
   },
 );

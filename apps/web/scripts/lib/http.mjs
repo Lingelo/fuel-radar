@@ -123,6 +123,26 @@ export function fetchText(url, options = {}) {
   }, { label: url, ...options });
 }
 
+/**
+ * Fetch the whole body as bytes (binary files: text decoding would corrupt
+ * them), retried as a whole. `maxBytes` bounds memory against a runaway body.
+ * @returns {Promise<Buffer>}
+ */
+export function fetchBuffer(url, options = {}) {
+  const { maxBytes = 64 * 1024 * 1024 } = options;
+  return withRetry(async () => {
+    const res = await fetchOnce(url, options);
+    const declared = Number(res.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel().catch(() => {});
+      throw new HttpError(`${declared} bytes from ${url}, above the ${maxBytes}-byte limit`, { status: res.status, retryable: false });
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) throw new HttpError(`${buf.length} bytes from ${url}, above the ${maxBytes}-byte limit`, { status: res.status, retryable: false });
+    return buf;
+  }, { label: url, ...options });
+}
+
 /** Stream a download to `dest`, retried as a whole; a partial file is removed. */
 export function downloadToFile(url, dest, options = {}) {
   return withRetry(async () => {
