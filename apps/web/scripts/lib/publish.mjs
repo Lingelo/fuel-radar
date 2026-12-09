@@ -144,11 +144,12 @@ export function swapCountryFiles(cfg, country, groups, bboxOverride) {
 
 /**
  * Fetch every department file of `country` from the live site, all or nothing.
+ * `signal` (optional) bounds the whole fetch (a caller's deadline).
  * @returns {Promise<{ groups: Record<string, object[]>, bbox: Record<string, number[]> }>}
  */
-export async function fetchLiveCountry(cfg, country, { fetchImpl = fetch, log = console, sleep } = {}) {
+export async function fetchLiveCountry(cfg, country, { fetchImpl = fetch, log = console, sleep, signal } = {}) {
   if (!cfg.liveBaseUrl) throw new Error('live site disabled (FUEL_LIVE_BASE_URL empty)');
-  const http = { fetchImpl, log, sleep, attempts: 3, baseDelayMs: 3000, timeoutMs: 60_000 };
+  const http = { fetchImpl, log, sleep, signal, attempts: 3, baseDelayMs: 3000, timeoutMs: 60_000 };
   const liveBbox = await fetchJson(`${cfg.liveBaseUrl}dept-bbox.json`, http);
   const keys = Object.keys(liveBbox ?? {}).filter((k) => countryOfKey(k) === country);
   if (keys.length === 0) throw new Error(`live dept-bbox.json lists no ${country} department`);

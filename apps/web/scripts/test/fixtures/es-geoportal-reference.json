@@ -1,0 +1,239 @@
+[
+ {
+  "id": 100004375,
+  "lat": 39.211417,
+  "lng": -1.539167,
+  "addr": "AVENIDA CASTILLA LA MANCHA, 26",
+  "city": "ABENGIBRE",
+  "cp": "02250",
+  "fuels": {
+   "Gazole": {
+    "p": 1.689,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.699,
+    "d": "2026-09-03"
+   }
+  }
+ },
+ {
+  "id": 100005312,
+  "lat": 38.417306,
+  "lng": -1.571667,
+  "addr": "CARRETERA A-30 KM. 328,2",
+  "city": "HELLIN",
+  "cp": "02400",
+  "fuels": {
+   "Gazole": {
+    "p": 1.863,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.86,
+    "d": "2026-09-03"
+   },
+   "SP98": {
+    "p": 1.974,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Cepsa",
+  "hw": true
+ },
+ {
+  "id": 100011087,
+  "lat": 39.031528,
+  "lng": -1.891361,
+  "addr": "AUTOVIA A-31 KM. 69",
+  "city": "ALBACETE",
+  "cp": "02007",
+  "fuels": {
+   "Gazole": {
+    "p": 1.895,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.919,
+    "d": "2026-09-03"
+   },
+   "SP98": {
+    "p": 2.039,
+    "d": "2026-09-03"
+   },
+   "GPLc": {
+    "p": 1.209,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Repsol",
+  "hw": true
+ },
+ {
+  "id": 100013933,
+  "lat": 39.000861,
+  "lng": -1.849833,
+  "addr": "CALLE FEDERICO GARCIA LORCA, 1",
+  "city": "ALBACETE",
+  "cp": "02001",
+  "fuels": {
+   "Gazole": {
+    "p": 1.739,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.639,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Plenergy",
+  "h24": true
+ },
+ {
+  "id": 100015000,
+  "lat": 39.006889,
+  "lng": -1.885361,
+  "addr": "AVENIDA ESCRITOR RODRIGO RUBIO, 3",
+  "city": "ALBACETE",
+  "cp": "02005",
+  "fuels": {
+   "Gazole": {
+    "p": 1.749,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.599,
+    "d": "2026-09-03"
+   },
+   "GPLc": {
+    "p": 0.969,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "A&a"
+ },
+ {
+  "id": 100012647,
+  "lat": 43.232028,
+  "lng": -2.000389,
+  "addr": "POLIGONO INDUSTRIAL LEIZOTZ, PARCELA A-1, N",
+  "city": "LEIZOTZ",
+  "cp": "20140",
+  "fuels": {
+   "SP95": {
+    "p": 1.919,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Moeve"
+ },
+ {
+  "id": 100008010,
+  "lat": 40.875833,
+  "lng": -3.602389,
+  "addr": "AVENIDA AVDA. DE LA CABRERA S/N JUNTO AL HOSTAL EL CANCHO DEL AGUILA (A-1 KM 60), S/N",
+  "city": "CABRERA (LA)",
+  "cp": "28751",
+  "fuels": {
+   "Gazole": {
+    "p": 1.759,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.839,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Shell",
+  "h24": true
+ },
+ {
+  "id": 100003470,
+  "lat": 38.401,
+  "lng": -0.47775,
+  "addr": "CARRETERA A-214 KM. 5",
+  "city": "ALICANTE/ALACANT",
+  "cp": "03112",
+  "fuels": {
+   "Gazole": {
+    "p": 1.825,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.905,
+    "d": "2026-09-03"
+   },
+   "SP98": {
+    "p": 2.065,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Repsol"
+ },
+ {
+  "id": 100013064,
+  "lat": 42.837111,
+  "lng": -2.700972,
+  "addr": "CALLE ALTO DE ARMENTIA, 10",
+  "city": "VITORIA-GASTEIZ",
+  "cp": "01007",
+  "fuels": {
+   "SP95": {
+    "p": 1.769,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Armentia",
+  "h24": true
+ },
+ {
+  "id": 100007764,
+  "lat": 28.101861,
+  "lng": -15.702083,
+  "addr": "CALLE LEON Y CASTILLO, 47",
+  "city": "AGAETE",
+  "cp": "35480",
+  "fuels": {
+   "Gazole": {
+    "p": 1.569,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.489,
+    "d": "2026-09-03"
+   },
+   "SP98": {
+    "p": 1.619,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Shell Agaete"
+ },
+ {
+  "id": 100001816,
+  "lat": 41.595833,
+  "lng": 1.632,
+  "addr": "AVENIDA EUROPA, 26",
+  "city": "IGUALADA",
+  "cp": "08700",
+  "fuels": {
+   "Gazole": {
+    "p": 1.834,
+    "d": "2026-09-03"
+   },
+   "SP95": {
+    "p": 1.839,
+    "d": "2026-09-03"
+   },
+   "SP98": {
+    "p": 1.966,
+    "d": "2026-09-03"
+   },
+   "GPLc": {
+    "p": 1.145,
+    "d": "2026-09-03"
+   }
+  },
+  "brand": "Repsol"
+ }
+]

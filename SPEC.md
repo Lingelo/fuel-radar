@@ -184,7 +184,7 @@ Variables : celles du pipeline (`FUEL_DATA_DIR`, `FUEL_PIPELINE_DIR`, `FUEL_LIVE
   2. `sedeaplicaciones.minetur.gob.es` (officielle, miroir historique) ;
   3. `preciosgasolina.es` CSV (tiers) — **désactivée par défaut**, activée par
      `FUEL_ES_THIRD_PARTY=1` (variable de dépôt `vars.FUEL_ES_THIRD_PARTY` ou entrée manuelle).
-  Le XLS du Geoportal n'est **pas** intégré (voir H6).
+  Le XLS du Geoportal n'est **pas** intégré (voir H6). *Remplacé par le lot 3 : XLS intégré en 3e position.*
 - R7.2 Une source est refusée (et la suivante essayée) sur : erreur HTTP/réseau, délai, JSON/CSV
   invalide, liste vide, moins de `MIN_STATIONS.ES` stations, instantané (`Fecha` /
   `Actualizado:`) absent ou trop vieux : 6 h pour les sources officielles (rafraîchies toutes
@@ -212,9 +212,8 @@ Variables : celles du pipeline (`FUEL_DATA_DIR`, `FUEL_PIPELINE_DIR`, `FUEL_LIVE
 
 - H5 Casse du chemin : `ServiciosRESTCarburantes` (utilisée par le code existant et des clients
   actifs) ; la page d'aide écrit `ServiciosRestCarburantes`. Le diagnostic teste les deux.
-- H6 XLS Geoportal non intégré : injoignable pour vérification, et un vrai `.xls` (BIFF/OLE2)
-  exigerait une dépendance (règle « demander d'abord »). Décision à prendre sur la base des
-  octets magiques relevés par le diagnostic (`d0cf11e0` = BIFF, `504b` = xlsx, `3c` = HTML/XML).
+- H6 ~~XLS Geoportal non intégré~~ — **caduque** : le run CI 48428812940 a relevé `d0cf11e0` (BIFF),
+  Angelo a validé la dépendance ; voir lot 3.
 - H7 `Fecha` est l'heure de Madrid pour tout le flux (Canaries comprises) ; conversion en UTC
   par `Intl` (CET/CEST), sans dépendance.
 - H8 La source tierce ne remplit pas `C.P.` ni E85 (absents du CSV) ; marque = colonne `marca`
@@ -296,3 +295,108 @@ Remplace B5 (robot) et complète B6 (app). Le reste de la spec est inchangé.
 - Priorité claire : épingles carburants au-dessus ; épingles bornes dans un pane Leaflet inférieur,
   en « drapeau » décalé en haut à droite du point réel (point visible), pour rester lisibles à côté
   d'une station carburant au même endroit.
+
+---
+
+# Lot 3 (10/12/2026) : Espagne, fichier officiel Excel du Géoportail en 3e source
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (mode headless, Kaizen en une
+> passe, commits autorisés ; push, `gh` et merge réservés à Hermes). Remplace H6 et R7.7.
+
+## Constat
+
+- Run CI 48428812940 (09/12/2026) : `energia.serviciosmin.gob.es` `000` (45 s), `sedeaplicaciones`
+  `503`, `geoportalgasolineras.es/resources/files/preciosEESS_es.xls` **200, 7 885 312 octets,
+  `d0cf11e0a1b11ae1`** (XLS BIFF8 dans un conteneur OLE2), CSV tiers 200 (activé par Angelo via
+  `vars.FUEL_ES_THIRD_PARTY=1`). Publication en ligne ES du 10/12 : `preciosgasolina.es`, 11 359 stations.
+- Le Géoportail répond `503` depuis le NAS (site entier). Structure étudiée sur la copie Wayback
+  du 02/09/2026 (`web.archive.org/web/20260902033930id_/…`, 7 813 632 octets, même signature) et
+  comparée au JSON REST archivé du 03/09/2026 13:06 (11 475 stations, `IDEESS`).
+
+## Structure du fichier (vérifiée)
+
+```
+ ligne 1   Fecha:        | 02/09/2026 05:00          (heure de Madrid, fusion B1:AN1)
+ ligne 2   Descripción:  | « généré une fois par heure, écrase le précédent »
+ ligne 3   Siglas:       | Margen D/I/N, Tipo venta P, Rem. OM/dm, Tipo servicio P/A/D
+ ligne 4   en-tête : Provincia, Municipio, Localidad, Código postal, Dirección, Margen,
+           Longitud, Latitud, Toma de datos, 26 colonnes « Precio … » (+ % bioalcohol,
+           % éster metílico), Rótulo, Tipo venta, Rem., Horario, Tipo servicio
+ ligne 5+  une station par ligne ; 11 459 lignes, toutes « P » ; cellules TEXTE uniquement
+           (« 1,649 », « -1,539167 », « 02250 ») ; en-têtes avec tabulations finales et
+           doubles espaces (« Precio  amoniaco\t »)
+```
+
+- **Aucun identifiant de station** (pas d'`IDEESS`), pas d'`IDProvincia` (nom de province seul).
+- `Fecha` = heure de Madrid : fichier archivé à 03:39:30 UTC (05:39 Madrid) daté 05:00 ; lu en UTC
+  il serait dans le futur.
+- Coordonnées identiques au REST à 6 décimales (mêmes chaînes) ; adresses, rótulo, horaires identiques.
+
+## Exigences
+
+- R8.1 Chaîne ES : `energia` → `sedeaplicaciones` → **XLS Géoportail (officiel)** → CSV tiers
+  (désactivable, inchangé). `feed = { id: "geoportalgasolineras.es", official: true }`.
+- R8.2 Conversion vers la forme MINETUR puis **le même `buildSpainGroups`** : mêmes filtres (vente
+  restreinte, fenêtre de coordonnées, prix plausibles), autoroutes, 24 h, marques, six carburants.
+  Province : table nom → code INE (52/52 vérifiés contre le REST), repli sur les 2 premiers chiffres
+  du code postal (0 écart sur 11 475 lignes REST), sinon ligne écartée et comptée.
+- R8.3 Identifiants : rapprochés de la **dernière publication ES** (site en ligne, repli sur les
+  fichiers ES du checkout avec avertissement, sinon refus de la source) :
+  1. position : la seule station de référence à ≤ 2 m (l'arrondi à 5 décimales du CSV ≈ 0,6 m) ;
+     plusieurs (deux stations sur un site) → même code postal + adresse, sinon même marque ;
+  2. sinon code postal + adresse, uniques des deux côtés, à ≤ 500 m ;
+  3. injectif : un id revendiqué par plusieurs lignes va à la seule de même adresse/marque, sinon à
+     aucune. Seules les lignes publiables (vente publique, ≥ 1 des six prix) sont rapprochées.
+  Une ligne non identifiée est écartée (`badId`), **jamais d'id inventé**.
+- R8.4 Garde-fous : ceux de la chaîne (≥ 5 000 stations, `Fecha` ≤ 6 h et pas > 15 min dans le
+  futur, `Fecha` absente = refus explicite) + **≤ 5 % de stations publiables sans id**, sinon refus.
+  Contrôle de signature OLE2 avant toute lecture (une page HTML servie en 200 serait sinon lue
+  comme un tableur par SheetJS) ; xlsx refusé (format non observé : mise en page à revérifier).
+- R8.5 Budgets : 5 + 3 + 3 + 2 = 13 min dans une échéance ES portée à 14 min (pire cas du job
+  ≈ 78 min < 90). La référence n'est chargée qu'après un fichier lu avec succès.
+- R8.6 Dépendance : SheetJS Community Edition `xlsx` 0.20.3 (dernière version, distribution
+  officielle `cdn.sheetjs.com`, **Apache-2.0**, aucune dépendance transitive, corrige
+  CVE-2023-30533 et CVE-2024-22363 de la 0.18.5 publiée sur npm). `devDependency`, chargée par
+  `import()` dans le seul chemin XLS ; règle ESLint `no-restricted-imports` sur `src/` ; `dist/`
+  vérifié sans SheetJS.
+- R8.7 Diagnostic : l'étape reste, derrière l'entrée manuelle `diagnose_es` (défaut `false`).
+
+## Mesures (XLS du 02/09/2026, local)
+
+| Référence d'ids | Stations publiables identifiées | Sans id | Écart |
+|---|---|---|---|
+| REST du 03/09 (32 h plus tard) | 11 268 | 18 (0,16 %) | même modèle : 0 écart d'autoroute ou de province, 304 jeux de carburants différents (32 h d'écart) |
+| Publication en ligne (CSV tiers du 09/12, 3 mois) | 11 131 | 155 (1,37 %) | garde-fous de publication OK |
+
+Sur les 11 121 stations identifiées par les deux références : **11 121 ids identiques, 0 désaccord**.
+Lecture + rapprochement : ~2,5 s.
+
+## Hypothèses et décisions (headless)
+
+- H10 Tarball SheetJS **vendorisé** (`apps/web/vendor/xlsx-0.20.3.tgz`, 2,4 Mo, sha512 identique au
+  CDN) plutôt que l'URL du CDN : `npm ci` tourne dans 4 workflows ; une panne de `cdn.sheetjs.com`
+  bloquerait aussi FR, PT et le déploiement. Coût : 2,4 Mo dans l'historique git ; une mise à jour
+  = remplacer le fichier. Réversible : `npm i -D https://cdn.sheetjs.com/xlsx-<v>/xlsx-<v>.tgz`.
+- H11 « Toma de datos » (date de relevé par station) n'est pas utilisée : le flux REST ne la porte
+  pas, même modèle = prix datés par `Fecha`.
+- H12 SheetJS 0.20.3 date de 2024 : maintenu (avis de sécurité suivis), mais publications rares.
+  Seule alternative pour BIFF8 en JS ; `exceljs` ne lit pas le `.xls`.
+
+## Dette signalée (non traitée)
+
+- **Auto-référence** : tant que l'API REST est en panne, chaque publication XLS sert de référence
+  à la suivante. Une station ouverte depuis la dernière publication REST/CSV n'apparaît pas ;
+  une station qui disparaît une fois (sans prix ce jour-là) ne revient pas. Érosion lente
+  (0,16 % de stations sans id entre deux instantanés à 32 h d'écart), invisible pour le garde-fou ±20 % ; le garde-fou
+  5 % ne voit que l'écart d'un run. Parade possible : table d'ids persistante (union des
+  publications), à décider si la panne REST dure.
+- Le CSV tiers, s'il est activé, n'est plus atteint que si le XLS échoue aussi.
+
+## Vérifier en CI (Hermes)
+
+1. `gh workflow run update-data.yml` (`es_third_party=false`, `diagnose_es=true` une fois).
+2. Log « Generate fuel data (Spain & Portugal) » : ligne `geoportalgasolineras.es: … bytes, Fecha …,
+   ids from the live publication {…}` — `matched`, `unmatched`, `conflicts`.
+3. `meta.json` : `countries.ES.feed = { id: "geoportalgasolineras.es", official: true }`, `status: ok`,
+   `lastUpdate` = `Fecha` convertie en UTC.
+4. Si le XLS passe : repasser `vars.FUEL_ES_THIRD_PARTY` à vide (le tiers redevient inutile).

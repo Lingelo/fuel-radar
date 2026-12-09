@@ -68,6 +68,35 @@
 Risque principal : aucune source officielle joignable depuis GitHub → ES reste `stale` (run
 rouge, lisible) ; levier prêt : source tierce activable sans code.
 
+# Plan lot 3 (10/12/2026) : XLS officiel du Géoportail
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026. Spec : `SPEC.md`, section « Lot 3 ».
+
+```
+ lib/spain-sources ── energia ─► sedeaplicaciones ─► geoportal-xls ─► preciosgasolina (opt)
+                                                       │
+           fetchBuffer (binaire) ─► signature OLE2 ─► SheetJS (import dynamique)
+                                                       │  lignes forme MINETUR sans id
+           loadSpainReference ─► publication ES en ligne │ (repli : checkout)
+                                                       ▼
+                      matchStationIds (≤ 2 m, adresse, injectif) ─► buildSpainGroups
+                                                       ▼
+                 checkSpainResult (Fecha ≤ 6 h, plancher) ─► checkIdCoverage (≤ 5 % sans id)
+```
+
+1. **T12** Étude du fichier réel (copie Wayback du 02/09) + mesure du rapprochement contre le REST
+   archivé du 03/09 et la publication en ligne.
+2. **T13** Dépendance SheetJS 0.20.3 vendorisée, `fetchBuffer`, `lib/geoportal-xls.mjs`.
+3. **T14** Chaîne : 3e source, référence d'ids, budgets, échéance 14 min, `signal` de
+   `fetchLiveCountry`.
+4. **T15** Fixture réduite réelle + outil de régénération, tests (lecture, modèle, ids, invalides,
+   chaîne, référence, binaire).
+5. **T16** Workflow (diagnostic derrière `diagnose_es`), ESLint, docs ; lint / test / build ;
+   essai de bout en bout sur le fichier réel.
+
+Risque principal : un mauvais id (favori, lien profond d'une autre station) → rayon 2 m, départage,
+injectivité, mesure de concordance entre deux références (0 désaccord sur 11 121).
+
 ## v2 — retouches PR #47 (portes validées d'avance par Angelo)
 
 ```
