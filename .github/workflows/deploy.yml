@@ -61,6 +61,14 @@ jobs:
       # Same guards as update-data.yml: meta.json from the per-country status
       # (a source down keeps its last published files), structural check
       # before anything is built.
+      # Optional charging layer: without this step a push to main would
+      # publish a site without public/data/ev/ (not tracked by git). Never
+      # blocks the deploy (see update-data.yml).
+      - name: Generate charging stations (optional)
+        run: node scripts/process-ev.mjs
+        continue-on-error: true
+        timeout-minutes: 35
+
       - name: Finalize meta.json and check publication
         run: node scripts/finalize-meta.mjs
 

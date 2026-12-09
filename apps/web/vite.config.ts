@@ -63,6 +63,17 @@ export default defineConfig(({ command }) => ({
             },
           },
           {
+            // Charging layer (only fetched once the user turns it on).
+            urlPattern: ({ url }) => url.pathname.includes('/data/ev/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'ev-data',
+              networkTimeoutSeconds: 5,
+              // meta.json + ~3 country indexes + the tiles around the user
+              expiration: { maxEntries: 120, maxAgeSeconds: 24 * 60 * 60 },
+            },
+          },
+          {
             urlPattern: ({ url }) =>
               url.pathname.includes('/data/history/') ||
               url.pathname.endsWith('/data/history.json') ||

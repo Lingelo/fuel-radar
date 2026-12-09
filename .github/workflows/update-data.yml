@@ -109,6 +109,15 @@ jobs:
       - name: Append per-country daily averages
         run: node scripts/generate-history-countries.mjs
 
+      # Optional charging layer (≥ 50 kW, FR/ES/PT → public/data/ev/). Runs
+      # AFTER the fuel steps and can never block them: the script exits 0 on
+      # a source failure (last published files kept, ::warning::), and the
+      # step itself is continue-on-error with its own timeout.
+      - name: Generate charging stations (optional)
+        run: node scripts/process-ev.mjs
+        continue-on-error: true
+        timeout-minutes: 35
+
       # meta.json (lastUpdate = oldest country) + whole-publication checks.
       # Fails on a structural problem: nothing is deployed, the site keeps
       # the previous publication.

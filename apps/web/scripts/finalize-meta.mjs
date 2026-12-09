@@ -55,7 +55,9 @@ async function finalize() {
 
 function checkSources() {
   const statuses = readStatuses(cfg);
-  for (const optional of ['brands', 'history']) {
+  // Optional sources: a warning, never a red run (the charging layer keeps
+  // its last published files, see lib/ev-publish.mjs).
+  for (const optional of ['brands', 'history', 'ev-FR', 'ev-ES', 'ev-PT']) {
     if (statuses[optional] && statuses[optional].status !== 'ok') {
       annotate('warning', `${optional}: ${statuses[optional].error ?? 'not updated'} (previous data kept)`);
     }
