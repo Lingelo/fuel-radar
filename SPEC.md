@@ -139,3 +139,91 @@ apps/web/scripts/
 - H3 Un échec d'historique ou de marques = annotation, pas run rouge ; un échec de pays = run rouge.
   Données de repli non vérifiables (checkout, statut manquant) = pas de déploiement.
 - H4 Seuils (planchers, ±20 %, 2 %, bornes de prix) choisis d'après les volumes du 30/11/2026.
+
+---
+
+# Lot 2 (09/12/2026) : Espagne, chaîne de sources officielles
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 09/12/2026 (mode headless, Kaizen en une passe,
+> commits autorisés ; push, `gh` et merge réservés à Hermes).
+
+## Constat (vérifié par Hermes le 09/12, puis depuis le NAS)
+
+- `update-data.yml` échoue depuis le 01/12 : ES `stale`, `lastUpdate 2026-12-01T23:17:58Z`, cause
+  `HTTP 503` sur `sedeaplicaciones.minetur.gob.es` (aussi depuis la France).
+- Le même service est servi par `energia.serviciosmin.gob.es` (page d'aide officielle :
+  `/ServiciosRestCarburantes/PreciosCarburantes/help`). Depuis le NAS : délai de connexion dépassé
+  (filtrage géographique supposé, **non vérifié**) → la preuve doit venir d'un run GitHub Actions.
+- `geoportalgasolineras.es/resources/files/preciosEESS_es.xls` (téléchargement officiel horaire) :
+  503 depuis le NAS ; format binaire non vérifié.
+- `preciosgasolina.es/datos/gasolineras-hoy.csv` (tiers, CC BY 4.0, dérivé du Geoportal) : 200,
+  11 535 stations, `id_ministerio` = `IDEESS` officiel (vérifié sur les 13 ids du fixture officiel présents dans le CSV), mis à jour
+  ~1 fois par jour (`Actualizado:` en tête).
+
+## Exigences
+
+- R7.1 Chaîne de sources ES, essayées dans l'ordre, la première acceptée gagne :
+  1. `energia.serviciosmin.gob.es` (officielle, actuelle) ;
+  2. `sedeaplicaciones.minetur.gob.es` (officielle, miroir historique) ;
+  3. `preciosgasolina.es` CSV (tiers) — **désactivée par défaut**, activée par
+     `FUEL_ES_THIRD_PARTY=1` (variable de dépôt `vars.FUEL_ES_THIRD_PARTY` ou entrée manuelle).
+  Le XLS du Geoportal n'est **pas** intégré (voir H6).
+- R7.2 Une source est refusée (et la suivante essayée) sur : erreur HTTP/réseau, délai, JSON/CSV
+  invalide, liste vide, moins de `MIN_STATIONS.ES` stations, instantané (`Fecha` /
+  `Actualizado:`) absent ou trop vieux : 6 h pour les sources officielles (rafraîchies toutes
+  les 30 min), 36 h pour le CSV tiers (quotidien). Un miroir figé ne doit pas être publié comme frais.
+  Un instantané daté de plus de 15 min dans le futur est aussi refusé.
+- R7.2 bis `lastUpdate` d'ES publié = l'instant de l'instantané (`Fecha` converti de l'heure de
+  Madrid, ou `Actualizado:` du CSV), jamais l'heure du run : des prix vieux de 20 h ne sont
+  pas affichés « à l'instant ».
+- R7.2 ter La source tierce est refusée si son instantané est plus ancien que les données ES
+  déjà publiées : elle ne remplace jamais des prix officiels plus récents (ES reste `stale`).
+- R7.3 Budget de temps par source (5 / 4 / 2 min) à l'intérieur de l'échéance ES (portée à
+  12 min) ; l'échéance globale arrête la chaîne.
+- R7.4 Échec de toutes les sources : message unique listant chaque source et sa raison ; le
+  comportement existant s'applique (fichiers publiés conservés, statut `stale`, run rouge
+  **après** le déploiement des autres pays).
+- R7.5 `meta.json` : `countries.{FR,ES,PT}.feed = { id, official }` (champ ajouté, contrat
+  inchangé). Pays `stale` ou `unknown` : `feed` du meta précédent (les fichiers conservés viennent
+  de là), `null` s'il est inconnu. `status.source` (`live`/`checkout`) garde son sens.
+- R7.6 Publication depuis une source non officielle : annotation `::warning::` à la génération
+  et au rapport final.
+- R7.7 Étape de diagnostic **temporaire** dans `update-data.yml` : statut HTTP, durée, taille et
+  octets magiques de chaque URL candidate, dans le résumé du run ; `continue-on-error`.
+
+## Hypothèses (headless)
+
+- H5 Casse du chemin : `ServiciosRESTCarburantes` (utilisée par le code existant et des clients
+  actifs) ; la page d'aide écrit `ServiciosRestCarburantes`. Le diagnostic teste les deux.
+- H6 XLS Geoportal non intégré : injoignable pour vérification, et un vrai `.xls` (BIFF/OLE2)
+  exigerait une dépendance (règle « demander d'abord »). Décision à prendre sur la base des
+  octets magiques relevés par le diagnostic (`d0cf11e0` = BIFF, `504b` = xlsx, `3c` = HTML/XML).
+- H7 `Fecha` est l'heure de Madrid pour tout le flux (Canaries comprises) ; conversion en UTC
+  par `Intl` (CET/CEST), sans dépendance.
+- H8 La source tierce ne remplit pas `C.P.` ni E85 (absents du CSV) ; marque = colonne `marca`
+  (`rotulo` est un nom de station). Si elle est activée, l'attribution CC BY 4.0 devra être
+  affichée dans l'app et la mention « données ouvertes officielles » devient inexacte (non
+  traité : désactivée par défaut).
+- H9 L'app Android lit `meta.json` avec `ignoreUnknownKeys = true` (`NetworkModule.kt`) : le
+  champ `feed` ajouté ne casse pas la désérialisation.
+
+## Dette signalée (non traitée)
+
+- Tant qu'ES est `stale`, `meta.lastUpdate` (= pays le plus ancien) reste vieux : le job
+  `freshness` relance tout le pipeline à chaque cron (2 fois par heure). Lire `generatedAt`
+  dans ce job corrigerait, mais change le comportement : à décider. Même effet si la source
+  tierce est activée : son `lastUpdate` (quotidien) dépasse toujours le seuil de 100 min.
+- Avec `vars.FUEL_ES_THIRD_PARTY=1`, un lancement manuel avec `es_third_party=false` ne peut
+  pas désactiver le tiers (l'entrée ne fait qu'activer).
+- Le pas de diagnostic tourne à chaque run tant qu'il est présent (≈ 48 téléchargements par
+  jour du XLS et du CSV) : à retirer dès la vérification faite.
+
+## Vérifier en CI (Hermes)
+
+1. `gh workflow run update-data.yml` (option `es_third_party` laissée à `false`).
+2. Résumé du run : tableau « Diagnostic sources ES » puis « Données publiées » (colonne source).
+3. `curl -s https://lingelo.github.io/fuel-radar/data/meta.json | jq .countries.ES` →
+   `status: "ok"`, `feed.id: "energia.serviciosmin.gob.es"` attendu.
+4. Si les deux sources officielles échouent : décider entre activer la source tierce
+   (`vars.FUEL_ES_THIRD_PARTY=1`, + attribution dans l'app) ou intégrer le XLS (dépendance).
+5. Retirer l'étape de diagnostic après deux runs verts consécutifs.

@@ -84,12 +84,13 @@ export async function fetchPreviousMeta(cfg, { fetchImpl = fetch, log = console,
   return local ? { meta: local, source: 'local' } : { meta: null, source: null };
 }
 
-/** { stations, lastUpdate } of a country in a previous meta.json (older metas only have lastUpdate). */
+/** { stations, lastUpdate, feed } of a country in a previous meta.json (older metas only have lastUpdate). */
 export function previousCountryInfo(meta, country) {
   const c = meta?.countries?.[country];
   return {
     stations: Number.isFinite(c?.stations) ? c.stations : null,
     lastUpdate: c?.lastUpdate ?? meta?.lastUpdate ?? null,
+    feed: c?.feed && typeof c.feed.id === 'string' ? { id: c.feed.id, official: c.feed.official === true } : null,
   };
 }
 
@@ -183,9 +184,14 @@ export function readStatuses(cfg, { now = new Date(), maxAgeMs = 6 * 3600_000 } 
   return out;
 }
 
-/** GitHub Actions annotation (plain log line elsewhere). */
+/**
+ * GitHub Actions annotation (plain log line elsewhere). Messages may carry
+ * remote text (HTTP errors, feed dates): %, CR and LF are escaped like
+ * @actions/core does, so a payload cannot inject a workflow command.
+ */
 export function annotate(level, message, log = console) {
-  const line = process.env.GITHUB_ACTIONS ? `::${level}::${message}` : `[${level}] ${message}`;
+  const safe = String(message).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const line = process.env.GITHUB_ACTIONS ? `::${level}::${safe}` : `[${level}] ${message}`;
   (level === 'error' ? log.error ?? log.warn : log.warn).call(log, line);
 }
 
@@ -195,7 +201,10 @@ export function annotate(level, message, log = console) {
  * it and finalize-meta.mjs --check-sources turns it into a red run after deploy.
  *
  * @param {'FR'|'ES'|'PT'} country
- * @param {(ctx: { signal: AbortSignal }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number } }>} produce
+ * @param {(ctx: { signal: AbortSignal, previous: ReturnType<typeof previousCountryInfo> }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number }, feed?: { id: string, official: boolean } }>} produce
+ *   `feed` names the upstream source actually used; it is recorded only when
+ *   the country is published (a stale country keeps the previous meta's feed).
+ *   `snapshotAt` (ISO), when given, dates the publication instead of `now`.
  *   must pass `signal` to its requests: it aborts at `deadlineMs`, so a source
  *   that accepts connections but never answers cannot eat the job's timeout
  *   (and with it the deployment of the other countries).
@@ -209,13 +218,17 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
   try {
     // A produce() that completed is valid even if the deadline fired during
     // an optional step it absorbed (e.g. Overpass → cached brands).
-    const { groups, stats = {} } = await produce({ signal: deadline });
+    const { groups, stats = {}, feed = null, snapshotAt } = await produce({ signal: deadline, previous });
     const acceptCountChange = acceptedCountChanges().has(country);
     if (acceptCountChange) annotate('warning', `${country}: station-count ratio check skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
     const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
     if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
     swapCountryFiles(cfg, country, groups);
-    status = { country, status: 'ok', lastUpdate: now.toISOString(), stations: verdict.summary.stations, departments: verdict.summary.departments, stats };
+    // A source that states when its snapshot was taken (daily file) is dated
+    // by that instant, never later than now.
+    const snapshot = Date.parse(snapshotAt ?? '');
+    const lastUpdate = Number.isFinite(snapshot) && snapshot < now.getTime() ? new Date(snapshot).toISOString() : now.toISOString();
+    status = { country, status: 'ok', lastUpdate, stations: verdict.summary.stations, departments: verdict.summary.departments, stats, feed };
     log.log(`${country}: published ${verdict.summary.stations} stations in ${verdict.summary.departments} departments.`);
   } catch (cause) {
     const err = deadline.aborted ? new Error(`source deadline of ${Math.round(deadlineMs / 1000)} s exceeded (${cause.message})`) : cause;

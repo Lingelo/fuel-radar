@@ -54,6 +54,8 @@ export interface CountryMeta {
   stations: number | null;
   /** 'ok' = refreshed by the last run; 'stale' = source down, last known prices kept. */
   status: 'ok' | 'stale' | 'unknown';
+  /** Upstream source of the published prices (absent from metas before 09/12/2026). */
+  feed?: { id: string; official: boolean } | null;
 }
 
 /** public/data/meta.json — written by scripts/finalize-meta.mjs. */
