@@ -314,9 +314,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS }: Props) 
             </label>
             <fieldset className="p-2" disabled={!localEv}>
               <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.operators')}</legend>
-              <p className="text-body-sm text-on-surface-variant mb-2">
-                {networks.length === 0 ? t('ev.operatorsEmpty') : t('ev.operatorsHint')}
-              </p>
+              {networks.length === 0 && <p className="text-body-sm text-on-surface-variant">{t('ev.operatorsEmpty')}</p>}
               {networks.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -350,6 +348,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS }: Props) 
                   )}
                 </div>
               )}
+              {networks.length > 0 && <p className="text-body-sm text-on-surface-variant mt-1.5">{t('ev.operatorsHint')}</p>}
             </fieldset>
           </section>
 

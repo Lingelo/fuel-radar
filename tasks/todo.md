@@ -13,7 +13,7 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
 
 ## v2 — retouches PR #47 (portes validées d'avance par Angelo)
 
-- [ ] V1 Robot bornes séparé (statique quotidien, disponibilité 2 h, report dans les carburants)
-- [ ] V2 Filtres opérateur / libre maintenant / prises
-- [ ] V3 Mobile : puce ⚡ visible, épingles sans masquage
-- [ ] V4 Run réel, captures v2 375/1280, corrections, docs, fond de carte vérifié
+- [x] V1 Robot bornes séparé (statique quotidien, disponibilité 2 h, report dans les carburants)
+- [x] V2 Filtres opérateur / libre maintenant / prises
+- [x] V3 Mobile : puce ⚡ visible, épingles sans masquage
+- [x] V4 Run réel, captures v2 375/1280, corrections (aide « Opérateur » sous les puces comme pour les prises), docs, fond de carte vérifié (prod = MapTiler avec clé injectée ; « API KEY REQUIRED » = repli CARTO local sans clé)
