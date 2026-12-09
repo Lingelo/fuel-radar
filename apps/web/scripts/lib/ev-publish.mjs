@@ -44,7 +44,7 @@ export function evPaths(cfg) {
 }
 
 /** Write a country's tiles + manifest to a staging dir, then swap the directory in one rename. */
-export function writeEvCountry(cfg, country, { tiles, manifest }) {
+export function writeEvCountry(cfg, country, { tiles, manifest, extra = {} }) {
   const { evDir, staging } = evPaths(cfg);
   const stage = join(staging, country);
   const target = join(evDir, country);
@@ -54,6 +54,8 @@ export function writeEvCountry(cfg, country, { tiles, manifest }) {
   mkdirSync(evDir, { recursive: true });
   try {
     for (const [key, list] of Object.entries(tiles)) writeFileSync(join(stage, `${key}.json`), JSON.stringify(list));
+    // Pipeline state published next to the tiles (e.g. points.json), never read by the app.
+    for (const [name, data] of Object.entries(extra)) if (data) writeFileSync(join(stage, name), JSON.stringify(data));
     writeFileSync(join(stage, 'index.json'), JSON.stringify(manifest));
     rmSync(old, { recursive: true, force: true });
     if (existsSync(target)) renameSync(target, old);
@@ -89,6 +91,22 @@ export async function fetchLiveEvCountry(cfg, country, manifest, http) {
   return tiles;
 }
 
+/** Live pipeline-state files of a country (best effort: a missing one only forces a static run later). */
+async function fetchLiveExtra(cfg, country, http) {
+  const extra = {};
+  for (const name of EXTRA_FILES[country] ?? []) {
+    try {
+      const data = await fetchJson(`${cfg.liveBaseUrl}ev/${country}/${name}`, { ...http, attempts: 1 });
+      if (data && typeof data === 'object') extra[name] = data;
+    } catch {
+      // absent before the first v2 static run
+    }
+  }
+  return extra;
+}
+
+const EXTRA_FILES = { FR: ['points.json'] };
+
 function tileWarnings(country, tiles) {
   const out = [];
   for (const [k, list] of Object.entries(tiles)) {
@@ -117,7 +135,7 @@ export async function runEvCountry(country, produce, { cfg, fetchImpl = fetch, l
   if (reuseIfYoungerThanMs > 0 && live?.status === 'ok' && liveAge >= 0 && liveAge < reuseIfYoungerThanMs) {
     try {
       const tiles = await fetchLiveEvCountry(cfg, country, live, http);
-      writeEvCountry(cfg, country, { tiles, manifest: live });
+      writeEvCountry(cfg, country, { tiles, manifest: live, extra: await fetchLiveExtra(cfg, country, http) });
       status = { country, status: 'ok', source: 'live-reuse', lastUpdate: live.lastUpdate, stations: live.stats?.stations ?? null };
       log.log(`ev ${country}: live publication from ${live.lastUpdate} reused (younger than ${Math.round(reuseIfYoungerThanMs / 3600_000)} h).`);
       writeStatus(cfg, `ev-${country}`, status);
@@ -129,7 +147,7 @@ export async function runEvCountry(country, produce, { cfg, fetchImpl = fetch, l
 
   const deadline = AbortSignal.timeout(deadlineMs);
   try {
-    const { stations, stats = {}, availabilityAt = null } = await produce({ signal: deadline });
+    const { stations, stats = {}, availabilityAt = null, extra = {} } = await produce({ signal: deadline });
     const verdict = validateEvCountry(country, stations, { previousStations: live?.stats?.stations ?? null });
     if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
     const { tiles, bbox } = groupTiles(stations);
@@ -144,7 +162,7 @@ export async function runEvCountry(country, produce, { cfg, fetchImpl = fetch, l
       stats: { ...stats, stations: stations.length },
       tiles: bbox,
     };
-    writeEvCountry(cfg, country, { tiles, manifest });
+    writeEvCountry(cfg, country, { tiles, manifest, extra });
     status = { country, status: 'ok', source: 'fresh', lastUpdate: manifest.lastUpdate, stations: stations.length, warnings };
     log.log(`ev ${country}: published ${stations.length} stations in ${Object.keys(tiles).length} tiles.`);
   } catch (cause) {
@@ -154,7 +172,7 @@ export async function runEvCountry(country, produce, { cfg, fetchImpl = fetch, l
     if (live) {
       try {
         const tiles = await fetchLiveEvCountry(cfg, country, live, http);
-        writeEvCountry(cfg, country, { tiles, manifest: { ...live, status: 'stale', error: err.message } });
+        writeEvCountry(cfg, country, { tiles, manifest: { ...live, status: 'stale', error: err.message }, extra: await fetchLiveExtra(cfg, country, http) });
         status = { ...status, status: 'stale', source: 'live', lastUpdate: live.lastUpdate, stations: live.stats?.stations ?? null };
         log.warn(`ev ${country}: kept the last published files (${live.lastUpdate}).`);
       } catch (restoreErr) {
@@ -176,6 +194,47 @@ export async function runEvCountry(country, produce, { cfg, fetchImpl = fetch, l
   }
   writeStatus(cfg, `ev-${country}`, status);
   return status;
+}
+
+/**
+ * Copy of the live charging layer (fuel workflows' fallback when the last
+ * Pages artifact cannot be read): without data/ev a fuel deploy would erase
+ * the layer. Per country, all or nothing; cache-busted (the Pages CDN keeps
+ * files ~10 min). Never throws.
+ * @returns {{ copied: string[], failed: string[] }}
+ */
+export async function mirrorLiveEv(cfg, { fetchImpl = fetch, log = console, sleep, now = Date.now() } = {}) {
+  const out = { copied: [], failed: [] };
+  if (!cfg.liveBaseUrl) return out;
+  const bust = `?t=${now}`;
+  const http = { fetchImpl, log, sleep, attempts: 3, baseDelayMs: 3000, timeoutMs: 60_000 };
+  let meta;
+  try {
+    meta = await fetchJson(`${cfg.liveBaseUrl}ev/meta.json${bust}`, http);
+  } catch (err) {
+    annotate('warning', `ev mirror: live ev/meta.json unreadable (${err.message})`, log);
+    return out;
+  }
+  for (const c of EV_COUNTRIES) {
+    const manifest = meta?.countries?.[c];
+    if (!manifest?.tiles || Object.keys(manifest.tiles).length === 0) continue;
+    try {
+      const keys = Object.keys(manifest.tiles);
+      const lists = await mapLimit(keys, 8, async (k) => {
+        const list = await fetchJson(`${cfg.liveBaseUrl}ev/${c}/${encodeURIComponent(k)}.json${bust}`, http);
+        if (!Array.isArray(list)) throw new Error(`ev/${c}/${k}.json is not an array`);
+        return list;
+      });
+      const tiles = Object.fromEntries(keys.map((k, i) => [k, lists[i]]));
+      writeEvCountry(cfg, c, { tiles, manifest, extra: await fetchLiveExtra(cfg, c, http) });
+      out.copied.push(c);
+    } catch (err) {
+      out.failed.push(c);
+      annotate('warning', `ev mirror: ${c} not copied (${err.message})`, log);
+    }
+  }
+  if (out.copied.length > 0) writeEvMeta(cfg);
+  return out;
 }
 
 /**

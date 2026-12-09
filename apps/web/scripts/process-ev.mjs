@@ -8,11 +8,13 @@
  *   ES  DGT / MITERD DATEX II (no price, no status)
  *   PT  OpenStreetMap via Overpass (no price, no status), at most every ~20 h
  *
- * OPTIONAL layer: this script ALWAYS exits 0 — a source failure keeps that
- * country's last published files and only produces a ::warning::. The fuel
- * prices are published whatever happens here.
+ * OPTIONAL layer, run by its own workflow (update-ev.yml), never by the fuel
+ * workflows: this script ALWAYS exits 0 — a source failure keeps that
+ * country's last published files and only produces a ::warning::. Step
+ * outputs `mode` (what actually ran) and `publish` (true = deploy data/ev).
  *
- *   EV_COUNTRIES=FR,ES   restrict the countries (default: all three)
+ *   --mode=static|availability   see main() (default static; env EV_MODE)
+ *   EV_COUNTRIES=FR,ES           static mode: restrict the countries
  */
 
 import { appendFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -25,6 +27,7 @@ import { FR_DYNAMIC_URL, FR_STATIC_URL, collectAvailability, createFranceBuilder
 import { ES_DATEX_URL, createSpainBuilder, readDatexFile } from './lib/ev-spain.mjs';
 import { OVERPASS_ENDPOINTS, PT_OVERPASS_QUERY, buildPortugalStations } from './lib/ev-osm.mjs';
 import { runEvCountry, writeEvMeta } from './lib/ev-publish.mjs';
+import { runEvAvailability } from './lib/ev-availability.mjs';
 import { annotate } from './lib/publish.mjs';
 
 const cfg = pipelineConfig();
@@ -49,21 +52,17 @@ async function produceFrance({ signal }) {
   let availabilityStats = null;
   const now = Date.now();
   try {
-    console.log('Downloading the IRVE dynamic base...');
-    const text = await withRetry(async () => {
-      const res = await fetchWithRetry(FR_DYNAMIC_URL, { ...HTTP, attempts: 1, timeoutMs: 120_000, signal });
-      return res.text();
-    }, { ...HTTP, label: FR_DYNAMIC_URL, signal });
-    const collected = collectAvailability(csvObjects(text), { now });
+    const collected = collectAvailability(await fetchDynamicRows(signal), { now });
     availability = collected.map;
     availabilityStats = collected.stats;
   } catch (err) {
     if (signal.aborted) throw err;
     annotate('warning', `ev FR: availability not updated (${err.message}) — stations published without it`);
   }
-  const { stations, stats } = builder.finish({ availability, now });
+  const { stations, points, stats } = builder.finish({ availability, now });
   return {
     stations,
+    extra: { 'points.json': points },
     availabilityAt: availabilityStats ? new Date(now).toISOString() : null,
     stats: { ...evStats(stations), build: stats, dynamic: availabilityStats },
   };
@@ -124,8 +123,25 @@ function summary(meta, statuses) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
 }
 
-async function main() {
-  console.log('=== FuelRadar — fast-charging stations ===\n');
+/** GitHub Actions step output (no-op locally). */
+function output(name, value) {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+  console.log(`→ ${name}=${value}`);
+}
+
+async function fetchDynamicRows(signal) {
+  console.log('Downloading the IRVE dynamic base...');
+  const text = await withRetry(async () => {
+    const res = await fetchWithRetry(FR_DYNAMIC_URL, { ...HTTP, attempts: 1, timeoutMs: 120_000, signal });
+    return res.text();
+  }, { ...HTTP, label: FR_DYNAMIC_URL, signal });
+  const rows = csvObjects(text);
+  if (rows.length === 0) throw new Error('IRVE dynamic CSV is empty');
+  if (!('id_pdc_itinerance' in rows[0]) || !('horodatage' in rows[0])) throw new Error('IRVE dynamic CSV schema changed (no id_pdc_itinerance/horodatage)');
+  return rows;
+}
+
+async function runStatic() {
   const wanted = (process.env.EV_COUNTRIES ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
   const countries = wanted.length > 0 ? EV_COUNTRIES.filter((c) => wanted.includes(c)) : EV_COUNTRIES;
   const statuses = {};
@@ -136,11 +152,43 @@ async function main() {
   rmSync(tmpDir, { recursive: true, force: true });
   const meta = writeEvMeta(cfg);
   summary(meta, statuses);
+  // Something to deploy as soon as one country has files (fresh or kept).
+  return EV_COUNTRIES.some((c) => meta.countries[c].status !== 'missing');
+}
+
+/**
+ *   --mode=static        (default) full lists FR/ES/PT + FR availability — daily
+ *   --mode=availability  FR availability only, from the published files — every ~2 h;
+ *                        falls back to static when the published state is unusable
+ */
+async function main() {
+  const arg = process.argv.find((a) => a.startsWith('--mode='));
+  const mode = (arg ? arg.slice('--mode='.length) : process.env.EV_MODE) || 'static';
+  if (!['static', 'availability'].includes(mode)) throw new Error(`unknown --mode=${mode} (static | availability)`);
+  console.log(`=== FuelRadar — fast-charging stations (${mode}) ===\n`);
+
+  let ran = mode;
+  let publish;
+  if (mode === 'availability') {
+    const r = await runEvAvailability({ cfg, fetchDynamic: fetchDynamicRows });
+    if (r.status === 'needs-static') {
+      annotate('notice', `ev: availability-only run upgraded to a static run (${r.reason})`);
+      ran = 'static';
+      publish = await runStatic();
+    } else {
+      publish = r.status === 'ok';
+      if (publish) summary(writeEvMeta(cfg), { FR: { source: 'availability' } });
+    }
+  } else {
+    publish = await runStatic();
+  }
+  output('mode', ran);
+  output('publish', publish ? 'true' : 'false');
 }
 
 main().catch((err) => {
-  // Optional layer: report, never fail the run.
+  // Optional layer: report, never fail the run — and never deploy a half state.
   annotate('warning', `ev: charging layer not updated — ${err.stack ?? err.message}`);
-  try { writeEvMeta(cfg); } catch { /* best effort */ }
+  output('publish', 'false');
   process.exitCode = 0;
 });

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipelineConfig } from '../lib/config.mjs';
-import { runEvCountry, writeEvMeta } from '../lib/ev-publish.mjs';
+import { mirrorLiveEv, runEvCountry, writeEvMeta } from '../lib/ev-publish.mjs';
 import { readStatuses } from '../lib/publish.mjs';
 import { buildMeta, checkPublication, runBlockers } from '../lib/meta.mjs';
 
@@ -118,4 +118,25 @@ test('bornes : un échec n’apparaît ni dans meta.json carburants ni dans les 
   mkdirSync(join(evDir(), 'FR'), { recursive: true });
   writeFileSync(join(evDir(), 'FR', '48_2.json'), '[]');
   assert.ok(!checkPublication(cfg, { now: NOW }).errors.some((e) => /ev\//.test(e)));
+});
+
+test('miroir en ligne : pays complets copiés (cache contourné), pays incomplet écarté, jamais d\'exception', async () => {
+  const pt = { country: 'PT', status: 'ok', lastUpdate: NOW.toISOString(), tiles: { '38_-10': [38, 38, -9, -9] } };
+  const es = { country: 'ES', status: 'ok', lastUpdate: NOW.toISOString(), tiles: { '40_-4': [40, 40, -4, -4] } };
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const path = url.slice(LIVE.length).replace(/\?t=\d+$/, '');
+    const files = { 'ev/meta.json': { countries: { PT: pt, ES: es } }, 'ev/PT/38_-10.json': evStations(1) };
+    if (!(path in files)) return new Response('Not Found', { status: 404 });
+    return new Response(JSON.stringify(files[path]), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const r = await mirrorLiveEv(cfg, { fetchImpl, log: silent, sleep: async () => {}, now: 1 });
+  assert.deepEqual(r, { copied: ['PT'], failed: ['ES'] });
+  assert.ok(calls.every((u) => u.includes('?t=1') || u.endsWith('points.json')), 'cache-buster sur méta et tuiles');
+  assert.equal(readJson(join(evDir(), 'PT', '38_-10.json')).length, 1);
+  assert.equal(readJson(join(evDir(), 'meta.json')).countries.ES.status, 'missing');
+  // Site down: nothing copied, no throw.
+  const down = await mirrorLiveEv(cfg, { fetchImpl: async () => { throw new Error('ECONNRESET'); }, log: silent, sleep: async () => {} });
+  assert.deepEqual(down, { copied: [], failed: [] });
 });

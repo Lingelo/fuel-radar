@@ -1,0 +1,194 @@
+name: Update charging stations
+
+# Charging layer (≥ 50 kW, FR/ES/PT → data/ev/), separate from the fuel
+# workflows so they never carry its downloads (~224 MB) nor its risks.
+#
+#   static        full lists (FR IRVE static + dynamic, ES DATEX II, PT OSM),
+#                 once a day at an off-peak minute
+#   availability  FR availability only (IRVE dynamic, ~10 MB) on top of the
+#                 published files, every ~2 h; upgraded to static by the script
+#                 when the published state is unusable or > 26 h old
+#
+# Pages publishes a whole site per deploy: the deploy job starts from the LAST
+# Pages artifact (fuel data included, exactly as online), swaps data/ev, checks
+# and redeploys. Nothing is ever rebuilt from the checkout here (the fuel files
+# tracked by git are an old snapshot). The fuel workflows carry data/ev over the
+# same way (scripts/ci/carry-ev.sh).
+
+on:
+  schedule:
+    - cron: '23 3 * * *' # static, daily (05:23 Paris in winter)
+    # Availability: asked twice an hour at off-peak minutes (GitHub drops or
+    # delays scheduled runs under load), skipped while the live reading is
+    # less than 100 min old → one real run every ~2 h.
+    - cron: '13 * * * *'
+    - cron: '43 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'static = full lists FR/ES/PT (~224 MB of sources) ; availability = FR availability only (~10 MB)'
+        type: choice
+        options: [static, availability]
+        default: static
+
+permissions:
+  contents: read
+  actions: read # last Pages artifact (another run)
+
+# Never two productions at once: an availability run built on an older static
+# list must not overwrite a newer one. At most one run waits (GitHub replaces
+# an older pending run); a dropped static run is redone by the next
+# availability run after 26 h (self-healing in process-ev.mjs).
+concurrency:
+  group: ev-data
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$SCHEDULE" = "23 3 * * *" ]; then echo "mode=static" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Any doubt (fetch error, no reading yet) => run.
+          at=$(curl -fsS --max-time 20 "https://lingelo.github.io/fuel-radar/data/ev/meta.json?t=$(date +%s)" | jq -r '.countries.FR.availabilityAt // empty' 2>/dev/null || true)
+          ts=$(date -d "$at" +%s 2>/dev/null || echo 0)
+          age=$(( ( $(date +%s) - ts ) / 60 ))
+          echo "Live FR availabilityAt: ${at:-unknown} (${age} min ago)"
+          if [ "$ts" -gt 0 ] && [ "$age" -lt 100 ]; then echo "mode=skip" >> "$GITHUB_OUTPUT"; else echo "mode=availability" >> "$GITHUB_OUTPUT"; fi
+
+  # Downloads and computation, WITHOUT the `pages` lock (fuel deploys are
+  # never blocked while the static lists download).
+  produce:
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
+    runs-on: ubuntu-latest
+    # static worst case: source deadlines FR 12 + ES 8 + PT 6 min + base ≈ 30 min.
+    # availability: ~2 min (base ~1 min + 10 MB).
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/web
+    outputs:
+      publish: ${{ steps.ev.outputs.publish }}
+      mode: ${{ steps.ev.outputs.mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # The data scripts only use Node built-ins: no npm ci.
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Test data pipeline
+        run: npm test
+
+      # Published state = input of the availability mode (tiles + points.json)
+      # and first fallback of every country. Missing → the script falls back
+      # on the live site, then on a static run.
+      - name: Start from the published charging layer
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site="$RUNNER_TEMP/base"
+          if bash scripts/ci/last-pages-site.sh "$site" && [ -f "$site/data/ev/meta.json" ]; then
+            mkdir -p public/data
+            rm -rf public/data/ev
+            cp -R "$site/data/ev" public/data/ev
+          else
+            echo "::notice::No charging layer in the last Pages artifact"
+          fi
+          rm -rf "$site"
+
+      # Always exits 0; `publish=false` when nothing new must be deployed
+      # (availability download failed, or no country at all).
+      - name: Generate charging stations
+        id: ev
+        run: node scripts/process-ev.mjs --mode="$MODE"
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+
+      - name: Upload charging data
+        if: steps.ev.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ev-data
+          path: apps/web/public/data/ev
+          retention-days: 1
+          if-no-files-found: error
+
+  # Short critical section under the `pages` lock shared with the fuel
+  # workflows (job level there too): base site → swap data/ev → check → deploy.
+  deploy:
+    needs: produce
+    if: needs.produce.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      # Taken INSIDE the lock: the latest fuel deploy is the base. No base →
+      # the job fails and nothing is deployed (the online site is untouched).
+      - name: Last published site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/last-pages-site.sh "$RUNNER_TEMP/site"
+
+      - name: Download charging data
+        uses: actions/download-artifact@v4
+        with:
+          name: ev-data
+          path: ${{ runner.temp }}/ev
+
+      - name: Swap the charging layer
+        run: |
+          rm -rf "$RUNNER_TEMP/site/data/ev"
+          cp -R "$RUNNER_TEMP/ev" "$RUNNER_TEMP/site/data/ev"
+
+      # Same structural checks as a fuel run on the base (meta.json,
+      # dept-bbox ↔ files, duplicates) + data/ev/meta.json + index.html.
+      - name: Check the site
+        run: node scripts/check-site.mjs "$RUNNER_TEMP/site"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+          # Base of the next deploys (fuel and charging): kept beyond the 1-day default.
+          retention-days: 7
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

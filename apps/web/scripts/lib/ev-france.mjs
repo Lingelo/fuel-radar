@@ -214,7 +214,12 @@ export function createFranceBuilder() {
     const priceStats = { priced: 0, tesla: 0, noTariff: 0, rejected: 0, inconsistent: 0, stale: 0, reasons: {} };
     let withAvailability = 0;
     const out = [];
+    // Station → charge point ids: persisted as ev/FR/points.json so the 2-hourly
+    // availability run can work from the published tiles alone (the tiles only
+    // carry station-level aggregates, the dynamic file only point ids).
+    const points = {};
     for (const st of stations.values()) {
+      if (st.points.length > 0) points[st.id] = st.points;
       const price = st.tesla ? null : stationPrice(st.tariffs, now, priceStats);
       if (st.tesla) priceStats.tesla++;
       const av = stationAvailability(st.points, availability, now);
@@ -225,10 +230,33 @@ export function createFranceBuilder() {
         tesla: st.tesla || undefined, price: price ?? undefined, av: av ?? undefined,
       }));
     }
-    return { stations: out, stats: { ...stats, stations: out.length, withAvailability, price: priceStats } };
+    return { stations: out, points, stats: { ...stats, stations: out.length, withAvailability, price: priceStats } };
   }
 
   return { add, finish, stats };
+}
+
+/**
+ * Availability-only refresh of already published stations: `av` recomputed
+ * for EVERY station from the new readings — a station without a recent
+ * reading loses its `av` (never a frozen "free").
+ * @param {object[]} stations published stations (one tile)
+ * @param {Record<string, string[]>} points station id → charge point ids
+ * @returns {{ stations: object[], withAvailability: number, known: number }}
+ *   `known` = stations found in `points` (0 on a mismatched mapping)
+ */
+export function applyAvailability(stations, points, availability, now = Date.now()) {
+  let withAvailability = 0;
+  let known = 0;
+  const out = stations.map((s) => {
+    const ids = points[s.id];
+    if (ids) known++;
+    const av = ids ? stationAvailability(ids, availability, now) : null;
+    if (av) withAvailability++;
+    const { av: _old, ...rest } = s;
+    return av ? { ...rest, av } : rest;
+  });
+  return { stations: out, withAvailability, known };
 }
 
 function stationPrice(tariffs, now, ps) {

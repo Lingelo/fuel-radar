@@ -25,15 +25,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
-
-# Shared with deploy.yml. cancel-in-progress: false — the INCOMING run decides
-# whether to cancel the running one, and cancelling a run between the Pages
-# upload and the deploy (or mid commit/push) leaves things half done. GitHub
-# keeps at most one pending run per group: an older pending run is replaced
-# (shown as "cancelled", not "failed").
-concurrency:
-  group: pages
-  cancel-in-progress: false
+  actions: read # last Pages artifact (charging layer carry-over)
 
 jobs:
   # Scheduled runs only: skip when the live meta.json is recent enough.
@@ -58,12 +50,19 @@ jobs:
     needs: freshness
     if: needs.freshness.outputs.due == 'true'
     runs-on: ubuntu-latest
+    # Shared with deploy.yml and the deploy job of update-ev.yml.
+    # cancel-in-progress: false — the INCOMING run decides whether to cancel
+    # the running one, and cancelling a run between the Pages upload and the
+    # deploy (or mid commit/push) leaves things half done. GitHub keeps at most
+    # one pending run per group: an older pending run is replaced (shown as
+    # "cancelled", not "failed"). Job level (not workflow level) so the runs
+    # skipped by `freshness` never take the pending slot of a charging deploy.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     # Worst case with every source hanging: FR 15 + ES 10 + PT 10 min (script
-    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min, plus the
-    # optional charging step capped at 35 min (its own sources: FR 12 + ES 8 +
-    # PT 6 min deadlines) ≈ 105 min. The job cap must stay above that sum, or
-    # a slow charging source would kill the fuel deploy with the job.
-    timeout-minutes: 125
+    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min.
+    timeout-minutes: 90
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
     # whose relative paths now resolve under apps/web. `uses:` actions ignore
@@ -112,14 +111,15 @@ jobs:
       - name: Append per-country daily averages
         run: node scripts/generate-history-countries.mjs
 
-      # Optional charging layer (≥ 50 kW, FR/ES/PT → public/data/ev/). Runs
-      # AFTER the fuel steps and can never block them: the script exits 0 on
-      # a source failure (last published files kept, ::warning::), and the
-      # step itself is continue-on-error with its own timeout.
-      - name: Generate charging stations (optional)
-        run: node scripts/process-ev.mjs
+      # The charging layer (data/ev) is produced by update-ev.yml only; it is
+      # carried over from the last Pages artifact so this deploy keeps it.
+      # Never blocks the fuel deploy (the script always exits 0).
+      - name: Keep the charging layer (optional)
         continue-on-error: true
-        timeout-minutes: 35
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/carry-ev.sh
 
       # meta.json (lastUpdate = oldest country) + whole-publication checks.
       # Fails on a structural problem: nothing is deployed, the site keeps
@@ -141,6 +141,8 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: apps/web/dist
+          # Base of the charging deploys (update-ev.yml): kept beyond the 1-day default.
+          retention-days: 7
 
       - name: Deploy to GitHub Pages
         id: deployment
