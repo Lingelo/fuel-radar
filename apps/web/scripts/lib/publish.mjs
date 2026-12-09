@@ -199,6 +199,7 @@ export function annotate(level, message, log = console) {
  * @param {(ctx: { signal: AbortSignal }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number }, feed?: { id: string, official: boolean } }>} produce
  *   `feed` names the upstream source actually used; it is recorded only when
  *   the country is published (a stale country keeps the previous meta's feed).
+ *   `snapshotAt` (ISO), when given, dates the publication instead of `now`.
  *   must pass `signal` to its requests: it aborts at `deadlineMs`, so a source
  *   that accepts connections but never answers cannot eat the job's timeout
  *   (and with it the deployment of the other countries).
@@ -212,13 +213,17 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
   try {
     // A produce() that completed is valid even if the deadline fired during
     // an optional step it absorbed (e.g. Overpass → cached brands).
-    const { groups, stats = {}, feed = null } = await produce({ signal: deadline });
+    const { groups, stats = {}, feed = null, snapshotAt } = await produce({ signal: deadline });
     const acceptCountChange = acceptedCountChanges().has(country);
     if (acceptCountChange) annotate('warning', `${country}: station-count ratio check skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
     const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
     if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
     swapCountryFiles(cfg, country, groups);
-    status = { country, status: 'ok', lastUpdate: now.toISOString(), stations: verdict.summary.stations, departments: verdict.summary.departments, stats, feed };
+    // A source that states when its snapshot was taken (daily file) is dated
+    // by that instant, never later than now.
+    const snapshot = Date.parse(snapshotAt ?? '');
+    const lastUpdate = Number.isFinite(snapshot) && snapshot < now.getTime() ? new Date(snapshot).toISOString() : now.toISOString();
+    status = { country, status: 'ok', lastUpdate, stations: verdict.summary.stations, departments: verdict.summary.departments, stats, feed };
     log.log(`${country}: published ${verdict.summary.stations} stations in ${verdict.summary.departments} departments.`);
   } catch (cause) {
     const err = deadline.aborted ? new Error(`source deadline of ${Math.round(deadlineMs / 1000)} s exceeded (${cause.message})`) : cause;

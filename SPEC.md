@@ -170,7 +170,10 @@ apps/web/scripts/
   Le XLS du Geoportal n'est **pas** intégré (voir H6).
 - R7.2 Une source est refusée (et la suivante essayée) sur : erreur HTTP/réseau, délai, JSON/CSV
   invalide, liste vide, moins de `MIN_STATIONS.ES` stations, instantané (`Fecha` /
-  `Actualizado:`) absent ou de plus de 36 h. Un miroir figé ne doit pas être publié comme frais.
+  `Actualizado:`) absent ou trop vieux : 6 h pour les sources officielles (rafraîchies toutes
+  les 30 min), 36 h pour le CSV tiers (quotidien). Un miroir figé ne doit pas être publié comme frais.
+- R7.2 bis Source tierce publiée : `lastUpdate` du pays = son `Actualizado:` (instant UTC exact),
+  pas l'heure du run — des prix vieux de 20 h ne sont pas affichés « à l'instant ».
 - R7.3 Budget de temps par source (5 / 4 / 2 min) à l'intérieur de l'échéance ES (portée à
   12 min) ; l'échéance globale arrête la chaîne.
 - R7.4 Échec de toutes les sources : message unique listant chaque source et sa raison ; le
@@ -195,7 +198,16 @@ apps/web/scripts/
   de 36 h, acceptée.
 - H8 La source tierce ne remplit pas `C.P.` ni E85 (absents du CSV) ; marque = colonne `marca`
   (`rotulo` est un nom de station). Si elle est activée, l'attribution CC BY 4.0 devra être
-  affichée dans l'app (non fait : désactivée par défaut).
+  affichée dans l'app et la mention « données ouvertes officielles » devient inexacte (non
+  traité : désactivée par défaut).
+- H9 L'app Android lit `meta.json` avec `ignoreUnknownKeys = true` (`NetworkModule.kt`) : le
+  champ `feed` ajouté ne casse pas la désérialisation.
+
+## Dette signalée (non traitée)
+
+- Tant qu'ES est `stale`, `meta.lastUpdate` (= pays le plus ancien) reste vieux : le job
+  `freshness` relance tout le pipeline à chaque cron (2 fois par heure). Lire `generatedAt`
+  dans ce job corrigerait, mais change le comportement : à décider.
 
 ## Vérifier en CI (Hermes)
 

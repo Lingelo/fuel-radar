@@ -244,6 +244,17 @@ test('runCountry : la source utilisée (feed) est enregistrée seulement si le p
   assert.equal(rejected.feed, undefined);
 });
 
+test('runCountry : snapshotAt d’une source quotidienne date la publication (jamais dans le futur)', async () => {
+  const live = liveSite({ 'meta.json': { lastUpdate: '2026-11-29T10:00:00Z' } });
+  const groups = () => ({ 'PT-lisboa': stations(1600, { start: 200_000_001 }) });
+  const old = await runCountry('PT', async () => ({ groups: groups(), snapshotAt: '2026-11-30T07:10:00Z' }), opts(live.impl));
+  assert.equal(old.lastUpdate, '2026-11-30T07:10:00.000Z');
+  const future = await runCountry('PT', async () => ({ groups: groups(), snapshotAt: '2026-12-31T00:00:00Z' }), opts(live.impl));
+  assert.equal(future.lastUpdate, NOW.toISOString());
+  const garbage = await runCountry('PT', async () => ({ groups: groups(), snapshotAt: 'hier' }), opts(live.impl));
+  assert.equal(garbage.lastUpdate, NOW.toISOString());
+});
+
 test('buildMeta : statut absent (script planté) → valeurs précédentes, statut unknown', () => {
   const meta = buildMeta({
     statuses: { FR: { status: 'ok', lastUpdate: NOW.toISOString(), stations: 9000 } },

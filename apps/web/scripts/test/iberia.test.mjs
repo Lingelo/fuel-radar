@@ -168,7 +168,7 @@ test('spainSnapshotTime : heure à un chiffre, date seule, valeur illisible', ()
 
 // ─── Espagne : chaîne de sources ────────────────────────
 
-const ES_NOW = new Date('2026-11-30T12:00:00Z'); // Fecha du fixture : 30/11/2026 1:14:59
+const ES_NOW = new Date('2026-11-30T03:00:00Z'); // Fecha du fixture : 30/11/2026 1:14:59
 const mineturText = () => readFileSync(new URL('./fixtures/es-minetur.json', import.meta.url), 'utf8');
 const quiet = { log() {}, warn() {}, error() {} };
 
@@ -232,6 +232,21 @@ test('chaîne ES : instantané périmé (miroir figé) ou sans date → refusé,
   await assert.rejects(chain({ [ENERGIA]: body(frozen), [LEGACY]: body(frozen) }).run, /h old/);
 });
 
+test('chaîne ES : seuil de fraîcheur par source — API officielle 6 h, CSV tiers quotidien 36 h', async () => {
+  const eightHoursLater = new Date('2026-11-30T09:15:00Z');
+  const err = await chain({ [ENERGIA]: body(mineturText()), [LEGACY]: body(mineturText()) }, { now: eightHoursLater }).run.catch((e) => e);
+  assert.match(err.message, new RegExp(`${ENERGIA}: snapshot 30/11/2026 1:14:59 is 8 h old \\(max 6 h\\)`));
+  const ok = await chain({ [ENERGIA]: body(mineturText()) }).run;
+  assert.equal(ok.snapshotAt, undefined, 'source officielle : datée par le run (rafraîchie toutes les 30 min)');
+
+  const csvRoutes = { [LEGACY]: httpStatus(503), [TIERS]: () => new Response(csvText()) };
+  const env = { FUEL_ES_THIRD_PARTY: '1' };
+  const r = await chain(csvRoutes, { env, now: new Date('2026-12-10T03:10:00Z') }).run; // 20 h
+  assert.equal(r.feed.id, TIERS);
+  const tooOld = await chain(csvRoutes, { env, now: new Date('2026-12-10T20:00:00Z') }).run.catch((e) => e); // 37 h
+  assert.match(tooOld.message, new RegExp(`${TIERS}: snapshot .* is 37 h old \\(max 36 h\\)`));
+});
+
 test('chaîne ES : flux sous le plancher national → source suivante, raison par source', async () => {
   const err = await chain({ [ENERGIA]: body(mineturText()), [LEGACY]: body(mineturText()) }, { minStations: 5000 }).run.catch((e) => e);
   assert.match(err.message, new RegExp(`${ENERGIA}: \\d+ stations, below the floor of 5000`));
@@ -256,6 +271,7 @@ test('chaîne ES : tiers activé explicitement → dernier recours, marqué non 
     { env: { FUEL_ES_THIRD_PARTY: '1' }, now: new Date('2026-12-09T20:00:00Z'), log },
   ).run;
   assert.deepEqual(r.feed, { id: TIERS, official: false });
+  assert.equal(r.snapshotAt, '2026-12-09T07:10:00.000Z', 'daté par « Actualizado: », pas par l’heure du run');
   assert.ok(warnings.some((w) => /NON-OFFICIAL/.test(w) && w.includes(`${LEGACY}: HTTP 503`)), warnings.join('\n'));
   assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'yes' }).map((s) => Boolean(s.disabled)), [false, false, true], 'seuls 1/true activent');
   assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'TRUE' }).map((s) => Boolean(s.disabled)), [false, false, false]);
