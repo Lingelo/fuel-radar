@@ -59,8 +59,11 @@ jobs:
     if: needs.freshness.outputs.due == 'true'
     runs-on: ubuntu-latest
     # Worst case with every source hanging: FR 15 + ES 10 + PT 10 min (script
-    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min.
-    timeout-minutes: 90
+    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min, plus the
+    # optional charging step capped at 35 min (its own sources: FR 12 + ES 8 +
+    # PT 6 min deadlines) ≈ 105 min. The job cap must stay above that sum, or
+    # a slow charging source would kill the fuel deploy with the job.
+    timeout-minutes: 125
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
     # whose relative paths now resolve under apps/web. `uses:` actions ignore
