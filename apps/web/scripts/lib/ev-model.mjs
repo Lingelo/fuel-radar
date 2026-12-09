@@ -76,7 +76,44 @@ export function normalizeHours(raw) {
   const s = String(raw ?? '').trim();
   if (!s) return undefined;
   if (ALWAYS_OPEN.test(s)) return '24/7';
-  return s.length > 120 ? `${s.slice(0, 117)}…` : s;
+  const ordered = orderDayLists(s);
+  if (ordered && ALWAYS_OPEN.test(ordered)) return '24/7';
+  const out = ordered ?? s;
+  return out.length > 120 ? `${out.slice(0, 117)}…` : out;
+}
+
+const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const DAY_RULE = /((?:Mo|Tu|We|Th|Fr|Sa|Su)(?:\s*,\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))*)\s+(\d{1,2}:\d\d)\s*-\s*(\d{1,2}:\d\d)/g;
+
+/**
+ * IRVE often publishes unordered day lists: "Th,Sa,Su,Tu,Fr,We,Mo  08:00-18:00,Sa  09:00-18:00".
+ * Rewritten in OSM style ("Mo-Su 08:00-18:00; Sa 09:00-18:00") only when the whole
+ * text is made of such rules; anything else is left as published (null).
+ */
+function orderDayLists(s) {
+  // Same time range on several rules ("Mo 06:00-18:00,Tu 06:00-18:00") → one rule.
+  const byTime = new Map();
+  let rest = s;
+  for (const m of s.matchAll(DAY_RULE)) {
+    rest = rest.replace(m[0], '');
+    const time = `${m[2].padStart(5, '0')}-${m[3].padStart(5, '0')}`;
+    if (!byTime.has(time)) byTime.set(time, new Set());
+    for (const d of m[1].split(/\s*,\s*/)) byTime.get(time).add(d);
+  }
+  if (!byTime.size || rest.replace(/[\s,;]/g, '') !== '') return null;
+  const rules = [];
+  for (const [time, set] of byTime) {
+    const idx = DAYS.map((d, i) => (set.has(d) ? i : -1)).filter((i) => i >= 0);
+    const runs = [];
+    for (const i of idx) {
+      const last = runs.at(-1);
+      if (last && last[1] === i - 1) last[1] = i;
+      else runs.push([i, i]);
+    }
+    const days = runs.map(([a, b]) => (a === b ? DAYS[a] : b === a + 1 ? `${DAYS[a]},${DAYS[b]}` : `${DAYS[a]}-${DAYS[b]}`)).join(',');
+    rules.push(`${days} ${time}`);
+  }
+  return rules.join('; ');
 }
 
 export function roundCoord(x) {
@@ -84,9 +121,23 @@ export function roundCoord(x) {
 }
 
 /** Drop empty optional fields so files stay small. */
+/** Free text from operators: "120 , Rdpt de la Foux" → "120, Rdpt de la Foux". */
+export function tidyText(v) {
+  return v
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,;.])/g, '$1')
+    .replace(/,(?:\s*,)+/g, ',')
+    .replace(/,(?=[^\s\d])/g, ', ')
+    .replace(/^[\s,;]+|[\s,;]+$/g, '');
+}
+
+const TEXT_FIELDS = new Set(['name', 'op', 'addr', 'city']);
+
 export function compactStation(s) {
   const out = {};
-  for (const [k, v] of Object.entries(s)) {
+  for (let [k, v] of Object.entries(s)) {
+    // Display text only: ids are keys, hours keep their own syntax (normalizeHours).
+    if (typeof v === 'string' && TEXT_FIELDS.has(k)) v = tidyText(v);
     if (v === undefined || v === null || v === '' || v === false) continue;
     if (Array.isArray(v) && v.length === 0) continue;
     out[k] = v;

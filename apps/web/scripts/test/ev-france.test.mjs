@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createCsvParser, csvObjects, parseCsv, readCsvFile } from '../lib/csv.mjs';
-import { groupTiles, normalizeHours, normalizeKw, tileKey, validateEvCountry } from '../lib/ev-model.mjs';
+import { compactStation, groupTiles, normalizeHours, normalizeKw, tidyText, tileKey, validateEvCountry } from '../lib/ev-model.mjs';
 import { collectAvailability, createFranceBuilder, parseHorodatage, parseIrveTariff, pointState } from '../lib/ev-france.mjs';
 
 const fixturePath = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -57,7 +57,7 @@ test('puissance : W → kW, lente, nulle et invraisemblable écartées', () => {
 
 test('horaires : formes « toujours ouvert » réelles → 24/7, le reste tel quel', () => {
   for (const s of ['24/7', ' 24/7', 'Mo-Su 00:00-23:57', 'Mo-Su 00:00-00:00', 'Mo-Su 00:00-23:59', '24h/24']) assert.equal(normalizeHours(s), '24/7', s);
-  assert.equal(normalizeHours('Mo 06:00-18:00,Tu 06:00-18:00'), 'Mo 06:00-18:00,Tu 06:00-18:00');
+  assert.equal(normalizeHours('Mo 06:00-18:00,Tu 06:00-18:00'), 'Mo,Tu 06:00-18:00');
   assert.equal(normalizeHours(''), undefined);
 });
 
@@ -210,4 +210,23 @@ test('disponibilité : relevé de plus de 3 h ignoré → pas d’« av » (non 
   b.add({ id_station_itinerance: 'FRS1', id_pdc_itinerance: 'FRP1', puissance_nominale: '100', consolidated_latitude: '45', consolidated_longitude: '4' });
   const availability = new Map([['FRP1', { s: 'f', t: NOW - 4 * 3600_000 }]]);
   assert.equal(b.finish({ availability, now: NOW }).stations[0].av, undefined);
+});
+
+test('tidyText : espaces avant virgule, virgules collées, bords ; décimales et ids intacts', () => {
+  assert.equal(tidyText('120 , Rdpt de la Foux'), '120, Rdpt de la Foux');
+  assert.equal(tidyText(' ,Rue A,Lyon  69000 '), 'Rue A, Lyon 69000');
+  assert.equal(tidyText('RN 7 km 2,5'), 'RN 7 km 2,5');
+  assert.equal(tidyText('Rue Georges Mélies , , Rivesaltes'), 'Rue Georges Mélies, Rivesaltes');
+  assert.deepEqual(compactStation({ id: 'FR:A , B', addr: 'x , y', name: ' ', h: 'Mo,Tu 08:00-18:00' }), { id: 'FR:A , B', addr: 'x, y', h: 'Mo,Tu 08:00-18:00' });
+});
+
+test('normalizeHours : listes de jours IRVE désordonnées réécrites, le reste intact', () => {
+  assert.equal(normalizeHours('Th,Sa,Su,Tu,Fr,We,Mo  08:00-18:00'), 'Mo-Su 08:00-18:00');
+  assert.equal(normalizeHours('We,Th,Mo,Fr,Tu  08:00-19:00,Sa  09:00-18:00'), 'Mo-Fr 08:00-19:00; Sa 09:00-18:00');
+  assert.equal(normalizeHours('Su,Mo,Sa 8:00-12:00'), 'Mo,Sa,Su 08:00-12:00');
+  assert.equal(normalizeHours('Fr,Mo,Tu,We,Th,Sa,Su 00:00-23:59'), '24/7');
+  // Already OSM-style or free text: unchanged.
+  assert.equal(normalizeHours('Mo-Fr 08:00-20:00; Sa 09:00-12:00'), 'Mo-Fr 08:00-20:00; Sa 09:00-12:00');
+  assert.equal(normalizeHours('Mo 00:00-23:59, Tu-Sa 08:30-17:30'), 'Mo 00:00-23:59, Tu-Sa 08:30-17:30');
+  assert.equal(normalizeHours('Ouvert aux heures du magasin'), 'Ouvert aux heures du magasin');
 });

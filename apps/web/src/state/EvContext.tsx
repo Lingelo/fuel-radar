@@ -40,7 +40,8 @@ export interface EvState extends Persisted {
 const EvContext = createContext<EvState | null>(null);
 
 export function EvProvider({ children }: { children: ReactNode }) {
-  const initial = load();
+  // Lazy: read localStorage once, not on every render.
+  const [initial] = useState(load);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [network, setNetwork] = useState<EvNetwork>(initial.network);
   const [minKw, setMinKw] = useState<EvMinKw>(initial.minKw);

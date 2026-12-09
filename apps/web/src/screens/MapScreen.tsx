@@ -27,8 +27,8 @@ import { InstallButton } from '../components/InstallButton';
 import { Icon } from '../components/Icon';
 import { useEv } from '../state/EvContext';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
-import { evAttributionHtml, evSourceOf, matchesEvFilters } from '../lib/ev';
-import { FUEL_LABELS, FUEL_TYPES, type FuelType, type Station } from '../types';
+import { evAttributionHtml, evCountryOf, evSourceOf, matchesEvFilters } from '../lib/ev';
+import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type FuelType, type Station } from '../types';
 
 // Charging layer: code fetched only once the user turns the layer on.
 const EvLayer = lazy(() => import('../components/ev/EvLayer'));
@@ -465,7 +465,15 @@ export function MapScreen() {
     [ev.enabled, ev.network, ev.minKw, evData.stations],
   );
   const evPopup = evPopupId ? evVisible.find((s) => s.id === evPopupId) ?? null : null;
-  const evAttribution = useMemo(() => evAttributionHtml(evData.meta, t('ev.attribution')), [evData.meta, t]);
+  // Joined string key: the attribution only changes when the set of countries does.
+  const evCountriesKey = useMemo(
+    () => [...new Set(evData.stations.map(evCountryOf))].sort().join(','),
+    [evData.stations],
+  );
+  const evAttribution = useMemo(
+    () => evAttributionHtml(evData.meta, t('ev.attribution'), new Set(evCountriesKey.split(',').filter(Boolean) as CountryCode[])),
+    [evData.meta, evCountriesKey, t],
+  );
   const onSelectEv = useCallback((id: string) => {
     setPopupId(null);
     setEvPopupId(id);

@@ -90,18 +90,25 @@ export function evSourceOf(meta: EvMeta | null, s: EvStation): EvSource | null {
 }
 
 const SHORT_SOURCE: Record<CountryCode, string> = { FR: 'IRVE', ES: 'DGT/MITERD', PT: '© OpenStreetMap contributors' };
+/** Short licence label on the map (one line at 375 px); full name in the link title. */
+const SHORT_LICENCE: Record<string, string> = { 'Licence Ouverte 2.0': 'LO 2.0' };
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Map attribution while the layer is shown: one link + licence per published country. */
-export function evAttributionHtml(meta: EvMeta | null, prefix: string): string {
-  if (!meta) return '';
+/**
+ * Map attribution while the layer is shown: one link + licence per country
+ * whose stations are loaded around the user (all three would wrap on three
+ * lines at 375 px). The full list stays in Settings → sources.
+ */
+export function evAttributionHtml(meta: EvMeta | null, prefix: string, shown: ReadonlySet<CountryCode>): string {
+  if (!meta || shown.size === 0) return '';
   const parts = (['FR', 'ES', 'PT'] as const)
+    .filter((c) => shown.has(c))
     .map((c) => meta.countries[c])
     .filter((m): m is NonNullable<typeof m> => !!m && m.status !== 'missing' && !!m.source)
-    .map((m) => `<a href="${escapeHtml(m.source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(SHORT_SOURCE[m.country] ?? m.source.name)}</a> (<a href="${escapeHtml(m.source.licenceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.source.licence)}</a>)`);
+    .map((m) => `<a href="${escapeHtml(m.source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(SHORT_SOURCE[m.country] ?? m.source.name)}</a> (<a href="${escapeHtml(m.source.licenceUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(m.source.licence)}">${escapeHtml(SHORT_LICENCE[m.source.licence] ?? m.source.licence)}</a>)`);
   return parts.length ? `${escapeHtml(prefix)} ${parts.join(' · ')}` : '';
 }
 

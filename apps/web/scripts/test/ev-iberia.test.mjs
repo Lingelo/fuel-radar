@@ -39,7 +39,7 @@ test('ES : Tesla repéré par l’opérateur, prises et nombre de points', async
 
 test('ES : entités XML décodées, Canaries gardées', async () => {
   const { stations } = await spain();
-  assert.equal(stations.find((s) => s.id === 'ES:2023002773').addr, 'B&B Hotel Madrid Alcorcon - C. Industrias,');
+  assert.equal(stations.find((s) => s.id === 'ES:2023002773').addr, 'B&B Hotel Madrid Alcorcon - C. Industrias'); // virgule finale de la source retirée (tidyText)
   const canarias = stations.find((s) => s.id === 'ES:2023002118');
   assert.equal(canarias.city, 'Las Palmas de Gran Canaria');
   assert.ok(canarias.lat < 29);

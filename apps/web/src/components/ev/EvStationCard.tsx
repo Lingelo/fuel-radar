@@ -50,7 +50,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
           <h2 className="text-body-lg font-semibold text-on-surface truncate">{title}</h2>
           <p className="text-body-sm text-on-surface-variant truncate">
             {s.tesla && <span className="font-semibold text-[#ff6b6b]">Tesla · </span>}
-            {s.op && s.op !== title ? `${s.op} · ` : ''}
+            {s.op && s.op !== title && !(s.tesla && /^tesla$/i.test(s.op.trim())) ? `${s.op} · ` : ''}
             {address}
           </p>
         </div>
