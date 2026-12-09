@@ -27,7 +27,7 @@ import { InstallButton } from '../components/InstallButton';
 import { Icon } from '../components/Icon';
 import { useEv } from '../state/EvContext';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
-import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evSourceOf, matchesEvFilters } from '../lib/ev';
+import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
 import { evNetworkLabelOfKey } from '../lib/evNetworks';
 import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type FuelType, type Station } from '../types';
 
@@ -461,19 +461,20 @@ export function MapScreen() {
   const ev = useEv();
   const evData = useNearbyEvStations();
   const [evPopupId, setEvPopupId] = useState<string | null>(null);
-  // « Libre maintenant » only applies where availability is published (FR):
-  // in ES/PT it would hide every charger, so it is ignored there (the filter
-  // sheet says so). Evaluated against the load time, not the render time.
-  const evAvailabilityPublished = useMemo(() => evData.stations.some((s) => s.av), [evData.stations]);
+  // « Libre maintenant » only applies where recent availability exists: in
+  // ES/PT (never published) or when every reading is too old (robot late), it
+  // would hide every charger, so it is ignored and the filter sheet says why.
+  // Evaluated against the load time, not the render time.
+  const evFreeNow = useMemo(() => evFreeNowState(evData.stations, evData.loadedAt), [evData.stations, evData.loadedAt]);
   const evFilters = useMemo(
     () => ({
       network: ev.network,
       minKw: ev.minKw,
       operators: ev.operators,
       connectors: ev.connectors,
-      freeNow: ev.freeNow && evAvailabilityPublished,
+      freeNow: ev.freeNow && evFreeNow === 'ok',
     }),
-    [ev.network, ev.minKw, ev.operators, ev.connectors, ev.freeNow, evAvailabilityPublished],
+    [ev.network, ev.minKw, ev.operators, ev.connectors, ev.freeNow, evFreeNow],
   );
   const evVisible = useMemo(
     () => (ev.enabled ? evData.stations.filter((s) => matchesEvFilters(s, evFilters, evData.loadedAt)) : []),
@@ -1242,7 +1243,7 @@ export function MapScreen() {
 
       {/* Mounted per opening so its local draft starts from the current
           filters (quick chips may have changed them meanwhile). */}
-      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} evStations={ev.enabled ? evData.stations : undefined} />}
+      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} evStations={ev.enabled ? evData.stations : undefined} evFreeNow={ev.enabled ? evFreeNow : 'none'} />}
     </div>
   );
 }

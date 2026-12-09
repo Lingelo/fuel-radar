@@ -85,7 +85,7 @@ Les bornes ont leur propre workflow, `update-ev.yml` (voir « Bornes de recharge
 
 ## Écrans
 
-- **Carte** — Leaflet + pins colorés par tier de prix (vert→rouge), cluster, panneau latéral desktop / bottom sheet mobile, recherche d'adresse via `api-adresse.data.gouv.fr` (France) + `photon.komoot.io` (Espagne / Portugal). Couche « Bornes » optionnelle (bascule dans la barre latérale ou la puce ⚡, première de la rangée mobile ; filtres dans Filtres : réseau Tesla/autres, puissance 50/150/250 kW, opérateur — noms normalisés par `src/lib/evNetworks.ts` —, type de prise, « libre maintenant » là où la disponibilité est publiée) : épingles « drapeau » colorées par puissance, sous les épingles carburants, fiche avec prises, horaires, accès, disponibilité et prix datés.
+- **Carte** — Leaflet + pins colorés par tier de prix (vert→rouge), cluster, panneau latéral desktop / bottom sheet mobile, recherche d'adresse via `api-adresse.data.gouv.fr` (France) + `photon.komoot.io` (Espagne / Portugal). Couche « Bornes » optionnelle (bascule dans la barre latérale ou la puce ⚡, première de la rangée mobile ; filtres dans Filtres : réseau Tesla/autres, puissance 50/150/250 kW, opérateur — noms normalisés par `src/lib/evNetworks.ts` —, type de prise, « libre maintenant » là où la disponibilité est publiée et date de moins de 3 h, règles dans `src/lib/evFreeNow.ts`) : épingles « drapeau » colorées par puissance, sous les épingles carburants, fiche avec prises, horaires, accès, disponibilité et prix datés.
 - **Stations** — liste triable par prix/distance, chips de carburant, badge « Le moins cher ».
 - **Détail** — header carte, prix par carburant avec tendance 7 j, graphe en barres, deeplink Google Maps.
 - **Favoris** — persistés en `localStorage`.

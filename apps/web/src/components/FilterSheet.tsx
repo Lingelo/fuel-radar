@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FUEL_LABELS, FUEL_TYPES, type EvConnector, type EvMinKw, type EvNetwork, type EvStation, type FuelType } from '../types';
 import { useFilters } from '../state/FiltersContext';
 import { EV_DEFAULTS, useEv } from '../state/EvContext';
-import { EV_CONNECTOR_LABEL } from '../lib/ev';
+import { EV_CONNECTOR_LABEL, type EvFreeNowState } from '../lib/ev';
 import { evNetworkLabelOfKey, evNetworksIn } from '../lib/evNetworks';
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
@@ -34,6 +34,8 @@ interface Props {
   onClose: () => void;
   /** Charging stations loaded within the current radius (before EV filters). */
   evStations?: readonly EvStation[];
+  /** Whether « libre maintenant » can work here (computed by the map, which applies it). */
+  evFreeNow?: EvFreeNowState;
 }
 
 /** Operators shown before « N autres ». */
@@ -41,7 +43,7 @@ const OPERATORS_FOLDED = 10;
 const EV_CONNECTORS: readonly EvConnector[] = ['ccs', 'chademo', 't2'];
 const NO_STATIONS: readonly EvStation[] = [];
 
-export function FilterSheet({ open, onClose, evStations = NO_STATIONS }: Props) {
+export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow = 'none' }: Props) {
   const f = useFilters();
   const { t } = useI18n();
   const [localFuel, setLocalFuel] = useState<FuelType>(f.selectedFuel);
@@ -66,7 +68,8 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS }: Props) 
     const missing = ev.operators.filter((k) => !keys.has(k)).map((k) => ({ key: k, label: evNetworkLabelOfKey(k), count: 0 }));
     return [...present, ...missing];
   }, [evStations, ev.operators]);
-  const availabilityPublished = evStations.some((s) => s.av);
+  const availabilityPublished = evFreeNow === 'ok';
+  const freeNowUnavailableKey = evFreeNow === 'stale' ? 'ev.freeNowStale' : 'ev.freeNowUnavailable';
 
   if (!open) return null;
 
@@ -301,7 +304,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS }: Props) 
                   {t('ev.freeNow')}
                 </div>
                 <div className="text-body-sm text-on-surface-variant">
-                  {availabilityPublished ? t('ev.freeNowDesc') : t('ev.freeNowUnavailable')}
+                  {availabilityPublished ? t('ev.freeNowDesc') : t(freeNowUnavailableKey)}
                 </div>
               </div>
               <input

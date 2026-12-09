@@ -256,6 +256,8 @@ const fr = {
     "Au moins un point libre dans un relevé de moins de 3 h. Les bornes qui ne publient pas leur disponibilité sont masquées.",
   'ev.freeNowUnavailable':
     "Indisponible ici : aucune borne de ce rayon ne publie sa disponibilité (publiée en France seulement). Le filtre n'est pas appliqué.",
+  'ev.freeNowStale':
+    "Indisponible pour l'instant : le dernier relevé de disponibilité a plus de 3 h. Le filtre n'est pas appliqué.",
   'ev.connectorFilter': 'Type de prise',
   'ev.connectorsHint': 'Au moins une des prises choisies ; aucune = toutes.',
   'ev.fallbackName': 'Borne de recharge',
@@ -519,6 +521,8 @@ const es: Messages = {
     'Al menos un punto libre en una lectura de menos de 3 h. Los cargadores que no publican su disponibilidad se ocultan.',
   'ev.freeNowUnavailable':
     'No disponible aquí: ningún cargador de este radio publica su disponibilidad (solo se publica en Francia). El filtro no se aplica.',
+  'ev.freeNowStale':
+    'No disponible por ahora: la última lectura de disponibilidad tiene más de 3 h. El filtro no se aplica.',
   'ev.connectorFilter': 'Tipo de conector',
   'ev.connectorsHint': 'Al menos uno de los conectores elegidos; ninguno = todos.',
   'ev.fallbackName': 'Punto de recarga',
@@ -780,6 +784,8 @@ const pt: Messages = {
     'Pelo menos um ponto livre numa leitura com menos de 3 h. Os postos que não publicam a disponibilidade ficam ocultos.',
   'ev.freeNowUnavailable':
     'Indisponível aqui: nenhum posto deste raio publica a disponibilidade (publicada só em França). O filtro não é aplicado.',
+  'ev.freeNowStale':
+    'Indisponível de momento: a última leitura de disponibilidade tem mais de 3 h. O filtro não é aplicado.',
   'ev.connectorFilter': 'Tipo de ficha',
   'ev.connectorsHint': 'Pelo menos uma das fichas escolhidas; nenhuma = todas.',
   'ev.fallbackName': 'Posto de carregamento',
@@ -1034,6 +1040,8 @@ const en: Messages = {
     'At least one free point in a reading less than 3 h old. Chargers that do not publish their availability are hidden.',
   'ev.freeNowUnavailable':
     'Not available here: no charger within this radius publishes its availability (published in France only). The filter is not applied.',
+  'ev.freeNowStale':
+    'Not available right now: the latest availability reading is more than 3 h old. The filter is not applied.',
   'ev.connectorFilter': 'Connector type',
   'ev.connectorsHint': 'At least one of the chosen connectors; none = all.',
   'ev.fallbackName': 'Charging station',

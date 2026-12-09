@@ -1,6 +1,7 @@
 import { boundingBox } from './department';
 import { findOverlappingDepts } from './deptIndex';
 import { evNetworkOf } from './evNetworks';
+import { isFreeNow } from './evFreeNow';
 import type { CountryCode, EvConnector, EvMeta, EvMinKw, EvNetwork, EvSource, EvStation } from '../types';
 
 const BASE = import.meta.env.BASE_URL;
@@ -74,19 +75,7 @@ export async function fetchEvAround(lat: number, lng: number, radiusKm: number):
   return { meta, stations: lists.flat() };
 }
 
-/**
- * « Libre maintenant » : at least one free point in a reading younger than
- * this when the map is shown. Same bound as the robot's own cut-off (3 h):
- * with a refresh every ~2 h, a stricter bound would empty the filter between
- * two runs.
- */
-export const EV_FREE_NOW_MAX_AGE_MS = 3 * 3600_000;
-
-export function isFreeNow(s: EvStation, now: number): boolean {
-  if (!s.av || s.av.f <= 0) return false;
-  const t = Date.parse(s.av.t);
-  return Number.isFinite(t) && now - t <= EV_FREE_NOW_MAX_AGE_MS && t <= now + 5 * 60_000;
-}
+export { EV_FREE_NOW_MAX_AGE_MS, isFreeNow, evFreeNowState, type EvFreeNowState } from './evFreeNow';
 
 export const EV_CONNECTOR_LABEL: Record<EvConnector, string> = { ccs: 'CCS', t2: 'Type 2', chademo: 'CHAdeMO' };
 

@@ -193,7 +193,8 @@ Remplace B5 (robot) et complète B6 (app). Le reste de la spec est inchangé.
   affichée pour pouvoir la retirer.
 - « Libre maintenant » : au moins un point libre dans un relevé de moins de 3 h au moment de
   l'affichage ; les stations sans disponibilité publiée sont masquées (texte d'aide). Désactivé et
-  expliqué quand aucune station du rayon ne publie sa disponibilité.
+  expliqué quand aucune station du rayon ne publie sa disponibilité, ou quand tous les relevés du
+  rayon ont plus de 3 h (robot en retard ou en échec : message distinct).
 - Prises : CCS, CHAdeMO, Type 2 ; une station passe si elle a au moins une prise choisie.
 
 ### B9 — Mobile et superposition
