@@ -20,6 +20,14 @@ on:
         required: false
         default: ''
         type: string
+      es_third_party:
+        description: >-
+          Spain: allow the NON-OFFICIAL preciosgasolina.es CSV (CC BY 4.0) as a
+          last resort when both official MITECO hosts fail, for THIS run only.
+          The repository variable FUEL_ES_THIRD_PARTY=1 enables it for every run.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -58,8 +66,9 @@ jobs:
     needs: freshness
     if: needs.freshness.outputs.due == 'true'
     runs-on: ubuntu-latest
-    # Worst case with every source hanging: FR 15 + ES 10 + PT 10 min (script
-    # deadlines) + history ≤ 25 min + install/build/deploy ≈ 70 min.
+    # Worst case with every source hanging: FR 15 + ES 12 + PT 10 min (script
+    # deadlines) + ES diagnostic ≤ 4 + history ≤ 25 min + install/build/deploy
+    # ≈ 76 min.
     timeout-minutes: 90
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
@@ -96,10 +105,47 @@ jobs:
           # Passed through env, never interpolated into the script.
           FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
 
+      # TEMPORARY (added 09/12/2026) — Spain's official API moved hosts and
+      # cannot be reached from outside GitHub to verify it. Records, for each
+      # candidate URL, the HTTP status, time, size and first bytes (Geoportal
+      # XLS format: d0cf11e0 = BIFF .xls, 504b = xlsx, 3c = HTML/XML) in the run
+      # summary. Never blocks the run. Remove once ES is "ok" in two
+      # consecutive runs (see SPEC.md, "Lot 2", "Vérifier en CI").
+      - name: Diagnose Spanish sources (temporary)
+        continue-on-error: true
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          ua='fuel-radar-data-pipeline/1.0 (+https://github.com/lingelo/fuel-radar)'
+          {
+            echo '### Diagnostic sources ES (temporaire)'
+            echo ''
+            echo '| URL | HTTP | Durée | Taille | Premiers octets | Erreur curl |'
+            echo '|---|---|---|---|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for url in \
+            'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/' \
+            'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/' \
+            'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/' \
+            'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls' \
+            'https://preciosgasolina.es/datos/gasolineras-hoy.csv'
+          do
+            body=$(mktemp); err=$(mktemp)
+            res=$(curl -sS -o "$body" -w '%{http_code}|%{time_total}s|%{size_download} B' \
+              --max-time 45 -A "$ua" -H 'Accept: application/json, text/csv, */*' "$url" 2>"$err") || true
+            magic=$(head -c 8 "$body" | od -An -tx1 | tr -d ' \n')
+            msg=$(head -c 150 "$err" | tr '\n|' '  ')
+            echo "$url -> $res magic=$magic $msg"
+            echo "| $url | ${res//|/ | } | \`${magic:-—}\` | ${msg:-—} |" >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$body" "$err"
+          done
+
       - name: Generate fuel data (Spain & Portugal)
         run: node scripts/process-data-iberia.mjs
         env:
           FUEL_ACCEPT_COUNT_CHANGE: ${{ inputs.accept_count_change }}
+          # Off unless explicitly enabled (manual input or repository variable).
+          FUEL_ES_THIRD_PARTY: ${{ inputs.es_third_party && '1' || vars.FUEL_ES_THIRD_PARTY }}
 
       - name: Generate price history (national + per-station)
         run: node scripts/generate-history.mjs --bootstrap

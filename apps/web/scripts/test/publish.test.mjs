@@ -205,7 +205,43 @@ test('buildMeta : lastUpdate = plus ancien des pays, détail par pays, contrat c
   });
   assert.equal(meta.lastUpdate, '2026-11-29T08:00:00.000Z');
   assert.equal(meta.generatedAt, NOW.toISOString());
-  assert.deepEqual(meta.countries.ES, { lastUpdate: '2026-11-29T08:00:00.000Z', stations: 11370, status: 'stale' });
+  assert.deepEqual(meta.countries.ES, { lastUpdate: '2026-11-29T08:00:00.000Z', stations: 11370, status: 'stale', feed: null });
+});
+
+test('buildMeta : feed = source de ce run si publié, sinon celle du meta précédent', () => {
+  const previousMeta = {
+    lastUpdate: '2026-12-01T23:17:58Z',
+    countries: {
+      ES: { lastUpdate: '2026-12-01T23:17:58Z', stations: 11300, status: 'ok', feed: { id: 'sedeaplicaciones.minetur.gob.es', official: true } },
+      PT: { lastUpdate: '2026-12-01T23:17:58Z', stations: 3100, status: 'ok' },
+    },
+  };
+  const energia = { id: 'energia.serviciosmin.gob.es', official: true };
+  const ok = buildMeta({ statuses: { ES: { status: 'ok', lastUpdate: NOW.toISOString(), stations: 11400, feed: energia } }, previousMeta, now: NOW });
+  assert.deepEqual(ok.countries.ES.feed, energia);
+  assert.equal(ok.countries.PT.feed, null, 'meta antérieur sans feed → null');
+
+  // ES en échec ce run : les fichiers gardés viennent du précédent, donc sa source.
+  // Le feed éventuellement présent dans le statut stale n'est pas repris.
+  const stale = buildMeta({ statuses: { ES: { status: 'stale', source: 'live', lastUpdate: '2026-12-01T23:17:58Z', stations: 11300, feed: energia } }, previousMeta, now: NOW });
+  assert.deepEqual(stale.countries.ES.feed, { id: 'sedeaplicaciones.minetur.gob.es', official: true });
+  const unknown = buildMeta({ statuses: {}, previousMeta, now: NOW });
+  assert.equal(unknown.countries.ES.feed.id, 'sedeaplicaciones.minetur.gob.es');
+});
+
+test('runCountry : la source utilisée (feed) est enregistrée seulement si le pays est publié', async () => {
+  const live = liveSite({
+    'meta.json': { lastUpdate: '2026-11-29T10:00:00Z' },
+    'dept-bbox.json': { 'PT-lisboa': [38, 39, -10, -9] },
+    'departments/PT-lisboa.json': stations(1600, { start: 200_000_001 }),
+  });
+  const feed = { id: 'precoscombustiveis.dgeg.gov.pt', official: true };
+  const ok = await runCountry('PT', async () => ({ groups: { 'PT-lisboa': stations(1600, { start: 200_000_001 }) }, feed }), opts(live.impl));
+  assert.deepEqual(ok.feed, feed);
+  assert.deepEqual(readStatuses(cfg).PT.feed, feed);
+  const rejected = await runCountry('PT', async () => ({ groups: { 'PT-lisboa': stations(10, { start: 200_000_001 }) }, feed }), opts(live.impl));
+  assert.equal(rejected.status, 'stale');
+  assert.equal(rejected.feed, undefined);
 });
 
 test('buildMeta : statut absent (script planté) → valeurs précédentes, statut unknown', () => {

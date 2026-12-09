@@ -9,8 +9,12 @@ import {
   buildSpainGroups,
   isSpanishMotorway,
   normalizeBrand,
+  parseCsv,
   parsePrice,
+  spainSnapshotTime,
+  thirdPartyCsvToMinetur,
 } from '../lib/iberia.mjs';
+import { fetchSpain, spainSources } from '../lib/spain-sources.mjs';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const allStations = (groups) => Object.values(groups).flat();
@@ -113,4 +117,162 @@ test('parsePrice et normalizeBrand', () => {
   assert.equal(normalizeBrand('REPSOL'), 'Repsol');
   assert.equal(normalizeBrand('Genérico'), undefined);
   assert.equal(normalizeBrand('ESTACION LOS PINOS'), 'Estacion Los Pinos');
+});
+
+// ─── Espagne : source tierce (CSV) ──────────────────────
+
+const csvText = () => readFileSync(new URL('./fixtures/es-preciosgasolina.csv', import.meta.url), 'utf8');
+
+test('parseCsv : guillemets, virgules et guillemets doublés, CRLF, ligne finale', () => {
+  assert.deepEqual(parseCsv('a,"b, c","d ""e"""\r\n1,,3\n'), [['a', 'b, c', 'd "e"'], ['1', '', '3']]);
+  assert.deepEqual(parseCsv('x,"multi\nligne"'), [['x', 'multi\nligne']]);
+  assert.throws(() => parseCsv('a,"tronqué'), /quoted field/);
+});
+
+test('ES tiers : mêmes identifiants, autoroutes et filtres que le flux officiel (CSV réel)', () => {
+  const payload = thirdPartyCsvToMinetur(csvText());
+  assert.equal(payload.Fecha, '09/12/2026 07:10:00');
+  const { groups, stats } = buildSpainGroups(payload);
+  // Les ids sont les IDEESS du ministère : favoris et liens profonds restent valides.
+  assert.equal(byId(groups, ES_ID_OFFSET + 5312).hw, true, 'Carretera A-30 km. 328,2');
+  assert.equal(byId(groups, ES_ID_OFFSET + 11087).hw, true, 'Autovia A-31 km. 69');
+  assert.equal(byId(groups, ES_ID_OFFSET + 12647).hw, undefined, 'Parcela A-1');
+  assert.equal(byId(groups, ES_ID_OFFSET + 3470).hw, undefined, 'A-214 régionale');
+  assert.equal(byId(groups, ES_ID_OFFSET + 8010).hw, undefined, 'Junto al Hostal');
+  assert.equal(byId(groups, ES_ID_OFFSET + 13427), undefined, 'GNC seulement');
+  assert.equal(byId(groups, ES_ID_OFFSET + 13064).fuels.Gazole, undefined);
+  assert.equal(byId(groups, ES_ID_OFFSET + 13933).h24, true);
+  assert.ok(groups['ES-35'].some((s) => s.id === ES_ID_OFFSET + 7764), 'Canaries');
+  const repsol = byId(groups, ES_ID_OFFSET + 11087);
+  assert.equal(repsol.brand, 'Repsol');
+  assert.deepEqual(repsol.fuels.GPLc, { p: 1.175, d: '2026-12-09' });
+  assert.equal(byId(groups, ES_ID_OFFSET + 4375).brand, undefined, 'marca vide → pas de marque (rotulo = nom de station)');
+  assert.equal(stats.withoutPrice, 1);
+});
+
+test('ES tiers : colonne manquante ou date absente = refus explicite', () => {
+  const text = csvText();
+  assert.throws(() => thirdPartyCsvToMinetur(text.replace('gasoleo_a_eur_l', 'diesel')), /gasoleo_a_eur_l/);
+  assert.throws(() => thirdPartyCsvToMinetur('<html>maintenance</html>'), /lacks columns/);
+  const undated = thirdPartyCsvToMinetur(text.replace(/ · Actualizado: \S+/, ''));
+  assert.equal(undated.Fecha, undefined);
+  assert.ok(Number.isNaN(spainSnapshotTime(undated)));
+});
+
+test('spainSnapshotTime : heure à un chiffre, date seule, valeur illisible', () => {
+  assert.equal(spainSnapshotTime({ Fecha: '30/11/2026 1:14:59' }), Date.UTC(2026, 10, 30, 1, 14, 59));
+  assert.equal(spainSnapshotTime({ Fecha: '30/11/2026' }), Date.UTC(2026, 10, 30));
+  assert.ok(Number.isNaN(spainSnapshotTime({ Fecha: 'hier' })));
+  assert.ok(Number.isNaN(spainSnapshotTime(null)));
+});
+
+// ─── Espagne : chaîne de sources ────────────────────────
+
+const ES_NOW = new Date('2026-11-30T12:00:00Z'); // Fecha du fixture : 30/11/2026 1:14:59
+const mineturText = () => readFileSync(new URL('./fixtures/es-minetur.json', import.meta.url), 'utf8');
+const quiet = { log() {}, warn() {}, error() {} };
+
+/** fetch simulé : hôte → (url, init) => Response ; hôte absent = erreur réseau. */
+function fakeFetch(routes) {
+  const calls = [];
+  const impl = async (url, init) => {
+    const host = new URL(url).host;
+    calls.push(host);
+    const route = routes[host];
+    if (!route) throw new TypeError('fetch failed');
+    return route(url, init);
+  };
+  return { impl, calls };
+}
+const body = (text) => () => new Response(typeof text === 'string' ? text : JSON.stringify(text), { status: 200 });
+const httpStatus = (code) => () => new Response('Service Unavailable', { status: code });
+
+const ENERGIA = 'energia.serviciosmin.gob.es';
+const LEGACY = 'sedeaplicaciones.minetur.gob.es';
+const TIERS = 'preciosgasolina.es';
+
+function chain(routes, { env = {}, sources, signal, now = ES_NOW, minStations = 3, log = quiet } = {}) {
+  const f = fakeFetch(routes);
+  const run = fetchSpain({ sources: sources ?? spainSources(env), fetchImpl: f.impl, sleep: async () => {}, log, now, minStations, signal });
+  return { run, calls: f.calls };
+}
+
+test('chaîne ES : la source actuelle répond → utilisée, aucune autre appelée', async () => {
+  const { run, calls } = chain({ [ENERGIA]: body(mineturText()), [LEGACY]: httpStatus(503) });
+  const r = await run;
+  assert.deepEqual(r.feed, { id: ENERGIA, official: true });
+  assert.ok(byId(r.groups, ES_ID_OFFSET + 12647));
+  assert.deepEqual([...new Set(calls)], [ENERGIA]);
+});
+
+test('chaîne ES : réseau en échec sur la source actuelle → bascule sur le miroir officiel', async () => {
+  const { run, calls } = chain({ [LEGACY]: body(mineturText()) });
+  const r = await run;
+  assert.deepEqual(r.feed, { id: LEGACY, official: true });
+  assert.equal(calls.filter((h) => h === ENERGIA).length, 2, 'source actuelle tentée 2 fois');
+});
+
+test('chaîne ES : HTTP 503, HTML de maintenance, liste vide → source suivante', async () => {
+  const bads = [httpStatus(503), body('<html>Mantenimiento</html>'), body({ Fecha: '30/11/2026 1:00:00', ListaEESSPrecio: [] })];
+  for (const bad of bads) {
+    const r = await chain({ [ENERGIA]: bad, [LEGACY]: body(mineturText()) }).run;
+    assert.equal(r.feed.id, LEGACY);
+  }
+});
+
+test('chaîne ES : instantané périmé (miroir figé) ou sans date → refusé, jamais publié comme frais', async () => {
+  const frozen = mineturText().replace('"30/11/2026 1:14:59"', '"01/11/2026 1:14:59"');
+  const undated = mineturText().replace('"Fecha": "30/11/2026 1:14:59",', '');
+  assert.notEqual(frozen, mineturText());
+  assert.notEqual(undated, mineturText());
+  for (const bad of [frozen, undated]) {
+    const r = await chain({ [ENERGIA]: body(bad), [LEGACY]: body(mineturText()) }).run;
+    assert.equal(r.feed.id, LEGACY);
+  }
+  await assert.rejects(chain({ [ENERGIA]: body(frozen), [LEGACY]: body(frozen) }).run, /h old/);
+});
+
+test('chaîne ES : flux sous le plancher national → source suivante, raison par source', async () => {
+  const err = await chain({ [ENERGIA]: body(mineturText()), [LEGACY]: body(mineturText()) }, { minStations: 5000 }).run.catch((e) => e);
+  assert.match(err.message, new RegExp(`${ENERGIA}: \\d+ stations, below the floor of 5000`));
+  assert.match(err.message, new RegExp(`${LEGACY}: \\d+ stations, below the floor of 5000`));
+});
+
+test('chaîne ES : tout en échec, tiers désactivé par défaut → erreur lisible, tiers jamais appelé', async () => {
+  const { run, calls } = chain({ [LEGACY]: httpStatus(503), [TIERS]: () => new Response(csvText()) });
+  const err = await run.catch((e) => e);
+  assert.match(err.message, /^no usable Spanish source — /);
+  assert.match(err.message, new RegExp(`${ENERGIA}: fetch failed`));
+  assert.match(err.message, new RegExp(`${LEGACY}: HTTP 503`));
+  assert.match(err.message, new RegExp(`${TIERS}: disabled \\(set FUEL_ES_THIRD_PARTY=1`));
+  assert.ok(!calls.includes(TIERS));
+});
+
+test('chaîne ES : tiers activé explicitement → dernier recours, marqué non officiel et signalé', async () => {
+  const warnings = [];
+  const log = { ...quiet, warn: (m) => warnings.push(m), error: (m) => warnings.push(m) };
+  const r = await chain(
+    { [LEGACY]: httpStatus(503), [TIERS]: () => new Response(csvText()) },
+    { env: { FUEL_ES_THIRD_PARTY: '1' }, now: new Date('2026-12-09T20:00:00Z'), log },
+  ).run;
+  assert.deepEqual(r.feed, { id: TIERS, official: false });
+  assert.ok(warnings.some((w) => /NON-OFFICIAL/.test(w) && w.includes(`${LEGACY}: HTTP 503`)), warnings.join('\n'));
+  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'yes' }).map((s) => Boolean(s.disabled)), [false, false, true], 'seuls 1/true activent');
+  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'TRUE' }).map((s) => Boolean(s.disabled)), [false, false, false]);
+});
+
+test('chaîne ES : une source qui ne répond jamais est coupée par son budget, la suivante est essayée', async () => {
+  const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  const sources = spainSources({}).map((s) => (s.id === ENERGIA ? { ...s, budgetMs: 30 } : s));
+  const t0 = Date.now();
+  const r = await chain({ [ENERGIA]: hang, [LEGACY]: body(mineturText()) }, { sources }).run;
+  assert.ok(Date.now() - t0 < 2000);
+  assert.equal(r.feed.id, LEGACY);
+});
+
+test('chaîne ES : échéance du pays atteinte → plus aucune source essayée', async () => {
+  const { run, calls } = chain({ [ENERGIA]: body(mineturText()) }, { signal: AbortSignal.abort(new Error('deadline')) });
+  const err = await run.catch((e) => e);
+  assert.equal(calls.length, 0);
+  assert.match(err.message, /energia\.serviciosmin\.gob\.es: not tried \(country deadline reached\)/);
 });

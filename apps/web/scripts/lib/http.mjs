@@ -115,6 +115,14 @@ export function fetchJson(url, options = {}) {
   }, { label: url, ...options });
 }
 
+/** Fetch the whole body as text, retried as a whole (a body cut mid-stream is transient). */
+export function fetchText(url, options = {}) {
+  return withRetry(async () => {
+    const res = await fetchOnce(url, options);
+    return res.text();
+  }, { label: url, ...options });
+}
+
 /** Stream a download to `dest`, retried as a whole; a partial file is removed. */
 export function downloadToFile(url, dest, options = {}) {
   return withRetry(async () => {

@@ -5,8 +5,13 @@
  *   {
  *     lastUpdate:  ISO,  // the OLDEST country update — never claims more freshness than the data has
  *     generatedAt: ISO,  // when this publication was assembled
- *     countries: { FR|ES|PT: { lastUpdate, stations, status: 'ok'|'stale'|'unknown' } }
+ *     countries: { FR|ES|PT: { lastUpdate, stations, status: 'ok'|'stale'|'unknown',
+ *                              feed: { id, official } | null } }
  *   }
+ *
+ * `feed` is the upstream source of the files actually published: this run's
+ * when the country was updated, the previous meta's otherwise (the kept files
+ * come from that publication), null when unknown.
  */
 
 import { existsSync, readdirSync } from 'node:fs';
@@ -21,8 +26,13 @@ export function buildMeta({ statuses, previousMeta, now = new Date() }) {
     const st = statuses?.[c];
     const prev = previousCountryInfo(previousMeta, c);
     countries[c] = st
-      ? { lastUpdate: st.lastUpdate ?? prev.lastUpdate, stations: st.stations ?? prev.stations, status: st.status }
-      : { lastUpdate: prev.lastUpdate, stations: prev.stations, status: 'unknown' };
+      ? {
+          lastUpdate: st.lastUpdate ?? prev.lastUpdate,
+          stations: st.stations ?? prev.stations,
+          status: st.status,
+          feed: st.status === 'ok' ? (st.feed ?? null) : prev.feed,
+        }
+      : { lastUpdate: prev.lastUpdate, stations: prev.stations, status: 'unknown', feed: prev.feed };
   }
   const times = Object.values(countries)
     .map((c) => c.lastUpdate)
