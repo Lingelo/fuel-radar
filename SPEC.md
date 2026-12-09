@@ -354,9 +354,11 @@ Remplace B5 (robot) et complète B6 (app). Le reste de la spec est inchangé.
   comme un tableur par SheetJS) ; xlsx refusé (format non observé : mise en page à revérifier).
 - R8.5 Budgets : 5 + 3 + 3 + 2 = 13 min dans une échéance ES portée à 14 min (pire cas du job
   ≈ 78 min < 90). La référence n'est chargée qu'après un fichier lu avec succès.
-- R8.6 Dépendance : SheetJS Community Edition `xlsx` 0.20.3 (dernière version, distribution
-  officielle `cdn.sheetjs.com`, **Apache-2.0**, aucune dépendance transitive, corrige
-  CVE-2023-30533 et CVE-2024-22363 de la 0.18.5 publiée sur npm). `devDependency`, chargée par
+- R8.6 Dépendance : SheetJS Community Edition `xlsx` 0.20.3 (dernière version listée par
+  `cdn.sheetjs.com/xlsx.lst` le 10/12/2026, distribution officielle, **Apache-2.0** d'après son
+  `package.json` et la page du CDN, aucune dépendance transitive). La 0.18.5 publiée sur npm est
+  vulnérable : GitHub Advisories donne CVE-2023-30533 `< 0.19.3` et CVE-2024-22363 `< 0.20.2`
+  (tous deux « high ») ; la 0.20.3 est hors de ces plages. `devDependency`, chargée par
   `import()` dans le seul chemin XLS ; règle ESLint `no-restricted-imports` sur `src/` ; `dist/`
   vérifié sans SheetJS.
 - R8.7 Diagnostic : l'étape reste, derrière l'entrée manuelle `diagnose_es` (défaut `false`).
@@ -379,8 +381,9 @@ Lecture + rapprochement : ~2,5 s.
   = remplacer le fichier. Réversible : `npm i -D https://cdn.sheetjs.com/xlsx-<v>/xlsx-<v>.tgz`.
 - H11 « Toma de datos » (date de relevé par station) n'est pas utilisée : le flux REST ne la porte
   pas, même modèle = prix datés par `Fecha`.
-- H12 SheetJS 0.20.3 date de 2024 : maintenu (avis de sécurité suivis), mais publications rares.
-  Seule alternative pour BIFF8 en JS ; `exceljs` ne lit pas le `.xls`.
+- H12 SheetJS : avis de sécurité publiés sur son CDN ; date de la 0.20.3 et rythme des versions
+  **non vérifiés**. Alternatives BIFF8 en JS non évaluées (hypothèse non vérifiée : `exceljs` ne lit
+  que le `.xlsx`).
 
 ## Dette signalée (non traitée)
 

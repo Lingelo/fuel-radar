@@ -14,6 +14,7 @@ import {
 } from '../lib/geoportal-xls.mjs';
 import { fetchBuffer } from '../lib/http.mjs';
 import { ES_ID_OFFSET, buildSpainGroups, spainSnapshotTime } from '../lib/iberia.mjs';
+import { buildMeta } from '../lib/meta.mjs';
 import { fetchSpain, loadSpainReference, spainSources } from '../lib/spain-sources.mjs';
 
 // Extrait réel du fichier du 02/09/2026 (voir scripts/test/tools/make-es-geoportal-fixture.mjs).
@@ -243,6 +244,10 @@ test('chaîne ES : API officielle en panne → XLS officiel publié, feed offici
   assert.equal(r.stats.xls.ids.matched, 11);
   assert.ok(byId(r.groups, 11087));
   assert.ok(!calls.includes(TIERS));
+  // Jusqu'à meta.json : le statut publié porte ce feed et cette date.
+  const meta = buildMeta({ statuses: { ES: { status: 'ok', lastUpdate: r.snapshotAt, stations: 11, feed: r.feed } }, previousMeta: null, now: XLS_NOW });
+  assert.deepEqual(meta.countries.ES.feed, { id: 'geoportalgasolineras.es', official: true });
+  assert.equal(meta.countries.ES.lastUpdate, '2026-09-02T03:00:00.000Z');
 });
 
 test('chaîne ES : XLS refusé (trop de stations sans id, référence absente, périmé, HTML) → source suivante, raison listée', async () => {
