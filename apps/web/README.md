@@ -42,6 +42,8 @@ Sortie : `public/data/ev/{FR,ES,PT}/{lat}_{lng}.json` (tuiles de 1°), `public/d
 
 **Publication** — Pages publie un site complet à chaque déploiement : le job `deploy` d'`update-ev.yml` repart du **dernier artefact Pages** (`scripts/ci/last-pages-site.sh`, carburants compris), remplace `data/ev`, contrôle le site (`scripts/check-site.mjs`) puis déploie. Les workflows carburants reportent `data/ev` depuis ce même artefact (`scripts/ci/carry-ev.sh`, repli : copie du site en ligne). Verrou `pages` partagé au niveau des jobs qui déploient ; artefacts Pages conservés 7 jours. Aucune donnée bornes n'est commitée.
 
+**Dans l'app** — la carte a deux modes exclusifs, « Carburants » (défaut) et « Bornes », choisis par le segment en tête des puces, de la barre latérale et des Filtres (mémorisé). En mode Bornes, aucune épingle ni prix carburant ; liste et « Voir N bornes » triées par distance. Les épingles bornes reprennent le design des épingles stations (`src/lib/evPin.ts`) : disque ⚡ rouge Tesla / teal autres, badge kW, pastille « N libres » / « complet » si le relevé a moins de 3 h ; le cluster affiche le nombre de bornes et la meilleure puissance.
+
 Règles :
 - **Disponibilité** (FR uniquement, seul pays qui la publie) : dernier relevé par point, ignoré au-delà de 3 h ; l'app affiche l'heure du relevé et le signale « ancien » après 6 h. Sinon « disponibilité non publiée ».
 - **Prix** (FR uniquement) : publié seulement s'il est un nombre unique en €/kWh ou €/min, plausible, identique sur toute la station et déclaré depuis moins d'un an ; jamais pour Tesla (« prix dans l'appli Tesla »). Sinon « prix non publié par l'opérateur ». Aucun prix estimé.

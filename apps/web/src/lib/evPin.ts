@@ -108,6 +108,15 @@ export function evClusterHtml(count: number, maxKw: number): string {
       </div>`;
 }
 
+/**
+ * Leaflet makes keyboard markers focusable (tabindex, role="button") but
+ * Enter / Space do not click them: a focused pin fires `keypress` only.
+ * Shared by the fuel and charging pins.
+ */
+export function isActivationKey(e: { key?: string } | undefined): boolean {
+  return e?.key === 'Enter' || e?.key === ' ';
+}
+
 /** WCAG 2.x contrast ratio between two #rrggbb colours. */
 export function contrastRatio(a: string, b: string): number {
   const lum = (hex: string) => {

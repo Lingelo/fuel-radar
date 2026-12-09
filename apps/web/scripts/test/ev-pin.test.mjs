@@ -12,7 +12,15 @@ import {
   evPinBadge,
   evPinHtml,
   evPinTitle,
+  isActivationKey,
 } from '../../src/lib/evPin.ts';
+
+test('clavier : Entrée et Espace activent une épingle focalisée, pas les autres touches', () => {
+  assert.equal(isActivationKey({ key: 'Enter' }), true);
+  assert.equal(isActivationKey({ key: ' ' }), true);
+  for (const key of ['Tab', 'a', 'Escape', 'ArrowDown', undefined]) assert.equal(isActivationKey({ key }), false, String(key));
+  assert.equal(isActivationKey(undefined), false);
+});
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();

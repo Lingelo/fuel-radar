@@ -267,7 +267,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
               <Icon name="bolt" size={20} className="text-tertiary" filled />
               {t('ev.layerTitle')}
             </h2>
-            <p className="text-body-sm text-on-surface-variant px-2">{t('ev.layerDesc')}</p>
+            <p className="text-body-sm text-on-surface-variant px-2 mb-2">{t('ev.layerDesc')}</p>
             <fieldset className="p-2">
               <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.network')}</legend>
               <div className="flex flex-wrap gap-2">

@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet.markercluster';
 import { useMap } from 'react-leaflet';
 import { useI18n } from '../../i18n';
-import { EV_CLUSTER_ANCHOR, EV_PIN_ANCHOR, EV_PIN_SIZE, evClusterHtml, evPinHtml, evPinTitle, type EvPinLabels } from '../../lib/evPin';
+import { EV_CLUSTER_ANCHOR, EV_PIN_ANCHOR, EV_PIN_SIZE, evClusterHtml, evPinHtml, evPinTitle, isActivationKey, type EvPinLabels } from '../../lib/evPin';
 import type { EvStation } from '../../types';
 
 /*
@@ -69,6 +69,11 @@ export function EvLayer({ stations, selectedId, onSelect, now, attribution }: Pr
         evKw: s.kw,
       } as EvMarkerOptions);
       marker.on('click', () => onSelect(s.id));
+      marker.on('keypress', (e: L.LeafletKeyboardEvent) => {
+        if (!isActivationKey(e.originalEvent)) return;
+        e.originalEvent.preventDefault();
+        onSelect(s.id);
+      });
       cluster.addLayer(marker);
       markers.set(s.id, { marker, station: s });
     }

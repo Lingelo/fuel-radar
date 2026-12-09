@@ -29,6 +29,7 @@ import { useEv } from '../state/EvContext';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { EvListItem } from '../components/ev/EvListItem';
 import { modeView } from '../lib/mapMode';
+import { isActivationKey } from '../lib/evPin';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
 import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
 import { evNetworkLabelOfKey } from '../lib/evNetworks';
@@ -304,6 +305,11 @@ function StationsCluster({
         fuelColor: color,
       } as L.MarkerOptions);
       marker.on('click', () => onSelect(station.id));
+      marker.on('keypress', (e: L.LeafletKeyboardEvent) => {
+        if (!isActivationKey(e.originalEvent)) return;
+        e.originalEvent.preventDefault();
+        onSelect(station.id);
+      });
       cluster.addLayer(marker);
       newMarkers.set(station.id, marker);
       newData.set(station.id, { price, color, brand: station.brand });
