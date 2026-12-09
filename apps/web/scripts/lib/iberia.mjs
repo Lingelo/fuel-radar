@@ -1,7 +1,9 @@
 /**
  * Pure transformation of the Spanish (MINETUR) and Portuguese (DGEG) feeds
- * into the published { dept: Station[] } shape. Network I/O lives in
- * process-data-iberia.mjs; everything here is deterministic and tested.
+ * into the published { dept: Station[] } shape — plus the conversion of the
+ * opt-in third-party Spanish CSV into the MINETUR shape. Network I/O lives in
+ * process-data-iberia.mjs and lib/spain-sources.mjs; everything here is
+ * deterministic and tested.
  *
  * Station ids are offset (ES +100M, PT +200M) so they can never collide with
  * French gouv.fr ids (8 digits max) — favorites and deeplinks keep working.
@@ -9,8 +11,16 @@
 
 import { isPlausiblePrice } from './validate.mjs';
 
+// Same MITECO REST service on two hosts (see lib/spain-sources.mjs for the
+// order and the fallbacks): `energia.serviciosmin.gob.es` is the current one,
+// `sedeaplicaciones.minetur.gob.es` the historical mirror (HTTP 503 since 01/12/2026).
 export const ES_URL =
+  'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+export const ES_LEGACY_URL =
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+// Third party (CC BY 4.0), derived from the ministry's Geoportal and keyed by
+// the ministry's IDEESS. Off by default: the app advertises official data.
+export const ES_THIRD_PARTY_CSV_URL = 'https://preciosgasolina.es/datos/gasolineras-hoy.csv';
 export const PT_URL = 'https://precoscombustiveis.dgeg.gov.pt/api/PrecoComb/PesquisarPostos';
 
 export const ES_ID_OFFSET = 100_000_000;
@@ -214,6 +224,140 @@ export function buildSpainGroups(payload, { now = new Date() } = {}) {
     (groups[dept] ??= []).push(entry);
   }
   return { groups, stats };
+}
+
+// MINETUR timestamps are Madrid wall-clock time (CET/CEST), for the whole
+// payload — Canarias included.
+const MADRID = 'Europe/Madrid';
+const madridOffsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: MADRID, timeZoneName: 'longOffset' });
+const madridWallFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: MADRID, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+
+/** Madrid's UTC offset (ms) at `epochMs`: 3 600 000 in winter, 7 200 000 in summer. */
+function madridOffsetMs(epochMs) {
+  const name = madridOffsetFormat.formatToParts(new Date(epochMs)).find((p) => p.type === 'timeZoneName')?.value ?? '';
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
+  return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) * 60_000 : 0;
+}
+
+/**
+ * Snapshot instant of a MINETUR payload ("30/11/2026 1:14:59", Madrid time).
+ * @returns {number} epoch ms, NaN when absent or unparsable
+ */
+export function spainSnapshotTime(payload) {
+  const m = String(payload?.Fecha ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*$/);
+  if (!m) return NaN;
+  const [, dd, mm, yyyy, hh = '0', mi = '0', ss = '0'] = m;
+  const wall = Date.UTC(+yyyy, +mm - 1, +dd, +hh, +mi, +ss);
+  // Two passes settle the offset on the right side of a DST change.
+  const first = wall - madridOffsetMs(wall);
+  return wall - madridOffsetMs(first);
+}
+
+/** Epoch ms → MINETUR "dd/mm/yyyy HH:MM:SS" in Madrid time. */
+export function formatMadridFecha(epochMs) {
+  const p = Object.fromEntries(madridWallFormat.formatToParts(new Date(epochMs)).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+/**
+ * RFC 4180 CSV → array of string records. Handles quoted fields with commas,
+ * doubled quotes and line breaks, CRLF/LF, and a trailing newline.
+ * @returns {string[][]}
+ */
+export function parseCsv(text) {
+  const records = [];
+  let record = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+      } else field += ch;
+    } else if (ch === '"' && field === '') {
+      quoted = true;
+    } else if (ch === ',') {
+      record.push(field); field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      record.push(field); field = '';
+      records.push(record); record = [];
+    } else field += ch;
+  }
+  if (quoted) throw new Error('CSV ends inside a quoted field (truncated body?)');
+  if (field !== '' || record.length > 0) { record.push(field); records.push(record); }
+  return records;
+}
+
+// preciosgasolina.es CSV column → MINETUR column, so the third-party feed goes
+// through the very same buildSpainGroups (filters, motorway detection, guards).
+const THIRD_PARTY_PRICE_COLUMNS = Object.freeze({
+  gasoleo_a_eur_l: 'Precio Gasoleo A',
+  gasolina_95_eur_l: 'Precio Gasolina 95 E5',
+  gasolina_95_e10_eur_l: 'Precio Gasolina 95 E10',
+  gasolina_98_eur_l: 'Precio Gasolina 98 E5',
+  glp_eur_l: 'Precio Gases licuados del petróleo',
+});
+export const MAX_MALFORMED_ROW_RATIO = 0.01;
+const THIRD_PARTY_REQUIRED = ['id_ministerio', 'latitud', 'longitud', 'codigo_ine_provincia', 'direccion', 'municipio', 'marca', 'abierta_24h', ...Object.keys(THIRD_PARTY_PRICE_COLUMNS)];
+
+/**
+ * preciosgasolina.es "gasolineras-hoy.csv" → MINETUR-shaped payload.
+ * The file starts with `#` comment lines, one of which carries
+ * "Actualizado: <ISO>"; it lists public-sale stations only, has no postcode
+ * and no E85 column. `rotulo` is a station name ("Repsol Vitoria-Atube km. 6"),
+ * so the brand comes from `marca`.
+ * Throws on a missing column (format change) rather than publishing holes.
+ * A row whose field count differs from the header (unescaped comma: every
+ * column shifted) is dropped; above MAX_MALFORMED_ROW_RATIO the file is rejected.
+ */
+export function thirdPartyCsvToMinetur(text) {
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/);
+  let updated;
+  let start = 0;
+  while (start < lines.length && lines[start].startsWith('#')) {
+    const m = lines[start].match(/Actualizado:\s*(\S+)/);
+    if (m) updated = new Date(m[1]);
+    start++;
+  }
+  const [header, ...rows] = parseCsv(lines.slice(start).join('\n'));
+  const missing = THIRD_PARTY_REQUIRED.filter((c) => !header?.includes(c));
+  if (missing.length > 0) throw new Error(`third-party CSV lacks columns: ${missing.join(', ')}`);
+  const col = Object.fromEntries(header.map((name, i) => [name, i]));
+
+  // Written back in Madrid time, like MINETUR's own Fecha.
+  const fecha = updated && Number.isFinite(updated.getTime()) ? formatMadridFecha(updated.getTime()) : undefined;
+
+  const list = [];
+  let malformed = 0;
+  for (const r of rows) {
+    if (r.length === 1 && r[0] === '') continue; // blank line
+    if (r.length !== header.length) { malformed++; continue; }
+    const get = (name) => r[col[name]] ?? '';
+    const row = {
+      IDEESS: get('id_ministerio'),
+      Latitud: get('latitud'),
+      'Longitud (WGS84)': get('longitud'),
+      'Dirección': get('direccion'),
+      Localidad: get('municipio'),
+      'C.P.': '',
+      IDProvincia: get('codigo_ine_provincia'),
+      'Rótulo': get('marca'),
+      // Only the "24H" marker of MINETUR's opening hours is used downstream.
+      Horario: get('abierta_24h') === 'si' ? '24H' : '',
+      'Tipo Venta': 'P',
+    };
+    for (const [csvColumn, mineturColumn] of Object.entries(THIRD_PARTY_PRICE_COLUMNS)) row[mineturColumn] = get(csvColumn);
+    list.push(row);
+  }
+  const total = list.length + malformed;
+  if (total > 0 && malformed / total > MAX_MALFORMED_ROW_RATIO) {
+    throw new Error(`third-party CSV: ${malformed} of ${total} rows have the wrong number of fields`);
+  }
+  return fecha ? { Fecha: fecha, ListaEESSPrecio: list } : { ListaEESSPrecio: list };
 }
 
 // ─── Portugal ────────────────────────────────────────────

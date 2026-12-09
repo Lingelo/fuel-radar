@@ -39,6 +39,35 @@
 | Première publication sans repli en ligne | pays `missing`, jamais bloquant |
 | Taille mobile | clés courtes, tuiles 1° par pays, alerte > 600 Ko |
 
+## Points de vérification
+- Après chaque tranche : `npm test`. Après T6/T7 : `npm run lint && npm run build && npm test`.
+- Exécution réelle locale du pipeline avec `FUEL_DATA_DIR` hors dépôt (aucun fichier suivi modifié).
+
+---
+
+# Plan lot 2 (09/12/2026) : chaîne de sources ES
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 09/12/2026. Spec : `SPEC.md`, section « Lot 2 ».
+
+```
+ process-data-iberia.mjs ──► lib/spain-sources.mjs ──► fetchJson / fetchText (lib/http)
+                               │  pour chaque source : budget ∩ échéance ES
+                               ├─► energia.serviciosmin ─┐
+                               ├─► sedeaplicaciones ─────┼─► buildSpainGroups ─► garde-fous chaîne
+                               └─► preciosgasolina (opt) ─┘   (CSV → forme MINETUR)  (plancher, 36 h)
+                               ▼
+                         runCountry ─► status.feed ─► buildMeta ─► meta.countries.ES.feed
+```
+
+1. **T8** `lib/http.fetchText`, `parseCsv` + conversion CSV → forme MINETUR (pur, fixture réelle).
+2. **T9** `lib/spain-sources.mjs` : chaîne, budgets, refus (plancher, fraîcheur), erreur agrégée.
+3. **T10** `feed` dans statut et `meta.json` (report du précédent si `stale`), résumé et
+   avertissement « source non officielle ».
+4. **T11** Workflow : diagnostic temporaire, `FUEL_ES_THIRD_PARTY`, échéance ES 12 min.
+
+Risque principal : aucune source officielle joignable depuis GitHub → ES reste `stale` (run
+rouge, lisible) ; levier prêt : source tierce activable sans code.
+
 ## v2 — retouches PR #47 (portes validées d'avance par Angelo)
 
 ```

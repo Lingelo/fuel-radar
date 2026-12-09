@@ -23,6 +23,7 @@ import { annotate, runCountry, writeStatus } from './lib/publish.mjs';
 import { openFirstEntryStream } from './lib/unzip.mjs';
 
 const SOURCE_URL = 'https://donnees.roulez-eco.fr/opendata/instantane';
+const FR_FEED = Object.freeze({ id: 'donnees.roulez-eco.fr', official: true });
 const cfg = pipelineConfig();
 
 async function brands(signal) {
@@ -53,7 +54,7 @@ async function produceFrance({ signal }) {
   }
   const { stations, stats } = parsed;
   console.log(`Parsed ${stations.size} stations (${JSON.stringify(stats)}).`);
-  return { groups: groupByDepartment(stations, await brands(signal)), stats };
+  return { groups: groupByDepartment(stations, await brands(signal)), stats, feed: FR_FEED };
 }
 
 async function main() {

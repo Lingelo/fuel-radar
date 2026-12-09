@@ -37,9 +37,10 @@ async function finalize() {
   const rows = COUNTRIES.map((c) => {
     const m = meta.countries[c];
     const st = statuses[c];
-    return `| ${c} | ${m.status} | ${m.stations ?? '—'} | ${m.lastUpdate ?? '—'} | ${st?.source ?? ''} ${st?.error ?? ''} |`;
+    const feed = m.feed ? `${m.feed.id}${m.feed.official ? '' : ' (non officielle)'}` : '—';
+    return `| ${c} | ${m.status} | ${m.stations ?? '—'} | ${m.lastUpdate ?? '—'} | ${feed} | ${st?.source ?? ''} ${(st?.error ?? '').replaceAll('|', '/')} |`;
   });
-  summary(['### Données publiées', '', '| Pays | Statut | Stations | Dernière mise à jour | Détail |', '|---|---|---|---|---|', ...rows, '', `\`lastUpdate\` affiché : ${meta.lastUpdate}`]);
+  summary(['### Données publiées', '', '| Pays | Statut | Stations | Dernière mise à jour | Source des prix | Détail |', '|---|---|---|---|---|---|', ...rows, '', `\`lastUpdate\` affiché : ${meta.lastUpdate}`]);
 
   const check = checkPublication(cfg);
   const errors = [...runBlockers(statuses, { liveConfigured: Boolean(cfg.liveBaseUrl) }), ...check.errors];
@@ -59,6 +60,10 @@ function checkSources() {
     if (statuses[optional] && statuses[optional].status !== 'ok') {
       annotate('warning', `${optional}: ${statuses[optional].error ?? 'not updated'} (previous data kept)`);
     }
+  }
+  for (const c of COUNTRIES) {
+    const feed = statuses[c]?.status === 'ok' ? statuses[c].feed : null;
+    if (feed && feed.official === false) annotate('warning', `${c}: published from the NON-OFFICIAL source ${feed.id} (official sources unavailable)`);
   }
   const failed = COUNTRIES.filter((c) => statuses[c]?.status !== 'ok');
   if (failed.length === 0) {

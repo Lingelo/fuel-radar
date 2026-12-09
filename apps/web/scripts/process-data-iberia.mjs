@@ -4,7 +4,8 @@
  * Spain and Portugal: same per-"department" JSON files as the French pipeline,
  * so the app serves all three countries through a single code path.
  *
- * Spain    — MINETUR REST API, grouped by province → departments/ES-{IDProvincia}.json
+ * Spain    — MITECO REST API through a chain of sources (lib/spain-sources.mjs),
+ *            grouped by province → departments/ES-{IDProvincia}.json
  * Portugal — DGEG API, one request per fuel, grouped by district → departments/PT-{slug}.json
  *
  * Each country is published independently through lib/publish.mjs: a failure
@@ -14,19 +15,22 @@
 
 import { pipelineConfig } from './lib/config.mjs';
 import { fetchJson } from './lib/http.mjs';
-import { ES_URL, PT_FUELS, buildPortugalGroups, buildSpainGroups, ptFuelUrl } from './lib/iberia.mjs';
+import { PT_FUELS, buildPortugalGroups, ptFuelUrl } from './lib/iberia.mjs';
 import { runCountry } from './lib/publish.mjs';
+import { fetchSpain } from './lib/spain-sources.mjs';
 
 const cfg = pipelineConfig();
 // Per request; each country is also bounded as a whole by runCountry's
-// deadline (10 min), so a source that hangs cannot eat the job timeout.
+// deadline, so a source that hangs cannot eat the job timeout. Spain gets
+// 12 min: it may walk a chain of sources, each with its own budget (≤ 11 min).
 const HTTP = { timeoutMs: 120_000, attempts: 3, baseDelayMs: 10_000 };
-const DEADLINE_MS = 10 * 60_000;
+const ES_DEADLINE_MS = 12 * 60_000;
+const PT_DEADLINE_MS = 10 * 60_000;
+const PT_FEED = Object.freeze({ id: 'precoscombustiveis.dgeg.gov.pt', official: true });
 
-async function produceSpain({ signal }) {
-  console.log('Fetching Spanish stations (MINETUR)...');
-  const result = buildSpainGroups(await fetchJson(ES_URL, { ...HTTP, signal }));
-  console.log(`Spain: ${JSON.stringify(result.stats)}`);
+async function produceSpain({ signal, previous }) {
+  const result = await fetchSpain({ signal, previousLastUpdate: previous.lastUpdate });
+  console.log(`Spain (${result.feed.id}): ${JSON.stringify(result.stats)}`);
   return result;
 }
 
@@ -40,13 +44,13 @@ async function producePortugal({ signal }) {
   }
   const result = buildPortugalGroups(perFuel);
   console.log(`Portugal: ${JSON.stringify(result.stats)}`);
-  return result;
+  return { ...result, feed: PT_FEED };
 }
 
 async function main() {
   console.log('=== FuelRadar — Spain & Portugal Data Pipeline ===\n');
-  await runCountry('ES', produceSpain, { cfg, deadlineMs: DEADLINE_MS });
-  await runCountry('PT', producePortugal, { cfg, deadlineMs: DEADLINE_MS });
+  await runCountry('ES', produceSpain, { cfg, deadlineMs: ES_DEADLINE_MS });
+  await runCountry('PT', producePortugal, { cfg, deadlineMs: PT_DEADLINE_MS });
   console.log('\nDone!');
 }
 
