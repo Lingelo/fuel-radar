@@ -1,11 +1,9 @@
 import { useI18n, type MessageKey } from '../../i18n';
 import { timeAgo } from '../../lib/data';
 import { formatDistance } from '../../lib/distance';
-import { EV_READING_OLD_MS, evColor, formatEvPrice } from '../../lib/ev';
-import type { EvConnector, EvSource, EvStation } from '../../types';
+import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS, evColor, formatEvPrice } from '../../lib/ev';
+import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
-
-const CONNECTOR_LABEL: Record<EvConnector, string> = { ccs: 'CCS', t2: 'Type 2', chademo: 'CHAdeMO' };
 
 interface Props {
   station: EvStation;

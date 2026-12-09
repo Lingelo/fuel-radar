@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { FUEL_LABELS, FUEL_TYPES, type EvMinKw, type EvNetwork, type FuelType } from '../types';
+import { useMemo, useState } from 'react';
+import { FUEL_LABELS, FUEL_TYPES, type EvConnector, type EvMinKw, type EvNetwork, type EvStation, type FuelType } from '../types';
 import { useFilters } from '../state/FiltersContext';
-import { useEv } from '../state/EvContext';
+import { EV_DEFAULTS, useEv } from '../state/EvContext';
+import { EV_CONNECTOR_LABEL } from '../lib/ev';
+import { evNetworkLabelOfKey, evNetworksIn } from '../lib/evNetworks';
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
 
@@ -30,9 +32,16 @@ const KNOWN_BRANDS = [
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** Charging stations loaded within the current radius (before EV filters). */
+  evStations?: readonly EvStation[];
 }
 
-export function FilterSheet({ open, onClose }: Props) {
+/** Operators shown before « N autres ». */
+const OPERATORS_FOLDED = 10;
+const EV_CONNECTORS: readonly EvConnector[] = ['ccs', 'chademo', 't2'];
+const NO_STATIONS: readonly EvStation[] = [];
+
+export function FilterSheet({ open, onClose, evStations = NO_STATIONS }: Props) {
   const f = useFilters();
   const { t } = useI18n();
   const [localFuel, setLocalFuel] = useState<FuelType>(f.selectedFuel);
@@ -44,8 +53,35 @@ export function FilterSheet({ open, onClose }: Props) {
   const [localEv, setLocalEv] = useState(ev.enabled);
   const [localNetwork, setLocalNetwork] = useState<EvNetwork>(ev.network);
   const [localMinKw, setLocalMinKw] = useState<EvMinKw>(ev.minKw);
+  const [localOperators, setLocalOperators] = useState<Set<string>>(() => new Set(ev.operators));
+  const [localFreeNow, setLocalFreeNow] = useState(ev.freeNow);
+  const [localConnectors, setLocalConnectors] = useState<Set<EvConnector>>(() => new Set(ev.connectors));
+  const [operatorsOpen, setOperatorsOpen] = useState(false);
+
+  // Networks within the radius; a selected one absent here stays listed (count 0)
+  // so it can still be removed.
+  const networks = useMemo(() => {
+    const present = evNetworksIn(evStations.map((s) => s.op));
+    const keys = new Set(present.map((n) => n.key));
+    const missing = ev.operators.filter((k) => !keys.has(k)).map((k) => ({ key: k, label: evNetworkLabelOfKey(k), count: 0 }));
+    return [...present, ...missing];
+  }, [evStations, ev.operators]);
+  const availabilityPublished = evStations.some((s) => s.av);
 
   if (!open) return null;
+
+  const toggleIn = <T,>(set: Set<T>, v: T): Set<T> => {
+    const next = new Set(set);
+    if (next.has(v)) next.delete(v);
+    else next.add(v);
+    return next;
+  };
+  // Selected first when folded, so a choice never disappears behind « N autres ».
+  const orderedNetworks = operatorsOpen
+    ? networks
+    : [...networks.filter((n) => localOperators.has(n.key)), ...networks.filter((n) => !localOperators.has(n.key))];
+  const shownNetworks = operatorsOpen ? orderedNetworks : orderedNetworks.slice(0, Math.max(OPERATORS_FOLDED, localOperators.size));
+  const hiddenCount = networks.length - shownNetworks.length;
 
   const apply = () => {
     f.setSelectedFuel(localFuel);
@@ -54,8 +90,13 @@ export function FilterSheet({ open, onClose }: Props) {
     f.setSelectedBrands(localBrands);
     f.setOpenH24Only(localH24);
     ev.setEnabled(localEv);
-    ev.setNetwork(localNetwork);
-    ev.setMinKw(localMinKw);
+    ev.setFilters({
+      network: localNetwork,
+      minKw: localMinKw,
+      operators: [...localOperators],
+      freeNow: localFreeNow,
+      connectors: EV_CONNECTORS.filter((c) => localConnectors.has(c)),
+    });
     onClose();
   };
 
@@ -65,9 +106,12 @@ export function FilterSheet({ open, onClose }: Props) {
     setLocalSort('price');
     setLocalBrands(new Set());
     setLocalH24(false);
-    setLocalEv(false);
-    setLocalNetwork('all');
-    setLocalMinKw(50);
+    setLocalEv(EV_DEFAULTS.enabled);
+    setLocalNetwork(EV_DEFAULTS.network);
+    setLocalMinKw(EV_DEFAULTS.minKw);
+    setLocalOperators(new Set());
+    setLocalFreeNow(false);
+    setLocalConnectors(new Set());
   };
 
   const segment = (active: boolean) =>
@@ -232,6 +276,80 @@ export function FilterSheet({ open, onClose }: Props) {
                   </button>
                 ))}
               </div>
+            </fieldset>
+            <fieldset className="p-2" disabled={!localEv}>
+              <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.connectorFilter')}</legend>
+              <div className="flex flex-wrap gap-2">
+                {EV_CONNECTORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setLocalConnectors((s) => toggleIn(s, c))}
+                    className={segment(localConnectors.has(c))}
+                    aria-pressed={localConnectors.has(c)}
+                  >
+                    {EV_CONNECTOR_LABEL[c]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-body-sm text-on-surface-variant mt-1.5">{t('ev.connectorsHint')}</p>
+            </fieldset>
+            <label className={['flex items-start justify-between gap-3 p-2', localEv && availabilityPublished ? 'cursor-pointer' : 'opacity-60'].join(' ')}>
+              <div className="min-w-0 flex-1">
+                <div className="text-body-lg text-on-surface flex items-center gap-2">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#22c55e]" aria-hidden />
+                  {t('ev.freeNow')}
+                </div>
+                <div className="text-body-sm text-on-surface-variant">
+                  {availabilityPublished ? t('ev.freeNowDesc') : t('ev.freeNowUnavailable')}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={localFreeNow && availabilityPublished}
+                disabled={!localEv || !availabilityPublished}
+                onChange={(e) => setLocalFreeNow(e.target.checked)}
+                className="w-5 h-5 accent-secondary mt-1 shrink-0"
+              />
+            </label>
+            <fieldset className="p-2" disabled={!localEv}>
+              <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.operators')}</legend>
+              <p className="text-body-sm text-on-surface-variant mb-2">
+                {networks.length === 0 ? t('ev.operatorsEmpty') : t('ev.operatorsHint')}
+              </p>
+              {networks.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLocalOperators(new Set())}
+                    className={segment(localOperators.size === 0)}
+                    aria-pressed={localOperators.size === 0}
+                  >
+                    {t('ev.operatorsAll')}
+                  </button>
+                  {shownNetworks.map((n) => (
+                    <button
+                      key={n.key}
+                      type="button"
+                      onClick={() => setLocalOperators((s) => toggleIn(s, n.key))}
+                      className={segment(localOperators.has(n.key))}
+                      aria-pressed={localOperators.has(n.key)}
+                    >
+                      {n.label}
+                      <span className="ml-1.5 opacity-70 tabular-nums">{n.count}</span>
+                    </button>
+                  ))}
+                  {(hiddenCount > 0 || operatorsOpen) && networks.length > OPERATORS_FOLDED && (
+                    <button
+                      type="button"
+                      onClick={() => setOperatorsOpen((o) => !o)}
+                      className="px-3 py-2 text-body-sm text-secondary hover:underline"
+                    >
+                      {operatorsOpen ? t('ev.operatorsLess') : `+ ${t('ev.operatorsMore', { n: hiddenCount })}`}
+                    </button>
+                  )}
+                </div>
+              )}
             </fieldset>
           </section>
 

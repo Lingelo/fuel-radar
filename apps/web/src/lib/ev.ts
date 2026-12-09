@@ -1,6 +1,7 @@
 import { boundingBox } from './department';
 import { findOverlappingDepts } from './deptIndex';
-import type { CountryCode, EvMeta, EvMinKw, EvNetwork, EvSource, EvStation } from '../types';
+import { evNetworkOf } from './evNetworks';
+import type { CountryCode, EvConnector, EvMeta, EvMinKw, EvNetwork, EvSource, EvStation } from '../types';
 
 const BASE = import.meta.env.BASE_URL;
 const NO_CACHE: RequestInit = { cache: 'no-cache' };
@@ -73,10 +74,40 @@ export async function fetchEvAround(lat: number, lng: number, radiusKm: number):
   return { meta, stations: lists.flat() };
 }
 
-export function matchesEvFilters(s: EvStation, network: EvNetwork, minKw: EvMinKw): boolean {
-  if (s.kw < minKw) return false;
-  if (network === 'tesla') return s.tesla === true;
-  if (network === 'others') return s.tesla !== true;
+/**
+ * « Libre maintenant » : at least one free point in a reading younger than
+ * this when the map is shown. Same bound as the robot's own cut-off (3 h):
+ * with a refresh every ~2 h, a stricter bound would empty the filter between
+ * two runs.
+ */
+export const EV_FREE_NOW_MAX_AGE_MS = 3 * 3600_000;
+
+export function isFreeNow(s: EvStation, now: number): boolean {
+  if (!s.av || s.av.f <= 0) return false;
+  const t = Date.parse(s.av.t);
+  return Number.isFinite(t) && now - t <= EV_FREE_NOW_MAX_AGE_MS && t <= now + 5 * 60_000;
+}
+
+export const EV_CONNECTOR_LABEL: Record<EvConnector, string> = { ccs: 'CCS', t2: 'Type 2', chademo: 'CHAdeMO' };
+
+export interface EvFilterValues {
+  network: EvNetwork;
+  minKw: EvMinKw;
+  operators: readonly string[];
+  freeNow: boolean;
+  connectors: readonly EvConnector[];
+}
+
+export function matchesEvFilters(s: EvStation, f: EvFilterValues, now: number): boolean {
+  if (s.kw < f.minKw) return false;
+  if (f.network === 'tesla' && s.tesla !== true) return false;
+  if (f.network === 'others' && s.tesla === true) return false;
+  if (f.connectors.length > 0 && !f.connectors.some((c) => s.c?.includes(c))) return false;
+  if (f.operators.length > 0) {
+    const key = evNetworkOf(s.op)?.key;
+    if (!key || !f.operators.includes(key)) return false;
+  }
+  if (f.freeNow && !isFreeNow(s, now)) return false;
   return true;
 }
 

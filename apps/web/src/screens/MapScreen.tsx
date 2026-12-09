@@ -27,7 +27,8 @@ import { InstallButton } from '../components/InstallButton';
 import { Icon } from '../components/Icon';
 import { useEv } from '../state/EvContext';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
-import { evAttributionHtml, evCountryOf, evSourceOf, matchesEvFilters } from '../lib/ev';
+import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evSourceOf, matchesEvFilters } from '../lib/ev';
+import { evNetworkLabelOfKey } from '../lib/evNetworks';
 import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type FuelType, type Station } from '../types';
 
 // Charging layer: code fetched only once the user turns the layer on.
@@ -460,10 +461,33 @@ export function MapScreen() {
   const ev = useEv();
   const evData = useNearbyEvStations();
   const [evPopupId, setEvPopupId] = useState<string | null>(null);
-  const evVisible = useMemo(
-    () => (ev.enabled ? evData.stations.filter((s) => matchesEvFilters(s, ev.network, ev.minKw)) : []),
-    [ev.enabled, ev.network, ev.minKw, evData.stations],
+  // « Libre maintenant » only applies where availability is published (FR):
+  // in ES/PT it would hide every charger, so it is ignored there (the filter
+  // sheet says so). Evaluated against the load time, not the render time.
+  const evAvailabilityPublished = useMemo(() => evData.stations.some((s) => s.av), [evData.stations]);
+  const evFilters = useMemo(
+    () => ({
+      network: ev.network,
+      minKw: ev.minKw,
+      operators: ev.operators,
+      connectors: ev.connectors,
+      freeNow: ev.freeNow && evAvailabilityPublished,
+    }),
+    [ev.network, ev.minKw, ev.operators, ev.connectors, ev.freeNow, evAvailabilityPublished],
   );
+  const evVisible = useMemo(
+    () => (ev.enabled ? evData.stations.filter((s) => matchesEvFilters(s, evFilters, evData.loadedAt)) : []),
+    [ev.enabled, evFilters, evData.stations, evData.loadedAt],
+  );
+  // Active EV filters, quoted by the « no charger » toast.
+  const evFilterSummary = useMemo(() => {
+    const parts = [`≥ ${evFilters.minKw} kW`];
+    if (evFilters.network !== 'all') parts.push(t(evFilters.network === 'tesla' ? 'ev.networkTesla' : 'ev.networkOthers'));
+    if (evFilters.operators.length > 0) parts.push(evFilters.operators.map(evNetworkLabelOfKey).join(', '));
+    if (evFilters.connectors.length > 0) parts.push(evFilters.connectors.map((c) => EV_CONNECTOR_LABEL[c]).join(', '));
+    if (evFilters.freeNow) parts.push(t('ev.freeNow').toLowerCase());
+    return parts.join(' · ');
+  }, [evFilters, t]);
   const evPopup = evPopupId ? evVisible.find((s) => s.id === evPopupId) ?? null : null;
   // Joined string key: the attribution only changes when the set of countries does.
   const evCountriesKey = useMemo(
@@ -930,6 +954,24 @@ export function MapScreen() {
             return (
               // One scrollable row so the chips never pile up over the map.
               <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                {/* First chip: the charging layer must be reachable without
+                    scrolling at 375 px (the fuel chips scroll after it). */}
+                <button
+                  type="button"
+                  onClick={() => ev.setEnabled(!ev.enabled)}
+                  aria-pressed={ev.enabled}
+                  aria-label={t('ev.layerTitle')}
+                  className={[
+                    'shrink-0 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap flex items-center gap-1 active:scale-95 transition-transform shadow-[0_2px_8px_rgba(0,0,0,0.35)]',
+                    ev.enabled
+                      ? 'bg-[#0f766e] text-white border border-[#14b8a6]'
+                      : 'bg-surface-container text-on-surface border border-outline-variant',
+                  ].join(' ')}
+                >
+                  <Icon name="bolt" size={13} filled />
+                  {t('ev.layer')}
+                  {ev.enabled && !evData.loading && hasLocation && <span className="tabular-nums">· {evVisible.length}</span>}
+                </button>
                 {quickList.map((fuel) => {
                   const active = f.selectedFuel === fuel;
                   return (
@@ -950,22 +992,6 @@ export function MapScreen() {
                 <span className="shrink-0 bg-surface-container text-on-surface border border-outline-variant px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap">
                   {f.radiusKm} km
                 </span>
-                <button
-                  type="button"
-                  onClick={() => ev.setEnabled(!ev.enabled)}
-                  aria-pressed={ev.enabled}
-                  aria-label={t('ev.layerTitle')}
-                  className={[
-                    'shrink-0 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap flex items-center gap-1 active:scale-95 transition-transform shadow-[0_2px_8px_rgba(0,0,0,0.35)]',
-                    ev.enabled
-                      ? 'bg-[#0f766e] text-white border border-[#14b8a6]'
-                      : 'bg-surface-container text-on-surface border border-outline-variant',
-                  ].join(' ')}
-                >
-                  <Icon name="bolt" size={13} filled />
-                  {t('ev.layer')}
-                  {ev.enabled && !evData.loading && hasLocation && <span className="tabular-nums">· {evVisible.length}</span>}
-                </button>
                 {f.selectedBrands.size > 0 && (
                   <span className="shrink-0 bg-surface-container text-on-surface border border-outline-variant px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap">
                     {t('map.brandsCount', { n: f.selectedBrands.size })}
@@ -1198,7 +1224,7 @@ export function MapScreen() {
             className="absolute top-[10.5rem] md:top-16 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
           >
             <Icon name="bolt" size={14} filled className="text-[#2dd4bf] shrink-0" />
-            {evData.failed ? t('ev.unavailable') : t('ev.none', { kw: ev.minKw })}
+            {evData.failed ? t('ev.unavailable') : t('ev.noneWith', { filters: evFilterSummary })}
           </div>
         )}
 
@@ -1216,7 +1242,7 @@ export function MapScreen() {
 
       {/* Mounted per opening so its local draft starts from the current
           filters (quick chips may have changed them meanwhile). */}
-      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} />}
+      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} evStations={ev.enabled ? evData.stations : undefined} />}
     </div>
   );
 }
