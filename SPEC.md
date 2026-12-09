@@ -1,141 +1,161 @@
-# Spec : fiabilité des données (pipeline web)
+# Spec : bornes de recharge rapide (FR, ES, PT)
 
-> Portes SPEC et PLAN validées d'avance par Angelo le 30/11/2026.
-> Périmètre : `apps/web` (scripts de données, site) et workflows web. L'app Android
-> (`apps/android`, `android.yml`) est hors périmètre : rien n'y est modifié ni supprimé.
+> Portes SPEC et PLAN validées d'avance par Angelo le 09/12/2026 (« On fait les 4 », mode
+> headless, une passe). Périmètre : `apps/web` (scripts de données, site) et workflows web.
+> `apps/android` est hors périmètre : rien n'y est modifié. Spec précédente archivée :
+> [`docs/specs/2026-11-30-fiabilite-donnees-spec.md`](docs/specs/2026-11-30-fiabilite-donnees-spec.md).
 
 ## Objectif
 
-Le site publie des prix de carburant FR/ES/PT régénérés par GitHub Actions. Aujourd'hui :
+Ajouter à la carte une couche « Bornes » (recharge publique **≥ 50 kW**), désactivée par défaut,
+pour la France, l'Espagne et le Portugal, avec la disponibilité quand elle est publiée et le prix
+**seulement s'il est fiable**. Même architecture que les carburants : le robot GitHub Actions
+génère des JSON statiques découpés, l'app les charge au runtime. Aucun service ni jeton nouveau.
 
-- une source **optionnelle** (Overpass, marques) en panne fait du bruit dans les runs (7 échecs / 60) ;
-- une source **principale** en panne publie silencieusement des fichiers du dépôt datés de
-  mai/juillet 2026 (les `public/data` suivis par git ne sont jamais rafraîchis par le CI), tout en
-  affichant « mis à jour à l'instant » parce que `meta.json` est réécrit par le script FR ;
-- rien n'est testé ; la promesse « toutes les 2 h » est fausse (cron réel : 7 à 10 h).
+Succès = un utilisateur voit les bornes rapides autour de lui, sait ce qui est libre (et depuis
+quand), ne voit jamais un prix deviné, et la carte carburants ne régresse pas ; une source bornes
+en panne n'empêche jamais la publication des carburants.
 
-Succès = un utilisateur ne voit jamais de données tronquées, vides ou anciennes présentées comme
-fraîches ; une panne d'une source n'empêche pas les autres pays d'être mis à jour ; chaque panne
-est visible (run rouge, annotation), sans écraser le dernier bon fichier.
+## Sources (vérifiées le 09/12/2026)
 
-## Constats vérifiés (30/11/2026)
+| Pays | Source retenue | Licence | Fréquence | Prix | Disponibilité |
+|---|---|---|---|---|---|
+| FR statique | Base nationale consolidée IRVE, PAN transport.data.gouv.fr, version **dédoublonnée** : `https://proxy.transport.data.gouv.fr/resource/consolidation-transport-irve-statique` (CSV 130 Mo, schéma IRVE statique 2.3.1) | Licence Ouverte 2.0 | quotidienne | champ `tarification` (texte libre) | — |
+| FR dynamique | Base nationale consolidée IRVE dynamique : `https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique` (CSV 10 Mo) | Licence Ouverte 2.0 | continue | — | `etat_pdc`, `occupation_pdc`, `horodatage` |
+| ES | DGT / MITERD, Punto de Acceso Nacional, DATEX II v3 : `https://nap.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml` (XML 84 Mo) | CC BY 4.0 | 24 h | **absent du flux** | absente |
+| PT | OpenStreetMap `amenity=charging_station` via Overpass (zone `ISO3166-1=PT`) | ODbL 1.0 | ≤ 1 fois / 20 h | non utilisé | absente |
 
-- Overpass renvoie **HTTP 406** au `User-Agent: node` envoyé par `fetch` de Node, et **200** avec
-  un User-Agent descriptif (reproduit en local avec `curl` et `fetch`).
-- `url.parse()` n'apparaît ni dans `scripts/` ni dans `src/` : l'avertissement vient d'une action
-  ou d'une dépendance (non attribué).
-- `actions/checkout@v5`, `actions/setup-node@v5`, `actions/deploy-pages@v5` tournent sur `node24`
-  (lu dans leur `action.yml`).
-- Flux FR instantané : 9 829 `<pdv>`, 206 sans aucun prix, 436 `pop="A"`, **aucune** balise
-  `<rupture>` ni `<fermeture>`. Flux ES : 11 545 lignes, une vraie adresse
-  « POLIGONO INDUSTRIAL LEIZOTZ, PARCELA A-1, N ». Flux PT : `TipoPosto` ∈ {Outro,
-  Área comercial (Hipermercados), Auto-estrada}.
+Constats qui fondent ces choix :
+
+- **Statique FR** : le fichier data.gouv (`eb76d20a…`, 116 Mo) contient 2 074 PDC rapides en double
+  et 34 747 PDC rapides ; la version dédoublonnée du PAN en contient 47 647 (2 doublons) sur
+  11 637 stations, dont Tesla et Ionity, et se joint à 89 % avec le dynamique (42 384 PDC). Même
+  base nationale, même licence → version PAN retenue (écart assumé avec « data.gouv.fr » de la demande).
+- **Dynamique FR** : 124 826 PDC distincts, 15 904 ids en double (on garde le relevé le plus
+  récent). ~36 000 horodatages **sans fuseau** sont en heure de Paris (le plus récent, 20:00:28,
+  serait dans le futur en UTC à 19:51 UTC) → interprétés en Europe/Paris.
+- **Mobi.E** : aucun flux ouvert. `docs.mobie.pt` décrit un hub OCPI 2.2.1 réservé aux entités
+  inscrites (jeton `CREDENTIALS_TOKEN_A`), le portail Mobi.Data se demande par contact. Le PAN
+  portugais (IMT, Portaria 31/2026/1) n'expose pas d'URL publique trouvée. → **Portugal via OSM**,
+  donc sans prix ni disponibilité. Écart documenté, à revoir quand le PAN PT ouvrira.
+- **Espagne** : le flux DGT (12 182 sites, 5 342 ≥ 50 kW, dont 80 Tesla) ne porte ni tarif ni
+  état ; il est préféré à OSM (officiel, complet, CC BY). `infocar.dgt.es` renvoie 502, l'URL
+  `nap.dgt.es` répond.
+- **Overpass** a répondu 502 (« at capacity ») plusieurs fois ce soir et se dit destiné à un usage
+  humain : une requête PT au plus toutes les ~20 h, sinon on réutilise la publication en ligne.
 
 ## Exigences
 
-### R1 — Résilience des sources
-- R1.1 Overpass : User-Agent descriptif (URL du dépôt, pas d'e-mail), `Accept: application/json`,
-  POST form-encoded. Relances avec délai exponentiel sur erreur réseau, délai dépassé, 429, 5xx
-  (respect de `Retry-After`) ; pas de relance sur les autres 4xx (un 406 n'est pas transitoire).
-- R1.2 Overpass en échec : le cache `brands-cache.json` est réutilisé, annotation `::warning::`,
-  le run continue et ne devient pas rouge pour ça.
-- R1.3 Toutes les requêtes HTTP du pipeline passent par le même client (UA, délai, relances).
-- R1.4 Source principale (flux prix d'un pays) en échec ou rejetée par les garde-fous : on garde le
-  **dernier fichier publié** de ce pays, récupéré sur le site en ligne
-  (`FUEL_LIVE_BASE_URL`, défaut `https://lingelo.github.io/fuel-radar/data/`). Les autres pays
-  sont publiés. Si le site est injoignable, les fichiers du checkout restent sur disque mais
-  **rien n'est déployé** (révisé après revue : déployer le checkout ferait reculer le site à
-  mai 2026) ; en local sans site configuré, le checkout est accepté.
-- R1.4 bis Chaque source a une échéance globale (FR 15 min, ES 10, PT 10, archive historique
-  20) en plus du délai par requête : une source qui accepte la connexion sans répondre ne peut
-  plus consommer le timeout du job et empêcher le déploiement des autres pays.
-- R1.5 Un pays en échec rend le run rouge **après** le déploiement des autres (étape finale).
-- R1.6 Le flux PT est récupéré carburant par carburant : un carburant manquant = pays en échec
-  (pas de JSON tronqué).
+### B1 — Modèle de données (commun aux trois pays)
+- Station = regroupement des points de charge (PDC) rapides d'un même lieu :
+  FR par `id_station_itinerance` normalisé (majuscules, sans espaces ni `*`), à défaut
+  (`Non concerné`, vide) par opérateur + coordonnées arrondies à 1e-4° ; ES par site DATEX ; PT par
+  objet OSM.
+- Seuls les PDC **≥ 50 kW** sont gardés. Puissance ≥ 50 000 = des W → ÷ 1000. Puissance retenue
+  dans [50 ; 1000] kW ; au-delà (ex. 1 242 kW, 1 500 kW déclarés) le PDC est écarté et compté.
+- Champs publiés (clés courtes, taille mobile) :
+  `id` (`FR:…`, `ES:…`, `PT:n123`), `lat`, `lng`, `name`, `op` (enseigne ou opérateur), `addr`,
+  `city`, `kw` (max), `n` (nb de PDC ≥ 50 kW), `c` (prises parmi `ccs`, `t2`, `chademo`),
+  `h` (horaires, `24/7` normalisé), `acc` (`free`/`restricted`, absent si inconnu), `tesla` (true si
+  réseau Tesla), `price?`, `av?`.
+- Coordonnées hors de l'emprise du pays (métropole + Corse pour FR ; péninsule + Baléares +
+  Canaries pour ES ; continent + Açores + Madère pour PT) : station écartée et comptée. Les DOM
+  français (66 PDC rapides) sont écartés : l'app ne couvre pas les DOM côté carburants.
 
-### R2 — Garde-fous de publication (par pays)
-- R2.1 Par ligne : prix hors [0,2 ; 5] €/L ou non numérique écarté et compté.
-- R2.2 Par pays, rejet si : nombre de stations < plancher absolu (FR 5 000, ES 5 000, PT 1 500) ;
-  ou hors [80 % ; 120 %] du précédent publié (quand il est connu) ; ou taux de prix écartés > 2 % ;
-  ou médiane des prix hors [0,5 ; 4] ; ou id dupliqué ; ou station sans coordonnées ou sans prix.
-- R2.3 Écriture atomique par pays : préparation hors de `public/`, validation, puis remplacement ;
-  un pays rejeté garde ses entrées dans `dept-bbox.json`.
-- R2.4 `meta.json` est écrit par une étape finale qui connaît l'état de chaque pays :
-  `lastUpdate` (contrat existant, conservé) = **le plus ancien** `lastUpdate` des pays ;
-  ajout de `countries.{FR,ES,PT} = { lastUpdate, stations, status }` et `generatedAt`.
-- R2.5 Contrôle de cohérence global avant build (clé bbox ↔ fichier non vide, pas de doublon d'id
-  entre pays, `meta.json` lisible et récent) ; échec = pas de déploiement.
+### B2 — Découpage et contrat d'URLs (ajouts seulement)
+- Tuiles de 1° × 1° **par pays** : `data/ev/{FR|ES|PT}/{lat}_{lng}.json` (planchers entiers,
+  ex. `48_2`, `43_-2`). Mesuré : 104 tuiles FR, la plus chargée (Paris) ≈ 640 stations.
+- Manifeste par pays `data/ev/{CC}/index.json` : `{ country, status, lastUpdate, availabilityAt,
+  source, stats, tiles: { "48_2": [minLat, maxLat, minLng, maxLng] } }`.
+- Index global `data/ev/meta.json` (assemblé à la fin du script bornes) : `{ version: 1,
+  generatedAt, countries: { FR|ES|PT: manifeste sans les tuiles + tiles } }`.
+- **Rien** dans `departments/`, `dept-bbox.json` ni `meta.json` : les contrôles carburants
+  (`checkPublication`, `runBlockers`) ne voient jamais les bornes.
+- Un pays par répertoire : publication et repli indépendants, pas de mélange ODbL / LO / CC BY
+  dans un même fichier.
 
-### R3 — Historique
-- R3.1 Année de l'archive dérivée de la date UTC (plus de `2026` en dur), repli sur l'année
-  précédente si l'archive de l'année n'existe pas encore (1er janvier).
-- R3.2 L'historique est **fusionné** dans le dernier historique publié (et non remplacé), pour
-  survivre au changement d'année ; les nouveaux points remplacent ceux de la même date.
-- R3.3 Un échec de l'historique ne bloque pas les prix (annotation, historique précédent gardé).
-  Exception (révisée après revue) : si l'historique publié ne peut pas être restauré, on ne
-  fusionne pas dans la copie du checkout et on ne déploie pas — sinon cette copie deviendrait le
-  « dernier publié » du run suivant (perte définitive au changement d'année).
-- R2.6 Un pays sans fichier de statut (script interrompu) bloque le déploiement.
+### B3 — Disponibilité (FR uniquement)
+- Par PDC, relevé le plus récent. Horodatage sans fuseau = Europe/Paris ; > 5 min dans le futur
+  = invalide ; plus vieux que **3 h** au moment de la génération = ignoré.
+- Statut d'un PDC : `hors_service` → hors service ; sinon `occupe`/`reserve` → occupé ;
+  `libre` → libre ; sinon inconnu.
+- `av = { f, o, x, u, t }` (libre, occupé, hors service, inconnu, `t` = relevé **le plus ancien**
+  retenu, ISO UTC) seulement si au moins un PDC de la station a un relevé retenu ; sinon pas
+  d'`av` → l'app affiche « disponibilité non publiée ».
+- Fréquence = celle du robot (~2 h). L'app affiche l'âge du relevé ; au-delà de 6 h elle le
+  signale comme ancien. Aucun appel temps réel côté client.
 
-### R4 — Fermetures et ruptures (FR)
-- Station sans aucun prix : exclue (comportement réel du flux actuel).
-- `<fermeture type="D">` (définitive) déjà commencée, ou `type="T"` en cours : station exclue.
-- `<rupture>` en cours (sans `fin`, ou `fin` future) : carburant retiré de la station.
-- Ces balises sont absentes du flux au 30/11/2026 ; leur traitement suit le format documenté
-  (attributs `debut`/`fin`/`type`) et reste défensif.
+### B4 — Prix (FR uniquement ; jamais estimé)
+Liste blanche, tout le reste = « prix non publié par l'opérateur » :
+- texte avec **un seul nombre**, une devise explicite (`€`, `eur`, `euro(s)`, `cts`, `c€`,
+  `centimes`) et une unité `/kWh` ou `/min`, éventuellement précédé d'un libellé court
+  (`HPC`, `Charge rapide :`) ou suivi de `TTC` / `pour les non-abonnés` ;
+- JSON structuré `{"fixedPrice":0,"energyPrice":x,"matrix":[],"hasDynamicTarif":false,…}` :
+  **rejeté** (HT/TTC non précisé) ;
+- rejetés : `HT`, URL, `Payant`, `TRUE`, nombre sans devise (`0.39`, `0,38 /kWh`), plusieurs
+  montants (`2€ + 0.72€/kWh`, grilles horaires), texte générique.
+- Bornes : 0,10–1,20 €/kWh ; 0,02–1,50 €/min.
+- Tous les PDC rapides tarifés d'une station doivent donner le même prix, sinon rejet.
+- Date = `date_maj` la plus récente des PDC concernés ; prix ignoré si `date_maj` a plus de
+  **365 jours**. Source affichée : « déclaré par l'opérateur — base nationale IRVE ».
+- Tesla (FR et ES) : jamais de prix, « prix dans l'appli Tesla ».
+- ES et PT : « prix non publié par l'opérateur » (rien dans les flux ouverts retenus).
+- `gratuit=true` n'est pas affiché comme prix (champ peu fiable, non vérifié).
 
-### R5 — Tests, CI, Node
-- `node --test` sur des fixtures réduites des vrais flux, sans nouvelle dépendance ;
-  `npm test` dans `apps/web/package.json`.
-- Cas obligatoires : prix manquant, station fermée, autoroute FR `pop="A"`, autoroute PT
-  `Auto-estrada`, parcelle espagnole ≠ autoroute, ruptures, 406 Overpass, pays rejeté.
-- Nouveau workflow `ci.yml` : lint, test, build (`tsc -b` = typecheck) sur PR et push `main`.
-- Workflows web sur Node 24 et actions `node24`.
+### B5 — Robot : ne jamais bloquer les carburants
+- Script `scripts/process-ev.mjs`, après les étapes carburants, `continue-on-error: true`, dans
+  `update-data.yml` **et** `deploy.yml` (sinon un push publierait un site sans bornes).
+- Par pays : produire → valider → remplacer le répertoire atomiquement ; en cas d'échec,
+  récupérer la publication en ligne du pays (`ev/{CC}/index.json` + tuiles) ; si elle n'existe
+  pas, le pays est absent (statut `missing`). Toujours exit 0, annotation `::warning::`.
+- Garde-fous par pays : plancher (FR 6 000, ES 3 000, PT 600 stations), ±40 % du précédent
+  publié, ids uniques, tuile ≤ 600 Ko (sinon avertissement).
+- Échéance par pays : FR 12 min, ES 8 min, PT 6 min. PT réutilise la publication en ligne si elle
+  a < 20 h.
+- `--check-sources` signale les pays bornes en échec en avertissement seulement.
 
-### R6 — Fraîcheur honnête
-- `workflow_dispatch` conservé ; `concurrency.cancel-in-progress: false` sur **les deux**
-  workflows du groupe `pages` (c'est le run entrant qui décide d'annuler l'autre).
-- Textes « toutes les 2 h » → « environ toutes les 2 h » (4 locales, READMEs, commentaires).
-- L'heure affichée vient de `meta.json` ; un pays en retard est signalé dans les Réglages.
+### B6 — App
+- Couche désactivée par défaut ; état et filtres persistés (`localStorage`) comme les autres
+  filtres. Aucun téléchargement bornes tant que la couche est éteinte ; le code de la couche est
+  chargé à la demande (`React.lazy`).
+- Bornes dans le rayon de recherche courant (comme les carburants), cluster **séparé** du cluster
+  carburants.
+- Filtres : réseau Tous / Tesla / Autres ; puissance ≥ 50, ≥ 150, ≥ 250 kW.
+- Fiche borne : nom, opérateur, adresse, distance, puissance max, nb de points, prises,
+  horaires, accès, disponibilité (ou « non publiée »), prix (ou message B4), source + licence,
+  itinéraire.
+- Attributions : sur la carte quand la couche est active, et dans Réglages › Sources.
+- Tous les textes via `src/i18n/messages.ts` (4 locales).
 
 ## Commandes
 
 ```
 cd apps/web
-npm test          # node --test "scripts/test/*.test.mjs"
-npm run lint      # eslint . (inclut désormais scripts/**/*.mjs)
-npm run build     # tsc -b && vite build
+npm test && npm run lint && npm run build
+FUEL_DATA_DIR=/tmp/x FUEL_LIVE_BASE_URL= node scripts/process-ev.mjs   # local, sans repli en ligne
 ```
-
-Variables : `FUEL_DATA_DIR` (sortie, défaut `public/data`), `FUEL_PIPELINE_DIR` (état et
-préparation, défaut `.pipeline/`), `FUEL_LIVE_BASE_URL` (dernier publié ; vide = désactivé).
-
-## Structure
-
-```
-apps/web/scripts/
-  process-data.mjs, process-data-iberia.mjs,      CLI minces
-  generate-history*.mjs, finalize-meta.mjs
-  lib/        fonctions pures + E/S (http, france, iberia, overpass, validate, publish, history, meta, unzip)
-  test/       *.test.mjs + fixtures/ (extraits des vrais flux du 30/11/2026)
-```
+Variables : celles du pipeline (`FUEL_DATA_DIR`, `FUEL_PIPELINE_DIR`, `FUEL_LIVE_BASE_URL`) +
+`EV_COUNTRIES` (ex. `FR,ES`, défaut les trois).
 
 ## Limites
-- Toujours : tests verts avant commit, aucune donnée générée commitée.
-- Demander d'abord : nouvelle dépendance (aucune ajoutée).
-- Jamais : toucher `apps/android`, pousser, déclencher un workflow, appeler l'API GitHub.
+- Toujours : tests verts avant commit, aucune donnée générée commitée (`public/data/ev/` ignoré).
+- Jamais : toucher `apps/android`, pousser, appeler l'API GitHub, nouvelle dépendance.
 
 ## Critères de succès
 1. `npm test`, `npm run lint`, `npm run build` verts.
-2. Test « 406 Overpass » : pas de relance, cache réutilisé, pas d'exception.
-3. Test « pays rejeté » : les fichiers précédents du pays restent en place, bbox conservée,
-   statut `stale`, `meta.lastUpdate` = date du précédent.
-4. Test « PARCELA A-1 » : pas d'autoroute.
-5. Les workflows contiennent `workflow_dispatch`, `cancel-in-progress: false`, `node-version: '24'`.
+2. Tests : parseur CSV (guillemets, retours ligne), tarifs (positifs et négatifs réels), fuseau
+   Paris, regroupement / doublons, W→kW, DATEX ES, OSM PT, repli « dernier publié », panne
+   d'une source sans exception.
+3. Run local réel des trois pays : volumes et parts (disponibilité, prix) lus dans
+   `ev/meta.json`.
+4. Captures 375 et 1280 : carte avec bornes, fiche Tesla, fiche avec prix, fiche sans prix.
 
 ## Hypothèses (mode headless, option la plus réversible)
-- H1 Le « dernier bon fichier » est celui **publié en ligne**, pas celui du dépôt (périmé).
-- H2 `meta.lastUpdate` = plus ancien des pays (honnête mais pessimiste si un pays reste en panne).
-- H3 Un échec d'historique ou de marques = annotation, pas run rouge ; un échec de pays = run rouge.
-  Données de repli non vérifiables (checkout, statut manquant) = pas de déploiement.
-- H4 Seuils (planchers, ±20 %, 2 %, bornes de prix) choisis d'après les volumes du 30/11/2026.
+- H1 Version dédoublonnée du PAN plutôt que le fichier data.gouv (même base, meilleure qualité).
+- H2 Horodatage sans fuseau = heure de Paris (preuve : valeurs « futures » sinon).
+- H3 Seuil de fraîcheur 3 h à la génération, 6 h d'affichage « ancien » côté app.
+- H4 Prix sans mention de taxe = TTC (affichage consommateur obligatoire en France) ; prix « HT »
+  rejeté plutôt que converti.
+- H5 Bornes limitées au rayon de recherche, comme les carburants (pas de chargement au
+  déplacement de la carte).
+- H6 Téléchargement complet du statique FR à chaque run (~130 Mo, CDN) : simple, dette notée.
