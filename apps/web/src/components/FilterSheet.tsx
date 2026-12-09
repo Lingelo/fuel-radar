@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { FUEL_LABELS, FUEL_TYPES, type FuelType } from '../types';
+import { FUEL_LABELS, FUEL_TYPES, type EvMinKw, type EvNetwork, type FuelType } from '../types';
 import { useFilters } from '../state/FiltersContext';
+import { useEv } from '../state/EvContext';
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
 
@@ -39,6 +40,10 @@ export function FilterSheet({ open, onClose }: Props) {
   const [localSort, setLocalSort] = useState(f.sortBy);
   const [localBrands, setLocalBrands] = useState<Set<string>>(new Set(f.selectedBrands));
   const [localH24, setLocalH24] = useState(f.openH24Only);
+  const ev = useEv();
+  const [localEv, setLocalEv] = useState(ev.enabled);
+  const [localNetwork, setLocalNetwork] = useState<EvNetwork>(ev.network);
+  const [localMinKw, setLocalMinKw] = useState<EvMinKw>(ev.minKw);
 
   if (!open) return null;
 
@@ -48,6 +53,9 @@ export function FilterSheet({ open, onClose }: Props) {
     f.setSortBy(localSort);
     f.setSelectedBrands(localBrands);
     f.setOpenH24Only(localH24);
+    ev.setEnabled(localEv);
+    ev.setNetwork(localNetwork);
+    ev.setMinKw(localMinKw);
     onClose();
   };
 
@@ -57,7 +65,16 @@ export function FilterSheet({ open, onClose }: Props) {
     setLocalSort('price');
     setLocalBrands(new Set());
     setLocalH24(false);
+    setLocalEv(false);
+    setLocalNetwork('all');
+    setLocalMinKw(50);
   };
+
+  const segment = (active: boolean) =>
+    [
+      'px-4 py-2 rounded-full text-label-caps font-bold tracking-wider transition-colors border disabled:opacity-50',
+      active ? 'bg-secondary text-on-secondary border-secondary' : 'bg-surface-container-low text-on-surface border-outline',
+    ].join(' ');
 
   const toggleBrand = (b: string) => {
     setLocalBrands((s) => {
@@ -176,6 +193,46 @@ export function FilterSheet({ open, onClose }: Props) {
                 className="w-5 h-5 accent-secondary mt-1 shrink-0"
               />
             </label>
+          </section>
+
+          {/* Charging layer */}
+          <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant">
+            <h2 className="text-headline-md font-semibold text-on-surface mb-sm flex items-center gap-2">
+              <Icon name="bolt" size={20} className="text-tertiary" filled />
+              {t('ev.layerTitle')}
+            </h2>
+            <label className="flex items-start justify-between gap-3 p-2 cursor-pointer">
+              <div className="min-w-0 flex-1">
+                <div className="text-body-lg text-on-surface">{t('ev.show')}</div>
+                <div className="text-body-sm text-on-surface-variant">{t('ev.layerDesc')}</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={localEv}
+                onChange={(e) => setLocalEv(e.target.checked)}
+                className="w-5 h-5 accent-secondary mt-1 shrink-0"
+              />
+            </label>
+            <fieldset className="p-2" disabled={!localEv}>
+              <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.network')}</legend>
+              <div className="flex flex-wrap gap-2">
+                {(['all', 'tesla', 'others'] as const).map((n) => (
+                  <button key={n} type="button" onClick={() => setLocalNetwork(n)} className={segment(localNetwork === n)} aria-pressed={localNetwork === n}>
+                    {t(n === 'all' ? 'ev.networkAll' : n === 'tesla' ? 'ev.networkTesla' : 'ev.networkOthers')}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="p-2" disabled={!localEv}>
+              <legend className="text-body-sm text-on-surface-variant mb-1.5">{t('ev.minPower')}</legend>
+              <div className="flex flex-wrap gap-2">
+                {([50, 150, 250] as const).map((kw) => (
+                  <button key={kw} type="button" onClick={() => setLocalMinKw(kw)} className={segment(localMinKw === kw)} aria-pressed={localMinKw === kw}>
+                    ≥ {kw} kW
+                  </button>
+                ))}
+              </div>
+            </fieldset>
           </section>
 
           {/* Search Radius */}

@@ -1,0 +1,128 @@
+import { boundingBox } from './department';
+import { findOverlappingDepts } from './deptIndex';
+import type { CountryCode, EvMeta, EvMinKw, EvNetwork, EvSource, EvStation } from '../types';
+
+const BASE = import.meta.env.BASE_URL;
+const NO_CACHE: RequestInit = { cache: 'no-cache' };
+
+/** Readings older than this are shown as old (the robot runs about every 2 h). */
+export const EV_READING_OLD_MS = 6 * 3600_000;
+
+/*
+ * Same caching policy as lib/data.ts: a generation counter instead of a
+ * clear, and the last good copy is served when the network fails. Nothing
+ * here runs until the user turns the charging layer on.
+ */
+let gen = 0;
+let metaPromise: Promise<EvMeta | null> | null = null;
+let lastMeta: EvMeta | null = null;
+const tileCache = new Map<string, { gen: number; data: EvStation[] }>();
+
+export function invalidateEv(): void {
+  gen += 1;
+  metaPromise = null;
+}
+
+async function fetchJson<T>(path: string): Promise<T | null> {
+  const res = await fetch(`${BASE}data/ev/${path}`, NO_CACHE);
+  if (!res.ok) return null;
+  if (!(res.headers.get('content-type') ?? '').includes('json')) return null;
+  return (await res.json()) as T;
+}
+
+export function fetchEvMeta(): Promise<EvMeta | null> {
+  if (!metaPromise) {
+    metaPromise = fetchJson<EvMeta>('meta.json')
+      .then((m) => (lastMeta = m && m.countries ? m : lastMeta))
+      .catch(() => {
+        metaPromise = null;
+        return lastMeta;
+      });
+  }
+  return metaPromise;
+}
+
+async function fetchTile(country: CountryCode, key: string): Promise<EvStation[]> {
+  const id = `${country}/${key}`;
+  const hit = tileCache.get(id);
+  if (hit && hit.gen === gen) return hit.data;
+  try {
+    const data = (await fetchJson<EvStation[]>(`${country}/${key}.json`)) ?? [];
+    tileCache.set(id, { gen, data });
+    return data;
+  } catch {
+    return hit?.data ?? [];
+  }
+}
+
+/** Tiles (per country) whose station bbox overlaps the search circle. */
+export function tilesAround(meta: EvMeta, lat: number, lng: number, radiusKm: number): [CountryCode, string][] {
+  const target = boundingBox(lat, lng, radiusKm);
+  const out: [CountryCode, string][] = [];
+  for (const [country, m] of Object.entries(meta.countries) as [CountryCode, EvMeta['countries'][CountryCode]][]) {
+    if (!m?.tiles) continue;
+    for (const key of findOverlappingDepts(m.tiles, target)) out.push([country, key]);
+  }
+  return out;
+}
+
+export async function fetchEvAround(lat: number, lng: number, radiusKm: number): Promise<{ meta: EvMeta | null; stations: EvStation[] }> {
+  const meta = await fetchEvMeta();
+  if (!meta) return { meta: null, stations: [] };
+  const lists = await Promise.all(tilesAround(meta, lat, lng, radiusKm).map(([c, k]) => fetchTile(c, k)));
+  return { meta, stations: lists.flat() };
+}
+
+export function matchesEvFilters(s: EvStation, network: EvNetwork, minKw: EvMinKw): boolean {
+  if (s.kw < minKw) return false;
+  if (network === 'tesla') return s.tesla === true;
+  if (network === 'others') return s.tesla !== true;
+  return true;
+}
+
+export function evCountryOf(s: EvStation): CountryCode {
+  const c = s.id.slice(0, 2);
+  return c === 'ES' || c === 'PT' ? c : 'FR';
+}
+
+export function evSourceOf(meta: EvMeta | null, s: EvStation): EvSource | null {
+  return meta?.countries[evCountryOf(s)]?.source ?? null;
+}
+
+const SHORT_SOURCE: Record<CountryCode, string> = { FR: 'IRVE', ES: 'DGT/MITERD', PT: '© OpenStreetMap contributors' };
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Map attribution while the layer is shown: one link + licence per published country. */
+export function evAttributionHtml(meta: EvMeta | null, prefix: string): string {
+  if (!meta) return '';
+  const parts = (['FR', 'ES', 'PT'] as const)
+    .map((c) => meta.countries[c])
+    .filter((m): m is NonNullable<typeof m> => !!m && m.status !== 'missing' && !!m.source)
+    .map((m) => `<a href="${escapeHtml(m.source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(SHORT_SOURCE[m.country] ?? m.source.name)}</a> (<a href="${escapeHtml(m.source.licenceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.source.licence)}</a>)`);
+  return parts.length ? `${escapeHtml(prefix)} ${parts.join(' · ')}` : '';
+}
+
+/** Price with as many decimals as published (2 to 4), never rounded away. */
+export function formatEvPrice(v: number, localeTag: string): string {
+  return new Intl.NumberFormat(localeTag, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v);
+}
+
+/** Power tier colour shared by pins and the station card. */
+export function evColor(s: Pick<EvStation, 'kw' | 'tesla'>): string {
+  if (s.tesla) return '#e31937';
+  if (s.kw >= 250) return '#a855f7';
+  if (s.kw >= 150) return '#14b8a6';
+  return '#3b82f6';
+}
+
+/** 'free' | 'busy' | 'down' | null (not published) — for the pin dot. */
+export function evAvailabilityLevel(s: EvStation): 'free' | 'busy' | 'down' | null {
+  if (!s.av) return null;
+  if (s.av.f > 0) return 'free';
+  if (s.av.o > 0) return 'busy';
+  if (s.av.x > 0) return 'down';
+  return null;
+}

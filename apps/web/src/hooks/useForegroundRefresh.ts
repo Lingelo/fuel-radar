@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { invalidateHistory, invalidateStations } from '../lib/data';
+import { invalidateEv } from '../lib/ev';
 
 /** Hidden for at least this long → refresh when the app comes back. */
 const STALE_AFTER_HIDDEN_MS = 60_000;
@@ -23,6 +24,7 @@ function refresh() {
   lastRefresh = Date.now();
   invalidateStations();
   invalidateHistory();
+  invalidateEv();
   version += 1;
   listeners.forEach((l) => l());
 }
