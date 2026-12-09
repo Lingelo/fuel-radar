@@ -159,3 +159,45 @@ Variables : celles du pipeline (`FUEL_DATA_DIR`, `FUEL_PIPELINE_DIR`, `FUEL_LIVE
 - H5 Bornes limitées au rayon de recherche, comme les carburants (pas de chargement au
   déplacement de la carte).
 - H6 Téléchargement complet du statique FR à chaque run (~130 Mo, CDN) : simple, dette notée.
+
+## v2 — retouches PR #47 (portes SPEC et PLAN validées d'avance par Angelo)
+
+Remplace B5 (robot) et complète B6 (app). Le reste de la spec est inchangé.
+
+### B7 — Robot bornes séparé des carburants
+- Workflow dédié `update-ev.yml` ; les workflows carburants ne lancent plus `process-ev.mjs`
+  (plafond du job carburants revenu à 90 min).
+- Liste statique (FR IRVE statique + dynamique, ES DATEX II, PT OSM) **une fois par jour** à
+  heure creuse, et à la demande (`workflow_dispatch`, input `mode`).
+- Disponibilité FR **toutes les ~2 h** (`--mode=availability`) : ne télécharge que l'IRVE dynamique
+  (~10 Mo), recalcule `av` de toutes les stations FR à partir des fichiers publiés et de
+  `ev/FR/points.json` (station → points de charge, non lu par l'app). Une station sans relevé
+  récent perd son `av`. `lastUpdate` reste la date du statique.
+- Auto-réparation : correspondance absente ou statique de plus de 26 h → statique complet.
+- Pages publie un site complet : le job `deploy` du workflow bornes repart du **dernier artefact
+  Pages** (site tel que publié, carburants compris), remplace `data/ev`, contrôle la publication
+  carburants (`checkPublication`) puis déploie. Pas de base trouvée → pas de déploiement.
+- Les workflows carburants reportent `data/ev` depuis ce même artefact (repli : miroir du site en
+  ligne), sinon un déploiement carburants effacerait la couche.
+- Concurrence : verrou `pages` au niveau des jobs qui déploient (les runs sautés par la fraîcheur
+  n'entrent plus dans la file) ; verrou `ev-data` sur le workflow bornes (jamais deux productions
+  bornes en même temps). Aucune donnée bornes commitée (tuiles FR réécrites toutes les 2 h).
+- Échec d'une source ou du dynamique : rien n'est déployé ou les anciens fichiers du pays sont
+  gardés ; jamais d'effet sur les carburants.
+
+### B8 — Filtres v2 (section Bornes des Filtres)
+- Opérateur : liste des enseignes présentes dans le rayon, triée par nombre de stations, choix
+  multiple ; noms normalisés (casse, accents, variantes connues : Tesla, Ionity, Electra, Fastned,
+  TotalEnergies, Allego, Izivia, Engie Vianeo, Power Dot, Lidl, Leclerc, Iberdrola, Endesa,
+  Zunder, Wenea, Repsol, Galp, EDP, Prio…). Une enseigne choisie mais absente du rayon reste
+  affichée pour pouvoir la retirer.
+- « Libre maintenant » : au moins un point libre dans un relevé de moins de 3 h au moment de
+  l'affichage ; les stations sans disponibilité publiée sont masquées (texte d'aide). Désactivé et
+  expliqué quand aucune station du rayon ne publie sa disponibilité.
+- Prises : CCS, CHAdeMO, Type 2 ; une station passe si elle a au moins une prise choisie.
+
+### B9 — Mobile et superposition
+- La bascule « ⚡ » est la première puce de la rangée mobile (visible sans défiler à 375 px).
+- Priorité claire : épingles carburants au-dessus ; épingles bornes dans un pane Leaflet inférieur,
+  en « drapeau » décalé en haut à droite du point réel (point visible), pour rester lisibles à côté
+  d'une station carburant au même endroit.

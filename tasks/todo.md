@@ -10,3 +10,10 @@
 - [x] T6 lint / test / build, captures 375 et 1280, relecture (corrections : attribution par pays, « Tesla · Tesla », textes et horaires IRVE nettoyés)
 
 Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % avec disponibilité, ~3 % avec prix fiable), ES 5 342, PT 2 406.
+
+## v2 — retouches PR #47 (portes validées d'avance par Angelo)
+
+- [ ] V1 Robot bornes séparé (statique quotidien, disponibilité 2 h, report dans les carburants)
+- [ ] V2 Filtres opérateur / libre maintenant / prises
+- [ ] V3 Mobile : puce ⚡ visible, épingles sans masquage
+- [ ] V4 Run réel, captures v2 375/1280, corrections, docs, fond de carte vérifié

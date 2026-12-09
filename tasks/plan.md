@@ -38,3 +38,27 @@
 | Régression carte carburants | cluster séparé, chargement lazy, aucune requête couche éteinte |
 | Première publication sans repli en ligne | pays `missing`, jamais bloquant |
 | Taille mobile | clés courtes, tuiles 1° par pays, alerte > 600 Ko |
+
+## v2 — retouches PR #47 (portes validées d'avance par Angelo)
+
+```
+ update-ev.yml (nouveau)                         update-data.yml / deploy.yml
+ ┌──────────┐  ┌──────────────────────┐  ┌───────────────────────────┐     ┌──────────────────────────┐
+ │ plan     │→ │ produce (sans verrou)│→ │ deploy (verrou pages)     │     │ carburants (inchangés)   │
+ │ mode :   │  │ base = dernier       │  │ base = dernier artefact   │     │ + report data/ev depuis  │
+ │ static / │  │ artefact Pages       │  │ data/ev ← produce         │     │   le dernier artefact    │
+ │ avail. / │  │ process-ev --mode    │  │ checkPublication          │     │ verrou pages au job      │
+ │ skip     │  │ → artefact ev-data   │  │ → deploy-pages            │     │ plafond 90 min           │
+ └──────────┘  └──────────────────────┘  └───────────────────────────┘     └──────────────────────────┘
+```
+
+- V1 Robot : `--mode=availability` + `points.json` + tests ; `check-site.mjs`, `carry-ev.sh`,
+  `last-pages-site.sh` ; `update-ev.yml` ; carburants nettoyés (étape retirée, report ajouté,
+  90 min, verrou au job, rétention 7 j).
+- V2 Filtres : normalisation des opérateurs (module sans import, testé par `node --test`),
+  « libre maintenant », prises ; i18n 4 langues.
+- V3 Mobile : puce ⚡ en tête, pane bornes sous les carburants, épingle « drapeau ».
+- V4 Run réel (statique puis disponibilité seule), captures `v2-*` 375/1280, corrections, docs.
+
+Risques v2 : comportements Actions non exécutables en local (artefact d'un autre run, file
+`pages`) ; artefact Pages expiré (rétention 7 j) → report impossible, repli miroir en ligne.
