@@ -1,0 +1,917 @@
+<?xml version="1.0" encoding="UTF-8"?><d2:payload xmlns:d2="http://datex2.eu/schema/3/d2Payload" xsi:type="egi:EnergyInfrastructureTablePublication" lang="es" modelBaseVersion="3" xmlns:com="http://datex2.eu/schema/3/common" xmlns:loc="http://datex2.eu/schema/3/locationReferencing" xmlns:roa="http://datex2.eu/schema/3/roadTrafficData" xmlns:egi="http://datex2.eu/schema/3/energyInfrastructure" xmlns:prk="http://datex2.eu/schema/3/parking" xmlns:comx="http://datex2.eu/schema/3/commonExtension" xmlns:fac="http://datex2.eu/schema/3/facilities" xmlns:locx="http://datex2.eu/schema/3/locationExtension" xmlns:vms="http://datex2.eu/schema/3/vms" xmlns:sit="http://datex2.eu/schema/3/situation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <com:feedDescription>
+        <com:values>
+            <com:value lang="es">Publicación de electrolineras</com:value>
+        </com:values>
+    </com:feedDescription>
+    <com:publicationTime>2026-12-09T10:16:39.864+01:00</com:publicationTime>
+    <com:publicationCreator>
+        <com:country>ES</com:country>
+        <com:nationalIdentifier>dgt</com:nationalIdentifier>
+    </com:publicationCreator>
+    <egi:headerInformation>
+        <com:informationStatus>real</com:informationStatus>
+    </egi:headerInformation>
+    <egi:energyInfrastructureTable id="ELECTROLINERAS" version="20261209">
+        <egi:energyInfrastructureSite id="2024006380" version="">
+            <fac:name>
+                <com:values>
+                    <com:value lang="es">L´Aldea, Spain</com:value>
+                </com:values>
+            </fac:name>
+            <fac:lastUpdated>2024-10-22T11:17:56.000+02:00</fac:lastUpdated>
+            <fac:accessibility xsi:nil="true"/>
+            <fac:operatingHours xsi:type="fac:OperatingHoursSpecification" id="24/7" version="">
+                <fac:label>Lunes (00:00 - 23:59) Martes (00:00 - 23:59) Sabado (00:00 - 23:59) Miercoles (00:00 - 23:59) Jueves (00:00 - 23:59) Viernes (00:00 - 23:59) Domingo (00:00 - 23:59) </fac:label>
+                <fac:overallPeriod>
+                    <com:overallStartTime>2023-01-01T00:00:00.000+01:00</com:overallStartTime>
+                </fac:overallPeriod>
+            </fac:operatingHours>
+            <fac:locationReference xsi:type="loc:PointLocation">
+                <loc:_locationReferenceExtension>
+                    <loc:facilityLocation>
+                        <locx:address>
+                            <locx:postcode>43896</locx:postcode>
+                            <locx:addressLine order="1">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Dirección: Nacional  235, Km 11,5</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="2">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Municipio: Aldea, L'</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="3">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Provincia: Tarragona</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="4">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Comunidad Autónoma: Cataluña</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                        </locx:address>
+                    </loc:facilityLocation>
+                </loc:_locationReferenceExtension>
+                <loc:coordinatesForDisplay>
+                    <loc:latitude>40.75304</loc:latitude>
+                    <loc:longitude>0.607524</loc:longitude>
+                </loc:coordinatesForDisplay>
+            </fac:locationReference>
+            <fac:operator xsi:type="fac:OrganisationSpecification" id="ES*TSL" version="">
+                <fac:name>
+                    <com:values>
+                        <com:value lang="es">Tesla Spain SLU</com:value>
+                    </com:values>
+                </fac:name>
+                <fac:organisationUnit/>
+            </fac:operator>
+            <egi:typeOfSite>openSpace</egi:typeOfSite>
+            <egi:energyInfrastructureStation id="2024006380_1" version="">
+                <egi:authenticationAndIdentificationMethods>nfc</egi:authenticationAndIdentificationMethods>
+                <egi:authenticationAndIdentificationMethods>apps</egi:authenticationAndIdentificationMethods>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043708PR00015845" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOM</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043709PR00015846" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1TO</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043710PR00015847" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1ZB</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043711PR00015848" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MO8</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043712PR00015849" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOA</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043713PR00015850" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOC</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043714PR00015851" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOK</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043715PR00015852" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOE</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043716PR00015853" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOG</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043717PR00015854" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E002MOI</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>150000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>464.0</egi:voltage>
+                        <egi:maximumCurrent>400.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043718PR00015855" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1Z9</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043719PR00015856" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1Z7</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043720PR00015857" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1TT</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043721PR00015858" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1TX</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043722PR00015859" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1U1</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000043723PR00015860" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*TSL*E0CD1Z5</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>250000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>470.0</egi:voltage>
+                        <egi:maximumCurrent>780.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+            </egi:energyInfrastructureStation>
+        </egi:energyInfrastructureSite>
+        <egi:energyInfrastructureSite id="2023002088" version="">
+            <fac:name>
+                <com:values>
+                    <com:value lang="es">Centro Porsche Baleares CP2</com:value>
+                </com:values>
+            </fac:name>
+            <fac:lastUpdated>2023-11-21T11:39:04.000+01:00</fac:lastUpdated>
+            <fac:accessibility xsi:nil="true"/>
+            <fac:operatingHours xsi:type="fac:OperatingHoursSpecification" id="Horario habitual" version="">
+                <fac:label>Jueves (08:30 - 17:30) Lunes (00:00 - 23:59) Martes (08:30 - 17:30) Miercoles (08:30 - 17:30) Viernes (08:30 - 17:30) Sabado (08:30 - 17:30) Domingo (00:00 - 23:59) </fac:label>
+                <fac:overallPeriod>
+                    <com:overallStartTime>2023-01-01T00:00:00.000+01:00</com:overallStartTime>
+                </fac:overallPeriod>
+            </fac:operatingHours>
+            <fac:locationReference xsi:type="loc:PointLocation">
+                <loc:_locationReferenceExtension>
+                    <loc:facilityLocation>
+                        <locx:address>
+                            <locx:postcode>7011</locx:postcode>
+                            <locx:addressLine order="1">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Dirección: Camí dels Reis 166</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="2">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Municipio: Palma</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="3">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Provincia: Balears, Illes</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="4">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Comunidad Autónoma: Balears, Illes</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                        </locx:address>
+                    </loc:facilityLocation>
+                </loc:_locationReferenceExtension>
+                <loc:coordinatesForDisplay>
+                    <loc:latitude>39.5948</loc:latitude>
+                    <loc:longitude>2.63586</loc:longitude>
+                </loc:coordinatesForDisplay>
+            </fac:locationReference>
+            <fac:operator xsi:type="fac:OrganisationSpecification" id="ES*915" version="">
+                <fac:name>
+                    <com:values>
+                        <com:value lang="es">Motor Box Mallorca SL</com:value>
+                    </com:values>
+                </fac:name>
+                <fac:organisationUnit/>
+            </fac:operator>
+            <egi:typeOfSite>other</egi:typeOfSite>
+            <egi:energyInfrastructureStation id="2023002088_1" version="">
+                <egi:authenticationAndIdentificationMethods>rfid</egi:authenticationAndIdentificationMethods>
+                <egi:authenticationAndIdentificationMethods>apps</egi:authenticationAndIdentificationMethods>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20230000010507PR00000269" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*915*EES00025600000020000001</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>350000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>920.0</egi:voltage>
+                        <egi:maximumCurrent>348.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+            </egi:energyInfrastructureStation>
+        </egi:energyInfrastructureSite>
+        <egi:energyInfrastructureSite id="2024000021" version="">
+            <fac:name>
+                <com:values>
+                    <com:value lang="es">S-Reocin-001</com:value>
+                </com:values>
+            </fac:name>
+            <fac:lastUpdated>2024-01-31T15:04:19.000+01:00</fac:lastUpdated>
+            <fac:accessibility xsi:nil="true"/>
+            <fac:operatingHours xsi:type="fac:OperatingHoursSpecification" id="24/7" version="">
+                <fac:label>Martes (00:00 - 23:59) Viernes (00:00 - 23:59) Lunes (00:00 - 23:59) Miercoles (00:00 - 23:59) Jueves (00:00 - 23:59) Sabado (00:00 - 23:59) Domingo (00:00 - 23:59) </fac:label>
+                <fac:overallPeriod>
+                    <com:overallStartTime>2023-01-01T00:00:00.000+01:00</com:overallStartTime>
+                </fac:overallPeriod>
+            </fac:operatingHours>
+            <fac:locationReference xsi:type="loc:PointLocation">
+                <loc:_locationReferenceExtension>
+                    <loc:facilityLocation>
+                        <locx:address>
+                            <locx:postcode>39538</locx:postcode>
+                            <locx:addressLine order="1">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Dirección: Cantabrico,234</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="2">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Municipio: Reocín</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="3">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Provincia: Cantabria</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="4">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Comunidad Autónoma: Cantabria</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                        </locx:address>
+                    </loc:facilityLocation>
+                </loc:_locationReferenceExtension>
+                <loc:coordinatesForDisplay>
+                    <loc:latitude>43.35543</loc:latitude>
+                    <loc:longitude>-4.09482</loc:longitude>
+                </loc:coordinatesForDisplay>
+            </fac:locationReference>
+            <fac:operator xsi:type="fac:OrganisationSpecification" id="ES*IBD" version="">
+                <fac:name>
+                    <com:values>
+                        <com:value lang="es">IBERDROLA CLIENTES S.A.U</com:value>
+                    </com:values>
+                </fac:name>
+                <fac:organisationUnit/>
+            </fac:operator>
+            <egi:typeOfSite>openSpace</egi:typeOfSite>
+            <egi:energyInfrastructureStation id="2024000021_1" version="">
+                <egi:authenticationAndIdentificationMethods>rfid</egi:authenticationAndIdentificationMethods>
+                <egi:authenticationAndIdentificationMethods>apps</egi:authenticationAndIdentificationMethods>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000020060PR00000063" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*IBD*E156649</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>100000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>920.0</egi:voltage>
+                        <egi:maximumCurrent>250.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000020061PR00000064" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*IBD*E156652</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode3AC3p</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>22000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>0.0</egi:voltage>
+                        <egi:maximumCurrent>0.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000020062PR00000065" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*IBD*E156653</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>chademo</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>50000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>0.0</egi:voltage>
+                        <egi:maximumCurrent>0.0</egi:maximumCurrent>
+                    </egi:connector>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>100000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>0.0</egi:voltage>
+                        <egi:maximumCurrent>0.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000020063PR00000066" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*IBD*E156669</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>100000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>920.0</egi:voltage>
+                        <egi:maximumCurrent>250.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+            </egi:energyInfrastructureStation>
+        </egi:energyInfrastructureSite>
+        <egi:energyInfrastructureSite id="2024000005" version="">
+            <fac:name>
+                <com:values>
+                    <com:value lang="es">T-Reus-008</com:value>
+                </com:values>
+            </fac:name>
+            <fac:lastUpdated>2024-01-31T15:04:19.000+01:00</fac:lastUpdated>
+            <fac:accessibility xsi:nil="true"/>
+            <fac:operatingHours xsi:type="fac:OperatingHoursSpecification" id="24/7" version="">
+                <fac:label>Martes (00:00 - 23:59) Lunes (00:00 - 23:59) Miercoles (00:00 - 23:59) Sabado (00:00 - 23:59) Viernes (00:00 - 23:59) Domingo (00:00 - 23:59) Jueves (00:00 - 23:59) </fac:label>
+                <fac:overallPeriod>
+                    <com:overallStartTime>2023-01-01T00:00:00.000+01:00</com:overallStartTime>
+                </fac:overallPeriod>
+            </fac:operatingHours>
+            <fac:locationReference xsi:type="loc:PointLocation">
+                <loc:_locationReferenceExtension>
+                    <loc:facilityLocation>
+                        <locx:address>
+                            <locx:postcode>43206</locx:postcode>
+                            <locx:addressLine order="1">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Dirección: Paisos Catalans,9</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="2">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Municipio: Reus</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="3">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Provincia: Tarragona</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="4">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Comunidad Autónoma: Cataluña</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                        </locx:address>
+                    </loc:facilityLocation>
+                </loc:_locationReferenceExtension>
+                <loc:coordinatesForDisplay>
+                    <loc:latitude>41.157394</loc:latitude>
+                    <loc:longitude>1.096187</loc:longitude>
+                </loc:coordinatesForDisplay>
+            </fac:locationReference>
+            <fac:operator xsi:type="fac:OrganisationSpecification" id="ES*IBD" version="">
+                <fac:name>
+                    <com:values>
+                        <com:value lang="es">IBERDROLA CLIENTES S.A.U</com:value>
+                    </com:values>
+                </fac:name>
+                <fac:organisationUnit/>
+            </fac:operator>
+            <egi:typeOfSite>openSpace</egi:typeOfSite>
+            <egi:energyInfrastructureStation id="2024000005_1" version="">
+                <egi:authenticationAndIdentificationMethods>rfid</egi:authenticationAndIdentificationMethods>
+                <egi:authenticationAndIdentificationMethods>apps</egi:authenticationAndIdentificationMethods>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000020007PR00000010" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*IBD*E164233</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode3AC3p</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>22000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>400.0</egi:voltage>
+                        <egi:maximumCurrent>32.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20240000020008PR00000011" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*IBD*E164234</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2</egi:connectorType>
+                        <egi:chargingMode>mode3AC3p</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>22000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>400.0</egi:voltage>
+                        <egi:maximumCurrent>32.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+            </egi:energyInfrastructureStation>
+        </egi:energyInfrastructureSite>
+        <egi:energyInfrastructureSite id="2023002773" version="">
+            <fac:name>
+                <com:values>
+                    <com:value lang="es">C6E06BCC21VJJGHAMC</com:value>
+                </com:values>
+            </fac:name>
+            <fac:lastUpdated>2025-04-23T09:35:26.000+02:00</fac:lastUpdated>
+            <fac:accessibility xsi:nil="true"/>
+            <fac:operatingHours xsi:type="fac:OperatingHoursSpecification" id="24/7" version="">
+                <fac:label>Miercoles (00:00 - 23:59) Martes (00:00 - 23:59) Sabado (00:00 - 23:59) Jueves (00:00 - 23:59) Viernes (00:00 - 23:59) Lunes (00:00 - 23:59) Domingo (00:00 - 23:59) </fac:label>
+                <fac:overallPeriod>
+                    <com:overallStartTime>2023-01-01T00:00:00.000+01:00</com:overallStartTime>
+                </fac:overallPeriod>
+            </fac:operatingHours>
+            <fac:locationReference xsi:type="loc:PointLocation">
+                <loc:_locationReferenceExtension>
+                    <loc:facilityLocation>
+                        <locx:address>
+                            <locx:postcode>28923</locx:postcode>
+                            <locx:addressLine order="1">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Dirección: B&amp;B Hotel Madrid Alcorcon - C. Industrias,</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="2">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Municipio: Alcorcón</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="3">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Provincia: Madrid</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="4">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Comunidad Autónoma: Madrid, Comunidad de</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                        </locx:address>
+                    </loc:facilityLocation>
+                </loc:_locationReferenceExtension>
+                <loc:coordinatesForDisplay>
+                    <loc:latitude>40.343353</loc:latitude>
+                    <loc:longitude>-3.809607</loc:longitude>
+                </loc:coordinatesForDisplay>
+            </fac:locationReference>
+            <fac:operator xsi:type="fac:OrganisationSpecification" id="ES*ESX" version="">
+                <fac:name>
+                    <com:values>
+                        <com:value lang="es">ENDESA X WAY, S.L.</com:value>
+                    </com:values>
+                </fac:name>
+                <fac:organisationUnit/>
+            </fac:operator>
+            <egi:typeOfSite>openSpace</egi:typeOfSite>
+            <egi:energyInfrastructureStation id="2023002773_1" version="">
+                <egi:authenticationAndIdentificationMethods>rfid</egi:authenticationAndIdentificationMethods>
+                <egi:authenticationAndIdentificationMethods>apps</egi:authenticationAndIdentificationMethods>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20230000014406PR00001623" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*ESX*EC6E06BCC21VJJGHAMC1</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>60000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>0.0</egi:voltage>
+                        <egi:maximumCurrent>0.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20230000014407PR00001624" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*ESX*EC6E06BCC21VJJGHAMC2</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>60000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>0.0</egi:voltage>
+                        <egi:maximumCurrent>0.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+            </egi:energyInfrastructureStation>
+        </egi:energyInfrastructureSite>
+        <egi:energyInfrastructureSite id="2023002118" version="">
+            <fac:name>
+                <com:values>
+                    <com:value lang="es">Centro Porsche Las Palmas CP 1</com:value>
+                </com:values>
+            </fac:name>
+            <fac:lastUpdated>2023-11-21T17:04:56.000+01:00</fac:lastUpdated>
+            <fac:accessibility xsi:nil="true"/>
+            <fac:operatingHours xsi:type="fac:OperatingHoursSpecification" id="Horario habitual" version="">
+                <fac:label>Jueves (08:00 - 20:00) Miercoles (08:00 - 20:00) Martes (08:00 - 20:00) Lunes (00:00 - 23:59) Viernes (08:00 - 20:00) Sabado (08:00 - 20:00) Domingo (00:00 - 23:59) </fac:label>
+                <fac:overallPeriod>
+                    <com:overallStartTime>2023-01-01T00:00:00.000+01:00</com:overallStartTime>
+                </fac:overallPeriod>
+            </fac:operatingHours>
+            <fac:locationReference xsi:type="loc:PointLocation">
+                <loc:_locationReferenceExtension>
+                    <loc:facilityLocation>
+                        <locx:address>
+                            <locx:postcode>35014</locx:postcode>
+                            <locx:addressLine order="1">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Dirección: C. Eufemiano Fuentes Cabrera 5</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="2">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Municipio: Palmas de Gran Canaria, Las</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="3">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Provincia: Palmas, Las</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                            <locx:addressLine order="4">
+                                <locx:type>generalTextLine</locx:type>
+                                <locx:text>
+                                    <com:values>
+                                        <com:value lang="es">Comunidad Autónoma: Canarias</com:value>
+                                    </com:values>
+                                </locx:text>
+                            </locx:addressLine>
+                        </locx:address>
+                    </loc:facilityLocation>
+                </loc:_locationReferenceExtension>
+                <loc:coordinatesForDisplay>
+                    <loc:latitude>28.0989</loc:latitude>
+                    <loc:longitude>-15.4373</loc:longitude>
+                </loc:coordinatesForDisplay>
+            </fac:locationReference>
+            <fac:operator xsi:type="fac:OrganisationSpecification" id="ES*919" version="">
+                <fac:name>
+                    <com:values>
+                        <com:value lang="es">Jarada Motor, S.L.</com:value>
+                    </com:values>
+                </fac:name>
+                <fac:organisationUnit/>
+            </fac:operator>
+            <egi:typeOfSite>other</egi:typeOfSite>
+            <egi:energyInfrastructureStation id="2023002118_1" version="">
+                <egi:authenticationAndIdentificationMethods>rfid</egi:authenticationAndIdentificationMethods>
+                <egi:authenticationAndIdentificationMethods>apps</egi:authenticationAndIdentificationMethods>
+                <egi:refillPoint xsi:type="egi:ElectricChargingPoint" id="COD20230000010519PR00000316" version="">
+                    <fac:name>
+                        <com:values>
+                            <com:value lang="es">ES*919*EES00038100000010000001</com:value>
+                        </com:values>
+                    </fac:name>
+                    <egi:connector>
+                        <egi:connectorType>iec62196T2COMBO</egi:connectorType>
+                        <egi:chargingMode>mode4DC</egi:chargingMode>
+                        <egi:connectorFormat>cableMode3</egi:connectorFormat>
+                        <egi:maxPowerAtSocket>320000.0</egi:maxPowerAtSocket>
+                        <egi:voltage>920.0</egi:voltage>
+                        <egi:maximumCurrent>174.0</egi:maximumCurrent>
+                    </egi:connector>
+                </egi:refillPoint>
+            </egi:energyInfrastructureStation>
+        </egi:energyInfrastructureSite>
+    </egi:energyInfrastructureTable>
+</d2:payload>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
@@ -25,7 +25,15 @@ import { StationPopover } from '../components/StationPopover';
 import { StationListItem } from '../components/StationListItem';
 import { InstallButton } from '../components/InstallButton';
 import { Icon } from '../components/Icon';
-import { FUEL_LABELS, FUEL_TYPES, type FuelType, type Station } from '../types';
+import { useEv } from '../state/EvContext';
+import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
+import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
+import { evNetworkLabelOfKey } from '../lib/evNetworks';
+import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type FuelType, type Station } from '../types';
+
+// Charging layer: code fetched only once the user turns the layer on.
+const EvLayer = lazy(() => import('../components/ev/EvLayer'));
+const EvStationCard = lazy(() => import('../components/ev/EvStationCard'));
 
 
 interface PricedStation {
@@ -446,8 +454,55 @@ export function MapScreen() {
   // `origin` pins the route to the user position it was computed from: when
   // the position object changes, the route silently expires (no effect needed).
   const [route, setRoute] = useState<
-    (RouteResult & { stationId: number; origin: typeof f.userLocation }) | null
+    (RouteResult & { stationId: number | string; origin: typeof f.userLocation }) | null
   >(null);
+
+  // Charging layer (off by default; no request while off).
+  const ev = useEv();
+  const evData = useNearbyEvStations();
+  const [evPopupId, setEvPopupId] = useState<string | null>(null);
+  // « Libre maintenant » only applies where recent availability exists: in
+  // ES/PT (never published) or when every reading is too old (robot late), it
+  // would hide every charger, so it is ignored and the filter sheet says why.
+  // Evaluated against the load time, not the render time.
+  const evFreeNow = useMemo(() => evFreeNowState(evData.stations, evData.loadedAt), [evData.stations, evData.loadedAt]);
+  const evFilters = useMemo(
+    () => ({
+      network: ev.network,
+      minKw: ev.minKw,
+      operators: ev.operators,
+      connectors: ev.connectors,
+      freeNow: ev.freeNow && evFreeNow === 'ok',
+    }),
+    [ev.network, ev.minKw, ev.operators, ev.connectors, ev.freeNow, evFreeNow],
+  );
+  const evVisible = useMemo(
+    () => (ev.enabled ? evData.stations.filter((s) => matchesEvFilters(s, evFilters, evData.loadedAt)) : []),
+    [ev.enabled, evFilters, evData.stations, evData.loadedAt],
+  );
+  // Active EV filters, quoted by the « no charger » toast.
+  const evFilterSummary = useMemo(() => {
+    const parts = [`≥ ${evFilters.minKw} kW`];
+    if (evFilters.network !== 'all') parts.push(t(evFilters.network === 'tesla' ? 'ev.networkTesla' : 'ev.networkOthers'));
+    if (evFilters.operators.length > 0) parts.push(evFilters.operators.map(evNetworkLabelOfKey).join(', '));
+    if (evFilters.connectors.length > 0) parts.push(evFilters.connectors.map((c) => EV_CONNECTOR_LABEL[c]).join(', '));
+    if (evFilters.freeNow) parts.push(t('ev.freeNow').toLowerCase());
+    return parts.join(' · ');
+  }, [evFilters, t]);
+  const evPopup = evPopupId ? evVisible.find((s) => s.id === evPopupId) ?? null : null;
+  // Joined string key: the attribution only changes when the set of countries does.
+  const evCountriesKey = useMemo(
+    () => [...new Set(evData.stations.map(evCountryOf))].sort().join(','),
+    [evData.stations],
+  );
+  const evAttribution = useMemo(
+    () => evAttributionHtml(evData.meta, t('ev.attribution'), new Set(evCountriesKey.split(',').filter(Boolean) as CountryCode[])),
+    [evData.meta, evCountriesKey, t],
+  );
+  const onSelectEv = useCallback((id: string) => {
+    setPopupId(null);
+    setEvPopupId(id);
+  }, []);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
   const routeSeqRef = useRef(0);
@@ -471,6 +526,16 @@ export function MapScreen() {
     setPendingFocusId(null);
   }, [pendingFocusId, stations]);
   const carouselRef = useRef<HTMLDivElement>(null);
+
+  // Stable identity: StationsCluster rebuilds every marker when it changes,
+  // and the charging layer now re-renders this screen more often.
+  const onSelectFuel = useCallback((id: number) => {
+    setSelectedId(id);
+    setPopupId(id);
+    setEvPopupId(null);
+    const el = carouselRef.current?.querySelector(`[data-station="${id}"]`);
+    if (el) (el as HTMLElement).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, []);
 
   // Stations with selected fuel + brand filter, with color tier by price.
   // Always price-sorted: this is the reference order for pins & "cheapest".
@@ -598,7 +663,7 @@ export function MapScreen() {
     }
   };
 
-  const onRoute = async (station: Station) => {
+  const onRoute = async (station: { id: number | string; lat: number; lng: number }) => {
     const origin = f.userLocation;
     if (!origin) {
       setRouteError(t('route.needLocation'));
@@ -612,6 +677,7 @@ export function MapScreen() {
       setRoute({ ...r, stationId: station.id, origin });
       // Clear the overlays so the neon route is actually visible.
       setPopupId(null);
+      setEvPopupId(null);
       setSheetState('hidden');
     } catch {
       if (routeSeqRef.current === seq) setRouteError(t('route.error'));
@@ -624,6 +690,7 @@ export function MapScreen() {
     setSelectedId(p.station.id);
     setPanTarget({ lat: p.station.lat, lng: p.station.lng, key: Date.now() });
     setPopupId(p.station.id);
+    setEvPopupId(null);
   };
 
   const popupStation = popupId !== null ? priced.find((p) => p.station.id === popupId) : null;
@@ -719,6 +786,38 @@ export function MapScreen() {
           >
             <Icon name="tune" size={14} className="text-on-surface-variant" />
             {t('common.filters')}
+          </button>
+        </div>
+
+        {/* Charging layer toggle */}
+        <div className="px-4 pb-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => ev.setEnabled(!ev.enabled)}
+            aria-pressed={ev.enabled}
+            className={[
+              'w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold border transition-colors active:scale-[0.98]',
+              ev.enabled
+                ? 'bg-[#0f766e]/25 text-on-surface border-[#14b8a6]'
+                : 'bg-surface-container text-on-surface border-outline-variant hover:border-outline-strong',
+            ].join(' ')}
+          >
+            <Icon name="bolt" size={18} filled className={ev.enabled ? 'text-[#2dd4bf]' : 'text-on-surface-variant'} />
+            <span className="flex-1 text-left truncate">{t('ev.layerTitle')}</span>
+            {ev.enabled && hasLocation && (
+              <span className="text-[12px] text-on-surface-variant tabular-nums">
+                {evData.loading ? '…' : t('ev.count', { n: evVisible.length })}
+              </span>
+            )}
+            <span
+              className={[
+                'w-9 h-5 rounded-full relative transition-colors shrink-0',
+                ev.enabled ? 'bg-[#14b8a6]' : 'bg-surface-container-high border border-outline-variant',
+              ].join(' ')}
+              aria-hidden="true"
+            >
+              <span className={['absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all', ev.enabled ? 'left-[18px]' : 'left-0.5'].join(' ')} />
+            </span>
           </button>
         </div>
 
@@ -828,13 +927,13 @@ export function MapScreen() {
             priced={priced}
             cheapestId={cheapestId}
             selectedId={selectedId}
-            onSelect={(id) => {
-              setSelectedId(id);
-              setPopupId(id);
-              const el = carouselRef.current?.querySelector(`[data-station="${id}"]`);
-              if (el) (el as HTMLElement).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-            }}
+            onSelect={onSelectFuel}
           />
+          {ev.enabled && (
+            <Suspense fallback={null}>
+              <EvLayer stations={evVisible} selectedId={evPopupId} onSelect={onSelectEv} attribution={evAttribution} />
+            </Suspense>
+          )}
         </MapContainer>
 
         {/* Mobile: floating search + quick chips over the map */}
@@ -856,6 +955,24 @@ export function MapScreen() {
             return (
               // One scrollable row so the chips never pile up over the map.
               <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                {/* First chip: the charging layer must be reachable without
+                    scrolling at 375 px (the fuel chips scroll after it). */}
+                <button
+                  type="button"
+                  onClick={() => ev.setEnabled(!ev.enabled)}
+                  aria-pressed={ev.enabled}
+                  aria-label={t('ev.layerTitle')}
+                  className={[
+                    'shrink-0 px-3 py-1 rounded-full text-label-caps font-bold tracking-wider whitespace-nowrap flex items-center gap-1 active:scale-95 transition-transform shadow-[0_2px_8px_rgba(0,0,0,0.35)]',
+                    ev.enabled
+                      ? 'bg-[#0f766e] text-white border border-[#14b8a6]'
+                      : 'bg-surface-container text-on-surface border border-outline-variant',
+                  ].join(' ')}
+                >
+                  <Icon name="bolt" size={13} filled />
+                  {t('ev.layer')}
+                  {ev.enabled && !evData.loading && hasLocation && <span className="tabular-nums">· {evVisible.length}</span>}
+                </button>
                 {quickList.map((fuel) => {
                   const active = f.selectedFuel === fuel;
                   return (
@@ -1084,6 +1201,34 @@ export function MapScreen() {
           </div>
         )}
 
+        {/* Charging station card — same slot as the fuel popover (they are exclusive) */}
+        {evPopup && (
+          <div className="max-md:fixed max-md:left-3 max-md:right-3 max-md:bottom-[calc(4rem+env(safe-area-inset-bottom)+16px)] md:absolute md:left-6 md:bottom-6 md:w-[380px] md:max-w-[calc(100%-3rem)] z-[1000] md:z-[600]">
+            <Suspense fallback={null}>
+              <EvStationCard
+                station={evPopup}
+                distanceKm={f.userLocation ? haversineKm(f.userLocation.lat, f.userLocation.lng, evPopup.lat, evPopup.lng) : null}
+                source={evSourceOf(evData.meta, evPopup)}
+                now={evData.loadedAt}
+                routeLoading={routeLoading}
+                onRoute={() => onRoute(evPopup)}
+                onClose={() => setEvPopupId(null)}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {/* Charging layer status: nothing in the radius, or data unavailable */}
+        {ev.enabled && hasLocation && !evData.loading && evVisible.length === 0 && !activeRoute && (
+          <div
+            role="status"
+            className="absolute top-[10.5rem] md:top-16 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
+          >
+            <Icon name="bolt" size={14} filled className="text-[#2dd4bf] shrink-0" />
+            {evData.failed ? t('ev.unavailable') : t('ev.noneWith', { filters: evFilterSummary })}
+          </div>
+        )}
+
         {shareToast && (
           <div
             role="status"
@@ -1096,7 +1241,9 @@ export function MapScreen() {
         )}
       </div>
 
-      <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} />
+      {/* Mounted per opening so its local draft starts from the current
+          filters (quick chips may have changed them meanwhile). */}
+      {filterOpen && <FilterSheet open onClose={() => setFilterOpen(false)} evStations={ev.enabled ? evData.stations : undefined} evFreeNow={ev.enabled ? evFreeNow : 'none'} />}
     </div>
   );
 }

@@ -1,40 +1,43 @@
-# Plan : fiabilité des données
+# Plan : bornes de recharge rapide
 
-> Portes SPEC et PLAN validées d'avance par Angelo le 30/11/2026. Spec : [`SPEC.md`](../SPEC.md).
+> Portes SPEC et PLAN validées d'avance par Angelo le 09/12/2026. Spec : [`SPEC.md`](../SPEC.md).
+> Plan précédent archivé : [`docs/plans/2026-11-30-006-fiabilite-donnees-plan.md`](../docs/plans/2026-11-30-006-fiabilite-donnees-plan.md).
 
 ## Composants et dépendances
 
 ```
- lib/http ──► lib/overpass ─┐
-     │                      ├─► process-data.mjs (FR) ──┐
-     ├──► lib/france ───────┘                           │
-     ├──► lib/iberia ─────────► process-data-iberia.mjs ├─► finalize-meta.mjs ─► build ─► deploy ─► --check
-     │   lib/validate ─► lib/publish (atomique, repli) ─┘          │
-     └──► lib/history + lib/unzip ─► generate-history.mjs ─────────┘
+ lib/http ─┬─► lib/csv ──► lib/ev-france (statique + dynamique + tarifs) ─┐
+           ├─────────────► lib/ev-spain  (DATEX II, découpe en flux)     ├─► lib/ev-publish ─► process-ev.mjs ─► ev/meta.json
+           └─────────────► lib/ev-osm    (Overpass PT)                   │     (valide, tuile,        │
+                         lib/ev-model (tuiles, prises, emprises, garde-fous)    swap, repli en ligne)  │
+                                                                                                    ▼
+ app : FiltersContext (couche, réseau, kW) ─► lib/ev.ts (fetch meta + tuiles) ─► EvLayer (lazy) ─► EvStationCard
 ```
 
 ## Ordre (tranches verticales, chacune verte avant la suivante)
 
-1. **T1 Socle de test** — `npm test`, fixtures extraites des vrais flux, lint des scripts.
-2. **T2 Parseurs purs** — extraction de `lib/france`, `lib/iberia` avec tests de caractérisation
-   (parcelle ES, `pop="A"`, `Auto-estrada`, prix manquant), puis fermetures/ruptures FR (R4).
-3. **T3 Client HTTP + Overpass** — UA, relances ciblées, 406 sans relance, cache réutilisé (R1.1-1.3).
-4. **T4 Garde-fous + publication atomique + repli en ligne** — `lib/validate`, `lib/publish`,
-   statut par pays, `finalize-meta.mjs` (R1.4-1.6, R2).
-5. **T5 Historique** — dézippage en flux, année dynamique, fusion avec le publié (R3).
-6. **T6 Workflows** — Node 24, actions node24, concurrence, commit non bloquant, `ci.yml` (R5, R6).
-7. **T7 Fraîcheur côté site** — textes, type `MetaData`, pays en retard dans les Réglages (R6).
+1. **T1 Modèle + CSV** — `lib/csv.mjs` (flux, guillemets, CRLF), `lib/ev-model.mjs` (tuile,
+   emprises, normalisation id, kW, horaires) + tests.
+2. **T2 France** — statique → stations, tarifs (liste blanche), dynamique (fuseau Paris, 3 h),
+   fixtures extraites des vrais fichiers du 09/12/2026.
+3. **T3 Espagne + Portugal** — DATEX II en flux, Overpass PT + tests sur extraits réels.
+4. **T4 Publication** — `lib/ev-publish.mjs` (garde-fous, swap atomique du répertoire, repli en
+   ligne, statut), `process-ev.mjs`, `ev/meta.json`, `--check-sources` en avertissement,
+   workflows (`continue-on-error`), `.gitignore`, cache PWA. Run réel local des trois pays.
+5. **T5 App** — types, `lib/ev.ts`, filtres persistés, couche lazy + cluster séparé, fiche,
+   attributions carte + Réglages, i18n 4 locales.
+6. **T6 Vérification** — lint, tests, build, captures 375/1280 (Playwright hors projet), relecture.
 
 ## Risques
 
 | Risque | Parade |
 |---|---|
-| Le site en ligne n'a pas encore `meta.countries` (1er run) | planchers absolus seuls ; `lastUpdate` global du précédent |
-| Site en ligne injoignable pendant un repli | repli checkout, statut `stale` + source `checkout` |
-| `rename` entre systèmes de fichiers (variable d'env) | repli copie + suppression |
-| Fixtures écrites à la main ≠ format réel | extraits octet par octet des flux du 30/11 ; tout ajout synthétique est commenté |
-| Seuils trop stricts → pays bloqué en permanence | rejet sur agrégats uniquement ; prix aberrants écartés ligne à ligne |
-| File d'attente `concurrency` : 1 seul run en attente | documenté pour Hermes (runs « annulés », pas « échoués ») |
+| Flux FR 130 Mo, mémoire / durée | lecture en flux depuis un fichier temporaire, échéance 12 min |
+| Overpass saturé | 1 requête / 20 h, repli publication en ligne, avertissement seulement |
+| Prix faux affiché | liste blanche stricte + fixtures négatives réelles, Tesla forcé |
+| Régression carte carburants | cluster séparé, chargement lazy, aucune requête couche éteinte |
+| Première publication sans repli en ligne | pays `missing`, jamais bloquant |
+| Taille mobile | clés courtes, tuiles 1° par pays, alerte > 600 Ko |
 
 ## Points de vérification
 - Après chaque tranche : `npm test`. Après T6/T7 : `npm run lint && npm run build && npm test`.
@@ -64,3 +67,27 @@
 
 Risque principal : aucune source officielle joignable depuis GitHub → ES reste `stale` (run
 rouge, lisible) ; levier prêt : source tierce activable sans code.
+
+## v2 — retouches PR #47 (portes validées d'avance par Angelo)
+
+```
+ update-ev.yml (nouveau)                         update-data.yml / deploy.yml
+ ┌──────────┐  ┌──────────────────────┐  ┌───────────────────────────┐     ┌──────────────────────────┐
+ │ plan     │→ │ produce (sans verrou)│→ │ deploy (verrou pages)     │     │ carburants (inchangés)   │
+ │ mode :   │  │ base = dernier       │  │ base = dernier artefact   │     │ + report data/ev depuis  │
+ │ static / │  │ artefact Pages       │  │ data/ev ← produce         │     │   le dernier artefact    │
+ │ avail. / │  │ process-ev --mode    │  │ checkPublication          │     │ verrou pages au job      │
+ │ skip     │  │ → artefact ev-data   │  │ → deploy-pages            │     │ plafond 90 min           │
+ └──────────┘  └──────────────────────┘  └───────────────────────────┘     └──────────────────────────┘
+```
+
+- V1 Robot : `--mode=availability` + `points.json` + tests ; `check-site.mjs`, `carry-ev.sh`,
+  `last-pages-site.sh` ; `update-ev.yml` ; carburants nettoyés (étape retirée, report ajouté,
+  90 min, verrou au job, rétention 7 j).
+- V2 Filtres : normalisation des opérateurs (module sans import, testé par `node --test`),
+  « libre maintenant », prises ; i18n 4 langues.
+- V3 Mobile : puce ⚡ en tête, pane bornes sous les carburants, épingle « drapeau ».
+- V4 Run réel (statique puis disponibilité seule), captures `v2-*` 375/1280, corrections, docs.
+
+Risques v2 : comportements Actions non exécutables en local (artefact d'un autre run, file
+`pages`) ; artefact Pages expiré (rétention 7 j) → report impossible, repli miroir en ligne.

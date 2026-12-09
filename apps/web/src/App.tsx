@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { I18nProvider } from './i18n';
 import { FiltersProvider, useFilters } from './state/FiltersContext';
+import { EvProvider } from './state/EvContext';
 import { ViewProvider, useViewNav } from './state/ViewContext';
 import { FavoritesProvider } from './state/FavoritesContext';
 import { SettingsProvider } from './state/SettingsContext';
@@ -82,6 +83,7 @@ export function App() {
       <SettingsProvider>
         <FavoritesProvider>
         <FiltersProvider>
+          <EvProvider>
           <ViewProvider>
             <Bootstrap />
             <div className="h-screen w-screen overflow-hidden flex flex-col bg-background text-on-background">
@@ -93,6 +95,7 @@ export function App() {
               <UpdateBanner />
             </div>
           </ViewProvider>
+          </EvProvider>
         </FiltersProvider>
         </FavoritesProvider>
       </SettingsProvider>

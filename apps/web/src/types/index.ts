@@ -70,6 +70,74 @@ export interface MetaData {
 /** Per-station price history: stationId -> fuel -> [epoch, price][] */
 export type StationHistoryData = Record<string, Record<string, [number, number][]>>;
 
+// ─── Charging layer (data/ev/, written by scripts/process-ev.mjs) ──
+
+export type EvConnector = 'ccs' | 't2' | 'chademo';
+
+/** A price published as reliable by the pipeline (France only, never for Tesla). */
+export interface EvPrice {
+  v: number;
+  u: 'kWh' | 'min';
+  /** Date of the operator's declaration (YYYY-MM-DD). */
+  d: string;
+}
+
+/** Points free / occupied / out of service / unknown, `t` = oldest reading kept (ISO). */
+export interface EvAvailability {
+  f: number;
+  o: number;
+  x: number;
+  u: number;
+  t: string;
+}
+
+/** Fast-charging station (≥ 50 kW). Optional fields are omitted when unknown. */
+export interface EvStation {
+  id: string;
+  lat: number;
+  lng: number;
+  name?: string;
+  op?: string;
+  addr?: string;
+  city?: string;
+  kw: number;
+  n: number;
+  c?: EvConnector[];
+  h?: string;
+  acc?: 'free' | 'restricted';
+  tesla?: boolean;
+  price?: EvPrice;
+  av?: EvAvailability;
+}
+
+export interface EvSource {
+  name: string;
+  url: string;
+  licence: string;
+  licenceUrl: string;
+}
+
+export interface EvCountryManifest {
+  country: CountryCode;
+  status: 'ok' | 'stale' | 'missing';
+  lastUpdate: string | null;
+  availabilityAt: string | null;
+  source: EvSource;
+  stats?: { stations?: number; withAvailability?: number; withPrice?: number };
+  /** Tile key ("48_2") → [minLat, maxLat, minLng, maxLng]. */
+  tiles: Record<string, [number, number, number, number]>;
+}
+
+/** public/data/ev/meta.json */
+export interface EvMeta {
+  version: 1;
+  generatedAt: string;
+  countries: Partial<Record<CountryCode, EvCountryManifest>>;
+}
+
+export type EvNetwork = 'all' | 'tesla' | 'others';
+export type EvMinKw = 50 | 150 | 250;
+
 export type View =
   | { kind: 'map' }
   | { kind: 'favorites' }

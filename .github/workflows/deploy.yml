@@ -18,10 +18,12 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read # last Pages artifact (charging layer carry-over)
 
-# Shared with update-data.yml. cancel-in-progress: false — the incoming run
-# decides, and a push to main must not kill a data run between the Pages
-# upload and the deploy (see update-data.yml).
+# Shared with update-data.yml and update-ev.yml (job level there).
+# cancel-in-progress: false — the incoming run decides, and a push to main
+# must not kill a data run between the Pages upload and the deploy (see
+# update-data.yml).
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -58,6 +60,16 @@ jobs:
       - name: Generate price history
         run: node scripts/generate-history.mjs --bootstrap
 
+      # Charging layer produced by update-ev.yml, not tracked by git: carried
+      # over from the last Pages artifact, otherwise a push to main would
+      # publish a site without it. Never blocks the deploy.
+      - name: Keep the charging layer (optional)
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/carry-ev.sh
+
       # Same guards as update-data.yml: meta.json from the per-country status
       # (a source down keeps its last published files), structural check
       # before anything is built.
@@ -82,6 +94,8 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: apps/web/dist
+          # Base of the charging deploys (update-ev.yml): kept beyond the 1-day default.
+          retention-days: 7
 
   deploy:
     environment:

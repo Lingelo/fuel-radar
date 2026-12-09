@@ -276,6 +276,10 @@ export function SettingsScreen() {
           <p className="text-body-sm text-on-surface-variant px-2 pt-1">
             {t('settings.sources')}
           </p>
+          <p className="text-body-sm text-on-surface-variant px-2 pt-2 flex items-start gap-1.5">
+            <Icon name="bolt" size={16} className="shrink-0 mt-0.5" />
+            <span>{t('ev.sources')}</span>
+          </p>
         </section>
 
         <section className="bg-surface-container-lowest rounded-xl p-md border border-outline-variant space-y-2">

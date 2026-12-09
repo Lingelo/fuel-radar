@@ -15,6 +15,8 @@ Le web ne modifie pas la data : il la récupère au runtime via `fetch()` sur
 `https://lingelo.github.io/fuel-radar/data/*.json`. L'app Android consomme **les mêmes URLs**
 (aucune data embarquée). Ces URLs sont un contrat stable — voir le plan
 [`docs/plans/2026-07-22-004-feat-monorepo-android-native-app-plan.md`](docs/plans/2026-07-22-004-feat-monorepo-android-native-app-plan.md).
+La couche bornes de recharge ajoute des URLs sous `data/ev/` (tuiles par pays + `data/ev/meta.json`)
+sans modifier les fichiers carburants existants — détail dans [`apps/web/README.md`](apps/web/README.md).
 
 ## Développement
 
