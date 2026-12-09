@@ -76,6 +76,12 @@ test('nom accessible : nom, puissance et disponibilité ; repli sur l\'opérateu
   assert.equal(evPinTitle(st(), NOW, labels, 'Borne'), 'Borne · 250 kW');
 });
 
+test('nom accessible : Tesla dit en toutes lettres (la couleur seule ne suffit pas), sans doublon', () => {
+  assert.equal(evPinTitle(st({ tesla: true, name: 'Rungis, France', av: av(3, 0, 0, 10) }), NOW, labels, 'Borne'), 'Tesla · Rungis, France · 250 kW · 3 libres');
+  assert.equal(evPinTitle(st({ tesla: true, name: 'Tesla Supercharger Rungis' }), NOW, labels, 'Borne'), 'Tesla Supercharger Rungis · 250 kW');
+  assert.equal(evPinTitle(st({ tesla: true, op: 'TESLA' }), NOW, labels, 'Borne'), 'TESLA · 250 kW');
+});
+
 test('libellés échappés dans le HTML de l\'épingle', () => {
   const h = evPinHtml(st({ av: av(2, 0, 0, 10) }), { selected: false, now: NOW, labels: { free: () => '<img src=x onerror=alert(1)>', full: '' } });
   assert.doesNotMatch(h, /<img/);

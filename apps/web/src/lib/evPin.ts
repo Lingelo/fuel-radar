@@ -62,10 +62,16 @@ function badgeText(b: NonNullable<EvPinBadge>, labels: EvPinLabels): string {
   return b.kind === 'free' ? labels.free(b.n) : labels.full;
 }
 
-/** Accessible name of the marker (Leaflet `title`, read with role="button"). */
-export function evPinTitle(s: Pick<EvStation, 'kw' | 'av' | 'name' | 'op'>, now: number, labels: EvPinLabels, fallbackName: string): string {
+/**
+ * Accessible name of the marker (Leaflet `title`, read with role="button").
+ * « Tesla » is spelled out when the name lacks it: on the pin the network is
+ * only a colour (WCAG 1.4.1), and Superchargers are named after their town.
+ */
+export function evPinTitle(s: Pick<EvStation, 'kw' | 'av' | 'name' | 'op' | 'tesla'>, now: number, labels: EvPinLabels, fallbackName: string): string {
   const b = evPinBadge(s, now);
-  return [s.name || s.op || fallbackName, evKwLabel(s.kw), b ? badgeText(b, labels) : null].filter(Boolean).join(' · ');
+  const name = s.name || s.op || fallbackName;
+  const network = s.tesla && !/tesla/i.test(name) ? 'Tesla' : null;
+  return [network, name, evKwLabel(s.kw), b ? badgeText(b, labels) : null].filter(Boolean).join(' · ');
 }
 
 export function evPinHtml(

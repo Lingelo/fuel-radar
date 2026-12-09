@@ -44,6 +44,9 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
 - [x] W1 `lib/mapMode.ts`, `lib/evPin.ts`, `isAvailabilityRecent` + tests (`map-mode`, `ev-pin` : 14 tests)
 - [x] W2 `EvLayer` épingles/cluster au design station, couleur réseau dans la fiche
 - [x] W3 Mode exclusif (carte, listes, puces, Filtres, focus favori), i18n 4 langues
-- [x] W4 lint / test / build, captures `v3-*` 375/1280 + 42 assertions Playwright, corrections :
+- [x] W4 lint / test / build, captures `v3-*` 375/1280 + 50 assertions Playwright, corrections :
   Entrée/Espace sur une épingle focalisée n’ouvrait rien (Leaflet n’émet que `keypress`, carburants
   compris) → activation clavier ajoutée aux deux familles ; espacement de la section Bornes des Filtres.
+  Revue (advisor) : « Tesla » dans le nom accessible (la couleur seule ne suffit pas), fiche fermée
+  à tout changement de mode (plus de réapparition après aller-retour), liste mobile et favori →
+  mode Carburants vérifiés en Playwright.

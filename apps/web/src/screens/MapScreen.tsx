@@ -475,6 +475,15 @@ export function MapScreen() {
   const view = modeView(ev.mode);
   const evData = useNearbyEvStations();
   const [evPopupId, setEvPopupId] = useState<string | null>(null);
+  // A card belongs to the mode it was opened in: any mode change (segment,
+  // filter sheet, favorite) closes both, so a back-and-forth never revives a
+  // card the user had left. State adjusted during render, no effect needed.
+  const [popupMode, setPopupMode] = useState(ev.mode);
+  if (popupMode !== ev.mode) {
+    setPopupMode(ev.mode);
+    setPopupId(null);
+    setEvPopupId(null);
+  }
   // « Libre maintenant » only applies where recent availability exists: in
   // ES/PT (never published) or when every reading is too old (robot late), it
   // would hide every charger, so it is ignored and the filter sheet says why.
