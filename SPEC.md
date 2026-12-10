@@ -482,7 +482,7 @@ Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
   nomme le réseau et si le favicon renvoyé est une vraie icône (≥ 32 px ou JPEG), vérifié le
   10/12/2026. Écartés (monogramme seul) : Avia Volt, SDEC Énergie, Sowatt (`sowatt.com` à vendre),
   bp pulse et Eranovum (pages parking), Plenoil, Iberdrola et Intermarché (icône 16 px). Piège :
-  `vianeo.com` n'est pas Engie Vianeo (`engie-vianeo.com`).
+  `vianeo.com` n'est pas Engie Vianeo (`engie-vianeo.com`). *Révisé par B14 pour Iberdrola.*
 - Lettre du monogramme blanche ou noire selon la couleur (≥ 4,5:1, testé). Couleurs de marque
   approximatives (non vérifiées auprès des chartes).
 - Opérateur inconnu (absent de la table, vide, numéro, adresse) → ⚡ blanc sur teal, jamais une
@@ -492,9 +492,30 @@ Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
 - Même logo dans la liste (`EvListItem`) et l'en-tête de la fiche (`EvStationCard`) via
   `LogoAvatar` (commun avec `BrandAvatar`).
 
+### B14 — Couverture des 3 pays (précision d'Angelo, 10/12/2026)
+- Les logos couvrent FR, ES et PT. Mesure sur les fichiers publiés `data/ev` (part des stations dont
+  le réseau a un logo), avant → après :
+
+  | Pays | Stations | Avec logo (avant) | Avec logo (après) |
+  |------|---------:|------------------:|------------------:|
+  | FR   | 11 682   | 7 878 (67,4 %)    | 7 880 (67,5 %)    |
+  | ES   |  5 342   | 3 063 (57,3 %)    | 4 640 (86,9 %)    |
+  | PT   |  2 406   | 1 895 (78,8 %)    | 2 180 (90,6 %)    |
+
+- Ajouts : Iberdrola (`iberdrola.es`), Iberdrola | bp pulse (coentreprise, « CHARGING TOGETHER
+  SL », `iberdrola-bppulse.es`, réseau distinct de ses deux parents), Helexia, Mobiletric, BSM
+  (Barcelona de Serveis Municipals), Bonpreu, Continente, Moon (`moon-power.com` ; `moon.pt` est un
+  primeur), Nissan. Variantes normalisées (« IBERDROLA CLIENTES S.A.U », « Helexia II »…).
+- Règle de domaine affinée : icône **lisible à la taille de l'épingle** (rendue et regardée) ; une
+  icône 16 px peut passer (Iberdrola), une icône 128 px peut être un piège (`eranovum.es` : domaine
+  à vendre, icône du revendeur).
+- Réseaux cités par Angelo absents des données publiées : Ewiva, GIC/Mobi.E en tant qu'opérateur
+  (Mobi.E reste dans la table). Sans domaine officiel trouvé : Punto Recargas, Remo, e-flow,
+  Gestión Inteligente de Cargas → ⚡.
+
 ### Critères v4
 1. Tests : table complète et sans clé orpheline, domaines et pièges, variantes d'opérateur, Tesla,
    inconnu → ⚡, contrastes des monogrammes, absence de disponibilité sur l'épingle, disque partagé
-   identique à l'ancien disque carburant.
+   identique à l'ancien disque carburant ; réseaux ES/PT cités → logo, coentreprise distincte.
 2. Lint, tests, build verts ; captures `v4-*` 375/1280 (mode bornes, zoom logos, cluster, fiche),
-   regardées.
+   regardées ; planche `v4-reseaux` avec les réseaux ES/PT.

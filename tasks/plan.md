@@ -159,6 +159,8 @@ le mode) ; données bornes absentes en local (parade : interception vers le site
 - X2 `evBrands.ts`, `pinDisc.ts`, `evPin.ts` sans pastille + tests.
 - X3 `LogoAvatar` / `EvAvatar` dans la liste et la fiche ; `makeBrandPin` sur le disque partagé.
 - X4 Lint / tests / build, captures `v4-*`, corrections.
+- X5 (B14) Couverture FR/ES/PT : mesure par pays, réseaux ES/PT manquants (domaines vérifiés et
+  rendus à la taille de l'épingle), tests, planche `v4-reseaux` mise à jour.
 
 Risque : régression de l'épingle carburant (parade : disque testé identique à l'ancien HTML,
 capture mode carburants).

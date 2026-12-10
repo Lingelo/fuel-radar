@@ -42,7 +42,7 @@ test('logo : réseau connu sans domaine vérifié → monogramme seul ; inconnu 
   const avia = html(st({ op: 'AVIA VOLT' }));
   assert.equal(logoSrc(avia), null);
   assert.equal(mono(avia)[2], 'A');
-  for (const op of [undefined, 'Charging Together', 'SARL DUPONT ENERGIE', '1165']) {
+  for (const op of [undefined, 'Punto Recargas SL', 'SARL DUPONT ENERGIE', '1165']) {
     const h = html(st({ op }));
     assert.equal(logoSrc(h), null, String(op));
     assert.equal(mono(h), null, `${op} : pas de lettre trompeuse`);

@@ -8,14 +8,19 @@ import { evNetworkOf } from './evNetworks.ts';
 interface EvBrandDef {
   /**
    * Official domain, checked on 10/12/2026: the home page names the network
-   * and the favicon service returns a real icon (≥ 32 px or a JPEG). Absent
-   * when no domain passed (monogram only):
+   * and the favicon service returns a real icon, legible at pin size (20 px,
+   * rendered and looked at — a 16 px icon can pass: Iberdrola). A favicon
+   * alone proves nothing: a domain for sale serves the reseller's icon.
+   * Absent when no domain passed (monogram only):
    * - Avia Volt (aviavolt.com: 16 px blank icon), SDEC Énergie (no site),
    * - Sowatt (sowatt.com is for sale, sowatt.fr has no icon),
    * - bp pulse (bppulse.com: no icon; bppulse.de serves a parking page),
-   * - Eranovum (eranovum.es serves the same parking page),
-   * - Plenoil (now plenergy.es: no icon), Iberdrola and Intermarché (16 px).
-   * vianeo.com is NOT Engie Vianeo (engie-vianeo.com is).
+   * - Eranovum (eranovum.es is for sale: 128 px icon of the reseller),
+   * - Plenoil (now plenergy.es: no icon), Intermarché (16 px word mark, illegible).
+   * vianeo.com is NOT Engie Vianeo (engie-vianeo.com is); moon.pt is a fruit
+   * shop (Moon is moon-power.com). iberdrola.es hides its page behind a bot
+   * check (2 kB): same icon as iberdrola.pt, which names the brand.
+   * Without any official domain found: Punto Recargas, Remo, e-flow, GIC.
    */
   domain?: string;
   /** Monogram background (approximate brand colour). */
@@ -65,7 +70,8 @@ export const EV_BRANDS: Readonly<Record<string, EvBrandDef>> = {
   'leroy-merlin': { domain: 'leroymerlin.fr', color: '#78BE20' },
   repsol: { domain: 'repsol.com', color: '#F29100' },
   'endesa-x-way': { domain: 'endesax.com', color: '#0555FA' },
-  iberdrola: { color: '#00A443' },
+  iberdrola: { domain: 'iberdrola.es', color: '#00A443' },
+  'iberdrola-bp-pulse': { domain: 'iberdrola-bppulse.es', color: '#00A443' },
   wenea: { domain: 'wenea.com', color: '#00C1B5' },
   plenoil: { color: '#E2001A' },
   acciona: { domain: 'acciona.com', color: '#FF0000' },
@@ -76,6 +82,13 @@ export const EV_BRANDS: Readonly<Record<string, EvBrandDef>> = {
   prio: { domain: 'prio.pt', color: '#8BC63F' },
   naturgy: { domain: 'naturgy.es', color: '#004571' },
   'mobi-e': { domain: 'mobie.pt', color: '#00953B' },
+  helexia: { domain: 'helexia.pt', color: '#00857C' },
+  mobiletric: { domain: 'mobiletric.com', color: '#0A6EB4' },
+  bsm: { domain: 'bsmsa.cat', color: '#E30613' },
+  bonpreu: { domain: 'bonpreuesclat.cat', color: '#E2001A' },
+  continente: { domain: 'continente.pt', color: '#E30613' },
+  moon: { domain: 'moon-power.com', color: '#0B1F33' },
+  nissan: { domain: 'nissan.pt', color: '#C3002F' },
   bump: { domain: 'bump-charge.com', color: '#1D1D1B' },
 };
 

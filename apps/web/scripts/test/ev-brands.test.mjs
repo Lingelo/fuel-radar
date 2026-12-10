@@ -13,6 +13,7 @@ const KNOWN_LABELS = [
   'Atlante', 'Stations-e', 'Lidl', 'Aldi', 'Carrefour', 'Auchan', 'E.Leclerc', 'Intermarché', 'Système U',
   'Decathlon', 'Norauto', 'Leroy Merlin', 'Repsol', 'Endesa X Way', 'Iberdrola', 'Wenea', 'Plenoil', 'Acciona',
   'Etecnic', 'Moeve', 'Galp', 'EDP', 'Prio', 'Naturgy', 'Mobi.E',
+  'Iberdrola | bp pulse', 'Helexia', 'Mobiletric', 'BSM', 'Bonpreu', 'Continente', 'Moon', 'Nissan',
 ];
 
 test('table réseaux : chaque réseau connu du filtre a une identité, aucune clé orpheline', () => {
@@ -40,6 +41,26 @@ test('domaines : forme valide, et les pièges écartés (parking, homonyme)', ()
   assert.equal(dom('engie-vianeo'), 'engie-vianeo.com', 'vianeo.com est une autre société');
   assert.equal(dom('sowatt'), undefined, 'sowatt.com est à vendre');
   assert.equal(dom('bp-pulse'), undefined, 'bppulse.de : page parking');
+  assert.equal(dom('eranovum'), undefined, 'eranovum.es : domaine à vendre (favicon du revendeur)');
+  // Spain / Portugal, checked on 10/12/2026.
+  assert.equal(dom('iberdrola'), 'iberdrola.es');
+  assert.equal(dom('iberdrola-bp-pulse'), 'iberdrola-bppulse.es');
+  assert.equal(dom('moon'), 'moon-power.com', 'moon.pt est un site de fruits');
+});
+
+test('Espagne / Portugal : réseaux cités par Angelo → logo vérifié', () => {
+  for (const op of [
+    'IBERDROLA CLIENTES S.A.U', 'CHARGING TOGETHER SL', 'Iberdrola bp pulse (Charging Together)', 'ENDESA X WAY, S.L.',
+    'REPSOL SOLUCIONES ENERGÉTICAS SA', '(ZUNDER) Grupo Easychargar SA', 'Wenea Services Spain, S.L.', 'Moon',
+    'IONITY GmbH Sucursal en España', 'Tesla Spain SLU', 'CEPSA COMERCIAL PETRÓLEO, S.A.U.', 'Galp electric (Galp Power)',
+    'edp Charge (EDP)', 'Prio (Prio.E)', 'Powerdot', 'Atlante Iberia S.L.', 'FASTNED ESPAÑA, S.L.', 'Mobi.E',
+  ]) {
+    assert.ok(evBrandOf({ op })?.logoUrl, `${op} : logo attendu`);
+  }
+  // The joint venture is its own network, not filed under plain Iberdrola or bp pulse.
+  assert.equal(evBrandOf({ op: 'Iberdrola bp pulse (Charging Together)' })?.key, 'iberdrola-bp-pulse');
+  assert.equal(evBrandOf({ op: 'IBERDROLA CLIENTES S.A.U' })?.key, 'iberdrola');
+  assert.equal(evBrandOf({ op: 'bp pulse' })?.key, 'bp-pulse');
 });
 
 test('identité : variantes réelles d\'un opérateur → même logo ; Tesla prioritaire sur le champ opérateur', () => {
@@ -49,7 +70,7 @@ test('identité : variantes réelles d\'un opérateur → même logo ; Tesla pri
   assert.equal(evBrandOf({ op: 'Allego - Burger King Villejuif' })?.key, 'allego');
   assert.equal(evBrandOf({ op: 'Ionity', tesla: true })?.key, 'tesla');
   assert.equal(evBrandOf({ tesla: true })?.label, 'Tesla');
-  for (const op of [undefined, '', '1165', '3 rue de l\'Artisanat', 'Charging Together', 'Tohmo']) {
+  for (const op of [undefined, '', '1165', '3 rue de l\'Artisanat', 'Punto Recargas SL', 'Tohmo']) {
     assert.equal(evBrandOf({ op }), null, `${op} : inconnu → ⚡`);
   }
 });
