@@ -104,12 +104,15 @@ export function brandColor(brand: string | null | undefined): string {
   return FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
 }
 
+/** 128 px favicon of a domain via Google's public service (fuel and charging logos). */
+export function faviconUrl(domain: string): string {
+  return `https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`;
+}
+
 /** Runtime logo URL (128 px favicon via Google's public service). */
 export function brandLogoUrl(brand: string | null | undefined): string | null {
   const domain = brandDomain(brand);
-  return domain
-    ? `https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`
-    : null;
+  return domain ? faviconUrl(domain) : null;
 }
 
 /** First letter of the brand for the monogram fallback ('' when unknown). */

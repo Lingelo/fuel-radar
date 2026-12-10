@@ -142,3 +142,23 @@ Risques v2 : comportements Actions non exécutables en local (artefact d'un autr
 
 Risques : régression carte carburants (parade : `StationsCluster` inchangé, seulement monté selon
 le mode) ; données bornes absentes en local (parade : interception vers le site en ligne).
+
+## v4 — logos de réseaux (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026. Spec : `SPEC.md`, section v4.
+
+```
+ brands.ts (faviconUrl) ─┬─► BrandAvatar ─┐
+                         │                ├─► LogoAvatar (React)       ─► liste, fiche
+ evNetworks.ts ─► evBrands.ts ─► EvAvatar ┘
+                         └─► evPin.ts ─┐
+ pinDisc.ts (disque HTML) ─────────────┴─► épingles bornes + makeBrandPin (carburants)
+```
+
+- X1 Mesure des opérateurs réels (19 430 stations en ligne) et vérification des domaines.
+- X2 `evBrands.ts`, `pinDisc.ts`, `evPin.ts` sans pastille + tests.
+- X3 `LogoAvatar` / `EvAvatar` dans la liste et la fiche ; `makeBrandPin` sur le disque partagé.
+- X4 Lint / tests / build, captures `v4-*`, corrections.
+
+Risque : régression de l'épingle carburant (parade : disque testé identique à l'ancien HTML,
+capture mode carburants).

@@ -30,6 +30,7 @@ import { ModeSwitch } from '../components/ModeSwitch';
 import { EvListItem } from '../components/ev/EvListItem';
 import { modeView } from '../lib/mapMode';
 import { isActivationKey } from '../lib/evPin';
+import { logoDiscHtml } from '../lib/pinDisc';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
 import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
 import { evNetworkLabelOfKey } from '../lib/evNetworks';
@@ -47,14 +48,6 @@ interface PricedStation {
   color: string;
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /**
  * Circular brand pin (spec §3): white 38 px disc with the brand logo
  * (favicon at runtime, monogram fallback baked underneath so a failed image
@@ -69,30 +62,20 @@ function makeBrandPin(opts: {
   cheapest: boolean;
 }) {
   const { brand, price, tierColor, selected, cheapest } = opts;
-  const logoUrl = brandLogoUrl(brand);
-  const letter = escapeHtml(monogramLetter(brand));
-  const monoBg = brandColor(brand);
-  const circleBorder = selected ? 'var(--color-primary)' : '#ffffff';
-  const circleShadow = selected
-    ? '0 0 12px color-mix(in srgb, var(--color-primary) 45%, transparent), 0 4px 12px rgba(0,0,0,0.5)'
-    : '0 4px 10px rgba(0,0,0,0.5)';
   const badgeBorder = cheapest ? 'var(--color-primary)' : 'var(--color-outline-variant)';
-  const monoContent = letter
-    ? letter
-    : '<span class="material-symbols-outlined" style="font-size:18px;color:#fff;">local_gas_station</span>';
-  // The white logo layer sits on top of the monogram; onerror removes it so
-  // the monogram shows through when the favicon fails to load.
-  const logoLayer = logoUrl
-    ? `<div style="position:absolute;inset:0;background:#fff;display:flex;align-items:center;justify-content:center;"><img src="${logoUrl}" alt="" style="width:20px;height:20px;object-fit:contain;" onerror="this.parentElement.remove()"/></div>`
-    : '';
+  // Logo disc shared with the charging pins (lib/pinDisc.ts).
+  const disc = logoDiscHtml({
+    logoUrl: brandLogoUrl(brand),
+    color: brandColor(brand),
+    letter: monogramLetter(brand),
+    icon: 'local_gas_station',
+    selected,
+  });
   return L.divIcon({
     html: `
       <div class="${selected ? 'fuel-pin fuel-pin-selected' : 'fuel-pin'}" style="position:relative;display:flex;flex-direction:column;align-items:center;">
         ${selected ? '<div class="fuel-pin-pulse"></div>' : ''}
-        <div class="fuel-pin-body" style="position:relative;width:38px;height:38px;border-radius:50%;background:${monoBg};border:2px solid ${circleBorder};box-shadow:${circleShadow};overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px;transition:transform 200ms cubic-bezier(0.34,1.56,0.64,1),box-shadow 200ms ease;">
-          ${monoContent}
-          ${logoLayer}
-        </div>
+        ${disc}
         <div style="margin-top:3px;background:var(--color-surface-container);border:1px solid ${badgeBorder};border-radius:8px;padding:2px 7px;font-weight:600;font-size:11px;line-height:1.2;color:${tierColor};white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.5);font-variant-numeric:tabular-nums;">${formatPrice(price)} €</div>
       </div>
     `,
@@ -767,7 +750,6 @@ export function MapScreen() {
       station={s}
       distanceKm={distance}
       selected={evPopupId === s.id}
-      now={evData.loadedAt}
       onSelect={() => selectEv(s)}
       onLocate={() => panTo(s.lat, s.lng)}
     />
@@ -998,7 +980,7 @@ export function MapScreen() {
           )}
           {view.evPins && (
             <Suspense fallback={null}>
-              <EvLayer stations={evVisible} selectedId={evPopupId} onSelect={onSelectEv} now={evData.loadedAt} attribution={evAttribution} />
+              <EvLayer stations={evVisible} selectedId={evPopupId} onSelect={onSelectEv} attribution={evAttribution} />
             </Suspense>
           )}
         </MapContainer>

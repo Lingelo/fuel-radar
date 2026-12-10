@@ -137,5 +137,3 @@ export function formatEvPrice(v: number, localeTag: string): string {
   return new Intl.NumberFormat(localeTag, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v);
 }
 
-/** Network colour (Tesla vs others) shared by pins, list rows and the station card. */
-export { evNetworkColor as evColor } from './evPin';

@@ -1,31 +1,32 @@
 import { useI18n } from '../../i18n';
 import { formatDistance } from '../../lib/distance';
-import { EV_PILL_COLORS, evKwLabel, evNetworkColor, evPinBadge } from '../../lib/evPin';
+import { evBrandOf } from '../../lib/evBrands';
+import { evKwLabel } from '../../lib/evPin';
 import { evNetworkOf } from '../../lib/evNetworks';
 import type { EvStation } from '../../types';
 import { Icon } from '../Icon';
+import { EvAvatar } from './EvAvatar';
 
 interface Props {
   station: EvStation;
   distanceKm: number;
   selected: boolean;
-  /** Reference time for « N libres » (data load time). */
-  now: number;
   onSelect: () => void;
   onLocate: () => void;
 }
 
 /**
- * Charging station row, same frame as StationListItem: network disc,
- * name, `distance • kW • availability`, operator and city. Used by the
- * desktop sidebar and the mobile sheet in « Bornes » mode.
+ * Charging station row, same frame as StationListItem: network logo,
+ * name, `distance • kW`, network and city. Availability is in the card only.
+ * Used by the desktop sidebar and the mobile sheet in « Bornes » mode.
  */
-export function EvListItem({ station: s, distanceKm, selected, now, onSelect, onLocate }: Props) {
+export function EvListItem({ station: s, distanceKm, selected, onSelect, onLocate }: Props) {
   const { t } = useI18n();
   const op = evNetworkOf(s.op) ? s.op : undefined;
   const name = s.name || op || t('ev.fallbackName');
-  const badge = evPinBadge(s, now);
-  const sub = [op && op !== name ? op : null, s.city].filter(Boolean).join(' · ');
+  // Network in words (a logo is not text): brand label, else the raw operator.
+  const network = evBrandOf(s)?.label ?? op;
+  const sub = [network && !name.toLowerCase().includes(network.toLowerCase()) ? network : null, s.city].filter(Boolean).join(' · ');
 
   return (
     <div
@@ -37,28 +38,17 @@ export function EvListItem({ station: s, distanceKm, selected, now, onSelect, on
           : 'bg-surface-container border border-outline-variant hover:border-outline-strong',
       ].join(' ')}
     >
-      <button onClick={onSelect} className="absolute inset-0 rounded-[14px] z-0" aria-label={name} />
-      <div
-        className="relative z-10 pointer-events-none w-11 h-11 rounded-full shrink-0 flex items-center justify-center text-white border-2 border-white/90"
-        style={{ background: evNetworkColor(s) }}
-        aria-hidden="true"
-      >
-        <Icon name="bolt" filled size={22} />
-      </div>
+      <button onClick={onSelect} className="absolute inset-0 rounded-[14px] z-0" aria-label={sub ? `${name} · ${sub}` : name} />
+      <EvAvatar station={s} size={44} className="relative z-10 pointer-events-none" />
       <div className="min-w-0 flex-1 relative z-10 pointer-events-none">
         <h3 className="text-body-sm font-semibold text-on-surface truncate">{name}</h3>
         <p className="text-body-sm text-on-surface-variant flex items-center gap-1.5 truncate">
           <span className="shrink-0">{formatDistance(distanceKm)}</span>
           <span aria-hidden="true">•</span>
-          <span className="font-semibold tabular-nums shrink-0 text-on-surface">{evKwLabel(s.kw)}</span>
-          {badge && (
-            <span
-              className="shrink-0 text-[10px] font-bold px-1.5 py-px rounded-full tabular-nums"
-              style={{ background: EV_PILL_COLORS[badge.kind].bg, color: EV_PILL_COLORS[badge.kind].fg }}
-            >
-              {badge.kind === 'free' ? t('ev.free', { n: badge.n }) : t('ev.full')}
-            </span>
-          )}
+          <span className="font-semibold tabular-nums shrink-0 text-on-surface flex items-center gap-0.5">
+            <Icon name="bolt" size={14} filled className="text-[#2dd4bf]" />
+            {evKwLabel(s.kw)}
+          </span>
         </p>
         {sub && <p className="text-[11px] text-outline truncate">{sub}</p>}
       </div>

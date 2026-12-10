@@ -65,3 +65,10 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
   Revue (advisor) : « Tesla » dans le nom accessible (la couleur seule ne suffit pas), fiche fermée
   à tout changement de mode (plus de réapparition après aller-retour), liste mobile et favori →
   mode Carburants vérifiés en Playwright.
+
+## v4 — logos de réseaux (portes validées d'avance par Angelo le 10/12/2026)
+
+- [x] X1 Opérateurs réels mesurés, domaines vérifiés (page + favicon)
+- [x] X2 `evBrands.ts`, `pinDisc.ts`, épingle sans pastille + tests
+- [x] X3 Logos dans la liste et la fiche, disque partagé avec les carburants
+- [ ] X4 Captures `v4-*` 375/1280, corrections

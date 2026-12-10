@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import { useMap } from 'react-leaflet';
 import { useI18n } from '../../i18n';
-import { EV_CLUSTER_ANCHOR, EV_PIN_ANCHOR, EV_PIN_SIZE, evClusterHtml, evPinHtml, evPinTitle, isActivationKey, type EvPinLabels } from '../../lib/evPin';
+import { EV_CLUSTER_ANCHOR, EV_PIN_ANCHOR, EV_PIN_SIZE, evClusterHtml, evPinHtml, evPinTitle, isActivationKey } from '../../lib/evPin';
 import type { EvStation } from '../../types';
 
 /*
@@ -16,22 +16,19 @@ interface Props {
   stations: EvStation[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  /** Reference time for « N libres » (data load time, not render time). */
-  now: number;
   /** HTML added to the map attribution while the layer is shown. */
   attribution: string;
 }
 
 type EvMarkerOptions = L.MarkerOptions & { evKw: number };
 
-function icon(s: EvStation, selected: boolean, now: number, labels: EvPinLabels) {
-  return L.divIcon({ html: evPinHtml(s, { selected, now, labels }), className: '', iconSize: EV_PIN_SIZE, iconAnchor: EV_PIN_ANCHOR });
+function icon(s: EvStation, selected: boolean) {
+  return L.divIcon({ html: evPinHtml(s, { selected }), className: '', iconSize: EV_PIN_SIZE, iconAnchor: EV_PIN_ANCHOR });
 }
 
-export function EvLayer({ stations, selectedId, onSelect, now, attribution }: Props) {
+export function EvLayer({ stations, selectedId, onSelect, attribution }: Props) {
   const map = useMap();
   const { t } = useI18n();
-  const labels = useMemo<EvPinLabels>(() => ({ free: (n) => t('ev.free', { n }), full: t('ev.full') }), [t]);
   const fallbackName = t('ev.fallbackName');
   const markersRef = useRef<Map<string, { marker: L.Marker; station: EvStation }>>(new Map());
   const selectedRef = useRef(selectedId);
@@ -63,9 +60,9 @@ export function EvLayer({ stations, selectedId, onSelect, now, attribution }: Pr
     const markers = new Map<string, { marker: L.Marker; station: EvStation }>();
     for (const s of stations) {
       const marker = L.marker([s.lat, s.lng], {
-        icon: icon(s, s.id === selectedRef.current, now, labels),
+        icon: icon(s, s.id === selectedRef.current),
         keyboard: true,
-        title: evPinTitle(s, now, labels, fallbackName),
+        title: evPinTitle(s, fallbackName),
         evKw: s.kw,
       } as EvMarkerOptions);
       marker.on('click', () => onSelect(s.id));
@@ -82,7 +79,7 @@ export function EvLayer({ stations, selectedId, onSelect, now, attribution }: Pr
     return () => {
       map.removeLayer(cluster);
     };
-  }, [map, stations, onSelect, now, labels, fallbackName]);
+  }, [map, stations, onSelect, fallbackName]);
 
   // Selection changes only re-render the two affected pins.
   const prevSelected = useRef<string | null>(null);
@@ -90,10 +87,10 @@ export function EvLayer({ stations, selectedId, onSelect, now, attribution }: Pr
     for (const id of [prevSelected.current, selectedId]) {
       if (!id) continue;
       const m = markersRef.current.get(id);
-      if (m) m.marker.setIcon(icon(m.station, id === selectedId, now, labels));
+      if (m) m.marker.setIcon(icon(m.station, id === selectedId));
     }
     prevSelected.current = selectedId;
-  }, [selectedId, now, labels]);
+  }, [selectedId]);
 
   return null;
 }

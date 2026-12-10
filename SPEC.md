@@ -461,3 +461,40 @@ Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
 3. Captures 375 et 1280 `v3-*` (mode carburants, mode bornes, épingle Tesla, épingle « N libres »,
    cluster), avec assertions Playwright : 0 épingle carburant en mode Bornes et inversement,
    Tab + Entrée sur une épingle ouvre la fiche.
+
+## v4 — retouches PR #49 : logos de réseaux, disponibilité hors épingle (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (headless, une passe). Périmètre :
+> `apps/web/src` et nouveaux tests dans `scripts/test/`. Remplace dans B11 la pastille et la
+> couleur Tesla/autres ; le reste de v3 (mode exclusif) est inchangé.
+
+### B12 — Disponibilité dans la fiche seulement
+- Plus de pastille « N libres » / « complet » sur l'épingle ni dans la liste, quel que soit l'âge du
+  relevé. La disponibilité reste dans la fiche borne (clic), inchangée. L'épingle garde la puissance
+  (badge « ⚡ 250 kW » ; l'éclair dit « borne » quel que soit le logo).
+
+### B13 — Logos de réseaux, comme les stations carburant
+- Même disque que l'épingle carburant, désormais **partagé** (`lib/pinDisc.ts`) : couche blanche
+  avec le favicon du domaine officiel (service favicon déjà utilisé, `faviconUrl`), monogramme sur
+  la couleur de marque dessous, révélé si le logo ne charge pas.
+- Table réseau → domaine + couleur (`lib/evBrands.ts`, clé = réseau normalisé de `evNetworks.ts`),
+  couvrant tous les réseaux connus du filtre + Bump. Domaine retenu seulement si la page d'accueil
+  nomme le réseau et si le favicon renvoyé est une vraie icône (≥ 32 px ou JPEG), vérifié le
+  10/12/2026. Écartés (monogramme seul) : Avia Volt, SDEC Énergie, Sowatt (`sowatt.com` à vendre),
+  bp pulse et Eranovum (pages parking), Plenoil, Iberdrola et Intermarché (icône 16 px). Piège :
+  `vianeo.com` n'est pas Engie Vianeo (`engie-vianeo.com`).
+- Lettre du monogramme blanche ou noire selon la couleur (≥ 4,5:1, testé). Couleurs de marque
+  approximatives (non vérifiées auprès des chartes).
+- Opérateur inconnu (absent de la table, vide, numéro, adresse) → ⚡ blanc sur teal, jamais une
+  lettre. Tesla = Tesla quel que soit le champ opérateur.
+- Tesla lisible sans la couleur : logo (forme « T »), monogramme « T » en repli, « Tesla » dans le
+  nom accessible de l'épingle, la liste et la fiche.
+- Même logo dans la liste (`EvListItem`) et l'en-tête de la fiche (`EvStationCard`) via
+  `LogoAvatar` (commun avec `BrandAvatar`).
+
+### Critères v4
+1. Tests : table complète et sans clé orpheline, domaines et pièges, variantes d'opérateur, Tesla,
+   inconnu → ⚡, contrastes des monogrammes, absence de disponibilité sur l'épingle, disque partagé
+   identique à l'ancien disque carburant.
+2. Lint, tests, build verts ; captures `v4-*` 375/1280 (mode bornes, zoom logos, cluster, fiche),
+   regardées.
