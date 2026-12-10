@@ -16,7 +16,8 @@ interface EvBrandDef {
    * - Sowatt (sowatt.com is for sale, sowatt.fr has no icon),
    * - bp pulse (bppulse.com: no icon; bppulse.de serves a parking page),
    * - Eranovum (eranovum.es is for sale: 128 px icon of the reseller),
-   * - Plenoil (now plenergy.es: no icon), Intermarché (16 px word mark, illegible).
+   * - Plenoil (now plenergy.es: no icon), Intermarché (16 px word mark, illegible),
+   * - Mobiletric (mobiletric.com: a faint thin line at pin size).
    * vianeo.com is NOT Engie Vianeo (engie-vianeo.com is); moon.pt is a fruit
    * shop (Moon is moon-power.com). iberdrola.es hides its page behind a bot
    * check (2 kB): same icon as iberdrola.pt, which names the brand.
@@ -83,7 +84,7 @@ export const EV_BRANDS: Readonly<Record<string, EvBrandDef>> = {
   naturgy: { domain: 'naturgy.es', color: '#004571' },
   'mobi-e': { domain: 'mobie.pt', color: '#00953B' },
   helexia: { domain: 'helexia.pt', color: '#00857C' },
-  mobiletric: { domain: 'mobiletric.com', color: '#0A6EB4' },
+  mobiletric: { color: '#7AB929' },
   bsm: { domain: 'bsmsa.cat', color: '#E30613' },
   bonpreu: { domain: 'bonpreuesclat.cat', color: '#E2001A' },
   continente: { domain: 'continente.pt', color: '#E30613' },

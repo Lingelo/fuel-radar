@@ -498,20 +498,28 @@ Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
 
   | Pays | Stations | Avec logo (avant) | Avec logo (après) |
   |------|---------:|------------------:|------------------:|
-  | FR   | 11 682   | 7 878 (67,4 %)    | 7 880 (67,5 %)    |
+  | FR   | 11 682   | 7 878 (67,4 %)    | 7 878 (67,4 %)    |
   | ES   |  5 342   | 3 063 (57,3 %)    | 4 640 (86,9 %)    |
-  | PT   |  2 406   | 1 895 (78,8 %)    | 2 180 (90,6 %)    |
+  | PT   |  2 406   | 1 895 (78,8 %)    | 2 140 (88,9 %)    |
+  | Tous | 19 430   | 12 836 (66,1 %)   | 14 658 (75,4 %)   |
 
-- Ajouts : Iberdrola (`iberdrola.es`), Iberdrola | bp pulse (coentreprise, « CHARGING TOGETHER
-  SL », `iberdrola-bppulse.es`, réseau distinct de ses deux parents), Helexia, Mobiletric, BSM
+- Ajouts avec logo : Iberdrola (`iberdrola.es`), Iberdrola | bp pulse (coentreprise, « CHARGING
+  TOGETHER SL », `iberdrola-bppulse.es`, réseau distinct de ses deux parents), Helexia, BSM
   (Barcelona de Serveis Municipals), Bonpreu, Continente, Moon (`moon-power.com` ; `moon.pt` est un
-  primeur), Nissan. Variantes normalisées (« IBERDROLA CLIENTES S.A.U », « Helexia II »…).
+  primeur), Nissan. Mobiletric en monogramme (icône = trait pâle illisible à 20 px). Variantes
+  normalisées (« IBERDROLA CLIENTES S.A.U », « Helexia II »…) ; « Nissan-lez-Enserune » (commune)
+  n'est pas Nissan.
 - Règle de domaine affinée : icône **lisible à la taille de l'épingle** (rendue et regardée) ; une
   icône 16 px peut passer (Iberdrola), une icône 128 px peut être un piège (`eranovum.es` : domaine
   à vendre, icône du revendeur).
-- Réseaux cités par Angelo absents des données publiées : Ewiva, GIC/Mobi.E en tant qu'opérateur
-  (Mobi.E reste dans la table). Sans domaine officiel trouvé : Punto Recargas, Remo, e-flow,
-  Gestión Inteligente de Cargas → ⚡.
+- Réseaux cités par Angelo, constat dans les données publiées : Ewiva absent ; Electra absent en
+  ES/PT (« CHARG-ELECTRA SPAIN SL » est une autre société) ; Gestión Inteligente de Cargas présent
+  (21 stations ES), sans domaine officiel trouvé → ⚡ ; Mobi.E n'apparaît jamais comme opérateur
+  (reste dans la table). Sans domaine trouvé non plus : Punto Recargas, Remo, e-flow → ⚡.
+- Limite du repli : le service favicon répond à un domaine sans icône par un globe générique
+  (statut 404 mais image affichée, `onerror` ne se déclenche pas). Le monogramme couvre l'échec de
+  chargement, pas l'absence d'icône : d'où des domaines vérifiés un par un (risque de dérive dans
+  le temps).
 
 ### Critères v4
 1. Tests : table complète et sans clé orpheline, domaines et pièges, variantes d'opérateur, Tesla,

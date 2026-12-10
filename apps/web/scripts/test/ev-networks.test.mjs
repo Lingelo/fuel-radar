@@ -53,6 +53,10 @@ test('opérateurs inconnus : forme juridique, pays et majuscules retirés, varia
   assert.notEqual(label('Moonlight Energy'), 'Moon');
   assert.equal(label('Electric Moon SL'), 'Electric Moon');
   assert.notEqual(label('CHARG-ELECTRA SPAIN SL'), 'Electra');
+  // A town in the operator field (real FR value): "Nissan-lez-Enserune" is not Nissan.
+  assert.notEqual(label('Nissan-Lez-Enserune'), 'Nissan');
+  assert.equal(label('Nissan'), 'Nissan');
+  assert.notEqual(label('Moon-sur-Elle'), 'Moon');
   assert.equal(key('SOWATT SOLUTIONS'), key('Sowatt Solutions'));
   assert.equal(label('Plug Inn fast charge'), 'Plug Inn fast charge');
   assert.equal(label('Brand X (Operator Y)'), 'Brand X');

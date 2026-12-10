@@ -76,8 +76,9 @@ const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bbarcelona de serveis municipals\b|^bsm\b/i, 'BSM'],
   [/\bbonpreu\b/i, 'Bonpreu'],
   [/\bcontinente\b/i, 'Continente'],
-  [/^moon\b/i, 'Moon'],
-  [/^nissan\b/i, 'Nissan'],
+  // Also French towns ("Nissan-lez-Enserune", "Moon-sur-Elle"): the hyphen is not a word end here.
+  [/^moon(?![\w-])/i, 'Moon'],
+  [/^nissan(?![\w-])/i, 'Nissan'],
 ];
 
 // Trailing legal forms and countries ("…, S.L.U.", "GmbH", "France", "Sucursal en España").
