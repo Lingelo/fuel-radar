@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // TS module with type-only imports, loaded through Node's type stripping.
 import { evTariffOf, tariffLines } from '../../src/lib/evTariff.ts';
 
-const labels = { session: (v) => `${v} € par session`, tier: (kw) => `${kw} kW` };
+const labels = { session: (v) => `${v} € par session`, tier: (kw) => `${kw} kW`, notPublished: 'prix non publié' };
 const lines = (s, locale = 'fr-FR') => tariffLines(evTariffOf(s), locale, labels);
 // Intl uses a narrow no-break space in French amounts: compare on plain spaces.
 const plain = (ls) => ls.map((l) => ({ ...l, amounts: l.amounts.replace(/\s/g, ' ') }));
@@ -19,6 +19,15 @@ test('paliers Allego : une ligne par puissance, libellé kW', () => {
     { label: '50 kW', amounts: '0,49 €/kWh' },
     { label: '150 / 250 kW', amounts: '0,59 €/kWh' },
   ]);
+});
+
+test('puissances sans tarif : palier unique étiqueté + ligne « prix non publié »', () => {
+  const tar = { d: '2025-12-11', t: [{ kw: [120], e: 0.39 }], x: [50, 180] };
+  assert.deepEqual(lines({ tar }), [
+    { label: '120 kW', amounts: '0,39 €/kWh' },
+    { label: '50 / 180 kW', amounts: 'prix non publié', missing: true },
+  ]);
+  assert.equal(evTariffOf({ tar: { d: '2025-12-11', t: [{ e: 0.39 }], x: [50] } }), null, 'x sans kW sur le palier');
 });
 
 test('composantes : énergie + temps + session, décimales publiées gardées', () => {

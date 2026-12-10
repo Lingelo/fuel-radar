@@ -599,12 +599,16 @@ libellé    := hpc | charge rapide | recharge rapide | tarif | prix | dc  (suivi
   station publie des paliers (ex. Allego : « 150 kW : 0,49 €/kWh · 300 kW : 0,59 €/kWh »). Deux
   tarifs pour une même puissance → rejet `inconsistent`. Pas de fourchette « 0,49–0,59 ».
 - Date = `date_maj` la plus récente des PDC tarifés ; > 365 jours → rejet `stale` (inchangé).
+- PDC rapides **sans tarif** à une puissance qu'aucun PDC tarifé n'a (5 stations LIDL : 120 kW
+  à 0,39 €, 50 kW vide) : le prix déclaré n'est pas étendu à la station → paliers étiquetés par
+  puissance + `x` = puissances « prix non publié ». PDC vides à une puissance déjà tarifée (18
+  stations) : inchangé (le palier de cette puissance s'affiche).
 - Tesla : jamais de prix (inchangé).
 
 ### B17 — Format publié (compatibilité ancien app / nouvelles tuiles et inverse)
 
 - Tarif simple (un palier, une seule composante `e` ou `m`) : `price: { v, u, d }` **inchangé**.
-- Sinon : `tar: { d, t: [{ kw?: number[], e?, m?, s? }] }`, **sans** `price` → un ancien client
+- Sinon : `tar: { d, t: [{ kw?: number[], e?, m?, s? }], x?: number[] }`, **sans** `price` → un ancien client
   affiche « prix non publié », jamais un montant partiel ni `NaN`.
 - `validateEvCountry` vérifie les deux formes (unités, plages, date, palier non vide) : une tuile
   invalide fait basculer le pays sur son repli comme le reste. `evStats.withPrice` compte les deux.
@@ -658,7 +662,11 @@ libellé    := hpc | charge rapide | recharge rapide | tarif | prix | dc  (suivi
   grille machine HT non dit 667, URL 160, 4 décimales sans TTC 84, non reconnu 36, conditions 17,
   HT 8, JSON 4, plage 1) + 245 périmés + 1 incohérent.
 - Échantillon relu à la main (graine 20261210, hors Tesla) : 30 acceptées / 30 rejetées, 0 faux
-  positif, 0 rejet contraire aux règles. Captures `v5-fiche-{paliers,paliers-multi,simple}-{375,1280}`.
+  positif, 0 rejet contraire aux règles. Limite : les 30 acceptées ne couvrent que 6 formulations
+  (LIDL, Allego 49/59, e-motum, SOWATT, Eiffage, MG) ; les 37 formulations acceptées sont toutes
+  figées par le test du corpus. 5 stations LIDL passent en `tar` avec `x` (relu après coup : le
+  prix 120 kW s'affichait sans libellé sur une station dont les 50 kW ne déclarent rien).
+- Captures `v5-fiche-{paliers,paliers-multi,partielle,simple}-{375,1280}` (8, regardées).
 
 ### Décisions headless (réversibles)
 - H13 Les montants « TTC » absents d'un texte rédigé restent acceptés (règle B4 existante) ; les

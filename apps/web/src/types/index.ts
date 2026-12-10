@@ -99,6 +99,8 @@ export interface EvTariff {
   /** Date of the operator's newest declaration (YYYY-MM-DD). */
   d: string;
   t: EvTariffTier[];
+  /** Powers (kW) of fast points with no declared price: shown as "not published". */
+  x?: number[];
 }
 
 /** Points free / occupied / out of service / unknown, `t` = oldest reading kept (ISO). */

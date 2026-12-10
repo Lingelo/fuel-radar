@@ -11,7 +11,8 @@
  *   acc    'free' | 'restricted' (absent when unknown)
  *   price  { v, u: 'kWh'|'min', d: 'YYYY-MM-DD' } — simple reliable price (lib/ev-france.mjs)
  *   tar    { d, t: [{ kw?: number[], e?, m?, s? }] } — reliable tariff with power tiers and/or
- *          components (e €/kWh, m €/min, s € per session); never together with `price`, so an
+ *          components (e €/kWh, m €/min, s € per session), `x` = powers of fast points with no
+ *          declared price (shown as "not published"); never together with `price`, so an
  *          older app that only knows `price` shows "not published" rather than a partial amount
  *   av     { f, o, x, u, t } free / occupied / out of service / unknown points, t = oldest reading
  *
@@ -58,11 +59,13 @@ export function isValidStationPrice(s) {
   if (s.tar) {
     const t = s.tar.t;
     if (!isDay(s.tar.d) || !Array.isArray(t) || t.length === 0 || t.length > MAX_TIERS) return false;
+    const x = s.tar.x;
+    if (x !== undefined && !(Array.isArray(x) && x.length > 0 && x.every((k) => k >= MIN_KW && k <= MAX_KW))) return false;
     return t.every((tier) => {
       if (tier.e === undefined && tier.m === undefined) return false;
       for (const key of ['e', 'm', 's']) if (tier[key] !== undefined && !inBounds(key, tier[key])) return false;
       if (tier.kw !== undefined && !(Array.isArray(tier.kw) && tier.kw.length > 0 && tier.kw.every((k) => k >= MIN_KW && k <= MAX_KW))) return false;
-      return t.length === 1 || tier.kw !== undefined;
+      return (t.length === 1 && x === undefined) || tier.kw !== undefined;
     });
   }
   return true;

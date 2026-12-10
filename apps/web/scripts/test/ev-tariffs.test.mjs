@@ -66,6 +66,21 @@ test('même puissance, deux prix → rejet (pas de paliers devinés)', () => {
   assert.equal(stats.price.inconsistent, 1);
 });
 
+test('points sans tarif à une autre puissance → palier étiqueté + « non publié », jamais un prix de station', () => {
+  const b = createFranceBuilder();
+  const row = (pdc, kw, tarif) => ({ id_station_itinerance: 'FRLDLX1', id_pdc_itinerance: pdc, puissance_nominale: kw, consolidated_latitude: '45', consolidated_longitude: '4', tarification: tarif, date_maj: '2025-12-11', nom_operateur: 'LIDL' });
+  b.add(row('FRLDLE1', '120', '0,39€ / kWh'));
+  b.add(row('FRLDLE2', '50', ''));
+  b.add(row('FRLDLE3', '120', '')); // même puissance qu'un point tarifé : pas listé
+  const { stations, stats } = b.finish({ now: NOW });
+  assert.equal(stations[0].price, undefined);
+  assert.deepEqual(stations[0].tar, { d: '2025-12-11', t: [{ kw: [120], e: 0.39 }], x: [50] });
+  assert.equal(stats.price.partial, 1);
+  assert.equal(isValidStationPrice(stations[0]), true);
+  assert.equal(isValidStationPrice({ tar: { d: '2025-12-11', t: [{ e: 0.39 }], x: [50] } }), false, 'x sans palier étiqueté');
+  assert.equal(isValidStationPrice({ tar: { d: '2025-12-11', t: [{ kw: [120], e: 0.39 }], x: [] } }), false);
+});
+
 test('validation : les deux formes vérifiées (unités, plages, date, paliers)', () => {
   const ok = [
     {},

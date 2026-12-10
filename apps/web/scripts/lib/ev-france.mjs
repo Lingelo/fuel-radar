@@ -251,7 +251,7 @@ export function createFranceBuilder() {
    * @param {{ availability?: Map<string, {s: string, t: number}>, now?: number }} opts
    */
   function finish({ availability = new Map(), now = Date.now() } = {}) {
-    const priceStats = { priced: 0, tiered: 0, components: 0, tesla: 0, noTariff: 0, rejected: 0, inconsistent: 0, stale: 0, reasons: {} };
+    const priceStats = { priced: 0, tiered: 0, components: 0, partial: 0, tesla: 0, noTariff: 0, rejected: 0, inconsistent: 0, stale: 0, reasons: {} };
     let withAvailability = 0;
     const out = [];
     // Station → charge point ids: persisted as ev/FR/points.json so the 2-hourly
@@ -342,6 +342,18 @@ function stationTariff(tariffs, now, ps) {
     })
     .sort((a, b) => (a.kw?.[0] ?? 0) - (b.kw?.[0] ?? 0));
   if (tiers.length > 1) ps.tiered++;
+  // Fast points WITHOUT a declaration at a power no declared point has (LIDL:
+  // 120 kW at 0,39 €, 50 kW empty): the declared price must not read as the
+  // station's price → tiers labelled by power + those powers listed as "not published".
+  const declaredKw = new Set(parsed.map((p) => p.kw));
+  const undeclared = [...new Set(tariffs.filter((t) => String(t.text ?? '').trim() === '').map((t) => t.kw))]
+    .filter((kw) => !declaredKw.has(kw))
+    .sort((a, b) => a - b);
+  if (undeclared.length > 0) {
+    ps.partial++;
+    if (tiers.length === 1) tiers[0] = { kw: [...declaredKw].sort((a, b) => a - b), ...tiers[0] };
+    return { tar: { d, t: tiers, x: undeclared } };
+  }
   const only = tiers[0];
   const simple = tiers.length === 1 && Object.keys(only).length === 1;
   if (simple) return { price: only.e !== undefined ? { v: only.e, u: 'kWh', d } : { v: only.m, u: 'min', d } };

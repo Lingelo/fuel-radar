@@ -177,8 +177,9 @@ function PriceBlock({ s, localeTag, t }: { s: EvStation; localeTag: string; t: (
   const lines = tariffLines(tariff, localeTag, {
     session: (v) => t('ev.priceSession', { v }),
     tier: (kw) => t('ev.priceTier', { kw }),
+    notPublished: t('ev.priceTierNotPublished'),
   });
-  const single = lines.length === 1;
+  const single = lines.length === 1 && !lines[0].label;
   return (
     <>
       {single ? (
@@ -188,7 +189,7 @@ function PriceBlock({ s, localeTag, t }: { s: EvStation; localeTag: string; t: (
           {lines.map((l) => (
             <li key={l.label ?? l.amounts} className="contents">
               <span className="text-body-sm text-on-surface-variant whitespace-nowrap">{l.label}</span>
-              <span className="text-body-lg font-bold text-on-surface">{l.amounts}</span>
+              <span className={l.missing ? 'text-body-sm text-on-surface-variant' : 'text-body-lg font-bold text-on-surface'}>{l.amounts}</span>
             </li>
           ))}
         </ul>
