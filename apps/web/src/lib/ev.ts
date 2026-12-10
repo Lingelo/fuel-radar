@@ -132,8 +132,4 @@ export function evAttributionHtml(meta: EvMeta | null, prefix: string, shown: Re
   return parts.length ? `${escapeHtml(prefix)} ${parts.join(' · ')}` : '';
 }
 
-/** Price with as many decimals as published (2 to 4), never rounded away. */
-export function formatEvPrice(v: number, localeTag: string): string {
-  return new Intl.NumberFormat(localeTag, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v);
-}
 

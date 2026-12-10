@@ -82,6 +82,25 @@ export interface EvPrice {
   d: string;
 }
 
+/**
+ * One tier of a published tariff (France): `e` €/kWh, `m` €/min, `s` € per
+ * session (at least `e` or `m`); `kw` = the powers it applies to, present
+ * only when the station has several tiers (SPEC.md B16).
+ */
+export interface EvTariffTier {
+  kw?: number[];
+  e?: number;
+  m?: number;
+  s?: number;
+}
+
+/** Tariff with tiers and/or components; never sent together with `price`. */
+export interface EvTariff {
+  /** Date of the operator's newest declaration (YYYY-MM-DD). */
+  d: string;
+  t: EvTariffTier[];
+}
+
 /** Points free / occupied / out of service / unknown, `t` = oldest reading kept (ISO). */
 export interface EvAvailability {
   f: number;
@@ -107,6 +126,7 @@ export interface EvStation {
   acc?: 'free' | 'restricted';
   tesla?: boolean;
   price?: EvPrice;
+  tar?: EvTariff;
   av?: EvAvailability;
 }
 
