@@ -184,10 +184,10 @@ function PriceBlock({ s, localeTag, t }: { s: EvStation; localeTag: string; t: (
       {single ? (
         <p className={`${lines[0].amounts.length > 18 ? 'text-body-lg' : 'text-headline-md'} font-bold text-on-surface tabular-nums`}>{lines[0].amounts}</p>
       ) : (
-        <ul className="space-y-0.5">
+        <ul className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0.5 tabular-nums">
           {lines.map((l) => (
-            <li key={l.label ?? l.amounts} className="flex items-baseline gap-2 tabular-nums">
-              <span className="text-body-sm text-on-surface-variant min-w-[64px]">{l.label}</span>
+            <li key={l.label ?? l.amounts} className="contents">
+              <span className="text-body-sm text-on-surface-variant whitespace-nowrap">{l.label}</span>
               <span className="text-body-lg font-bold text-on-surface">{l.amounts}</span>
             </li>
           ))}

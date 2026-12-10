@@ -83,7 +83,8 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
 ## v5 — plus de prix fiables (portes validées d'avance par Angelo le 10/12/2026)
 
 - [x] Y1 Mesure de la distribution `tarification` (155 formulations, 47 564 PDC rapides)
-- [ ] Y2 Parseur, paliers, format `tar`, validation, corpus réel
-- [ ] Y3 Fiche borne + i18n
-- [ ] Y4 ES / PT : sources vérifiées
-- [ ] Y5 Mesure avant/après, échantillon 30/30, captures, lint/tests/build
+- [x] Y2 Parseur, paliers, format `tar`, validation, corpus réel (154 formulations, 13 stations)
+- [x] Y3 Fiche borne + i18n (montants alignés en grille après capture 375)
+- [x] Y4 ES / PT : sources vérifiées, aucun prix intégrable (SPEC B19)
+- [x] Y5 FR 343 → 431 stations avec prix, échantillon 30/30 relu, 6 captures `v5-*`, lint/tests/build
+- [ ] Hermes : run CI `update-ev.yml` réel, vérifier `withPrice` FR ≈ 431 dans le résumé

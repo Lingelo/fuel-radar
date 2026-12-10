@@ -617,9 +617,56 @@ libellé    := hpc | charge rapide | recharge rapide | tarif | prix | dc  (suivi
   inchangé) puis « D'autres frais (stationnement, abonnement…) peuvent s'appliquer. » (le texte
   précédent disait « connexion non incluse », faux dès qu'une session est affichée). 4 langues.
 
-### B19 — Espagne et Portugal
+### B19 — Espagne et Portugal : aucun prix intégré (sources vérifiées le 10/12/2026)
 
-*(complété après vérification des sources, voir plus bas)*
+**Espagne — pas de source ouverte sans compte avec tarifs.**
+- Flux DGT/MITERD déjà utilisé (`nap.dgt.es/.../electrolineras.xml`, 200, 84 296 267 octets,
+  12 182 sites) : recherche sur le fichier entier des éléments `*price*`, `*rate*`, `*tarif*`,
+  `*fee*`, `*cost*`, `*currency*` → 0 (seule occurrence : `com:feedDescription`).
+- Catalogue NAP DGT (`nap.dgt.es/dataset`, 37 jeux) : un seul jeu « recarga », ce même XML ;
+  `datex2/v3/miterd/` ne contient que `EnergyInfrastructureTablePublication/` (pas de statut ni
+  de tarif). datos.gob.es : jeux de localisation (RIPREE MITECO, CC BY 4.0, colonnes sans prix).
+- Les tarifs existent dans **Mapa REVE** (MITECO / REE, modèle OCPI, `price` décrit « sin IVA »),
+  mais : API externe à clé (`x-api-key` sur formulaire, 403 sans), API interne du site non ouverte,
+  avis légal REE interdisant la réutilisation sans autorisation écrite. → exclu (compte + licence).
+
+**Portugal — une source publique existe, mais son montant n'est pas le prix payé.**
+- PAN IMT (`nap-portugal.imt-ip.pt`, fiche 149 : « Livre acesso », « Sem licença ») →
+  `https://ev-nap.mobie.pt/integration/nap/evActualStatus` (200, `application/xml`, ~38 Mo, sans
+  jeton, DATEX II `EnergyInfrastructureStatusPublication`) : par point, `pricingPolicy`
+  (`pricePerDeliveryUnit` / `pricePerChargingTime` / `flatRate`) + montant dans
+  `minimumDeliveryFee`, `applicableCurrency` EUR, date d'effet. Aucun élément TVA (0 occurrence).
+- Ce montant est la **part OPC** (opérateur du point). Au Portugal le conducteur paie OPC + CEME
+  (fournisseur) + IEC + TVA (23 % continent) — ERSE, « Tarifas e preços ». L'afficher comme « prix »
+  serait faux ; l'unité n'est en plus que déduite du nom de politique, et le montant rangé dans un
+  champ « frais minimum ». → **non intégré** (règle intangible), Mobi.E à inscription exclu par Angelo.
+- Piste notée, hors périmètre : le flux statique du même PAN (`evChargingInfra`, ~184 Mo, 8 947
+  sites) pourrait remplacer OSM pour les stations PT (officiel, ids Mobi.E) ; licence non explicite.
+
+### Résultats mesurés (fichier IRVE du 10/12/2026, `now` = 10/12/2026 12:00 UTC)
+
+| Pays | Stations | Avec prix avant | Avec prix après | Hors Tesla avant → après |
+|---|---:|---:|---:|---:|
+| FR | 11 682 | 343 (2,94 %) | 431 (3,69 %) | 343 → 431 / 11 392 (3,01 → 3,78 %) |
+| ES | 5 342 (publication en ligne) | 0 | 0 | — |
+| PT | 2 406 (publication en ligne) | 0 | 0 | — |
+
+- +88 stations FR = paliers Allego (150 kW : 0,49 ; 300 kW : 0,59 €/kWh). Composantes, « e » et
+  encodage cassé : grammaire prête mais 0 station aujourd'hui (QoWatt, Milence, EKLEO, MODULO
+  déclarés en 2022–2025, > 365 jours).
+- Stations FR avec tarif déclaré mais sans prix : 2 660 = 2 414 rejets (texte générique 1 437,
+  grille machine HT non dit 667, URL 160, 4 décimales sans TTC 84, non reconnu 36, conditions 17,
+  HT 8, JSON 4, plage 1) + 245 périmés + 1 incohérent.
+- Échantillon relu à la main (graine 20261210, hors Tesla) : 30 acceptées / 30 rejetées, 0 faux
+  positif, 0 rejet contraire aux règles. Captures `v5-fiche-{paliers,paliers-multi,simple}-{375,1280}`.
+
+### Décisions headless (réversibles)
+- H13 Les montants « TTC » absents d'un texte rédigé restent acceptés (règle B4 existante) ; les
+  formats machine ne le sont pas (signature HT mesurée).
+- H14 La règle 365 jours n'est pas assouplie, bien qu'elle bloque les gains de la grammaire.
+- H15 Les tuiles locales v5 et les captures ont été produites avec les fonctions du robot sur le
+  fichier téléchargé (lancement de `process-ev.mjs` avec variables d'environnement non autorisé
+  dans cette session) : le run CI réel reste à observer (Hermes).
 
 ### Critères v5
 1. Corpus de régression : les 155 formulations réelles du 10/12/2026 avec leur verdict attendu
