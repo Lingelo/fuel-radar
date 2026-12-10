@@ -1,0 +1,852 @@
+{
+ "source": "consolidation-transport-irve-statique (PAN, dédoublonnée), téléchargée le 2026-12-10",
+ "scope": "PDC >= 50 kW, France métropolitaine + Corse, tarification non vide",
+ "formulations": [
+  {
+   "text": "Les tarifs de recharge peuvent varier en fonction de plusieurs facteurs, y compris le fournisseur de services, l'emplacement de la borne, la puissance de charge, et les éventuelles promotions en cours. Il est recommandé de consulter directement les informations tarifaires auprès du gestionnaire de la borne ou via l'application mobile associée pour obtenir les détails les plus récents et précis.",
+   "pdc": 2496,
+   "reject": "no-amount"
+  },
+  {
+   "text": "-",
+   "pdc": 577,
+   "reject": "no-amount"
+  },
+  {
+   "text": "HPC 49cts/Kwh",
+   "pdc": 550,
+   "accept": {
+    "e": 0.49
+   }
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 6.6667€ par heure d'occupation hors charge, 0.4667€ par kwh de charge, 6.6667€ par heure de charge, par défaut : 0.4667€ par kwh de charge",
+   "pdc": 514,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "Inconnu",
+   "pdc": 422,
+   "reject": "no-amount"
+  },
+  {
+   "text": "https://www.e-vadea.fr/fr/tarifs",
+   "pdc": 398,
+   "reject": "url"
+  },
+  {
+   "text": "HPC 59cts/Kwh",
+   "pdc": 386,
+   "accept": {
+    "e": 0.59
+   }
+  },
+  {
+   "text": "par défaut : 6.0€ par heure d'occupation hors charge, 0.42€ par kwh de charge",
+   "pdc": 323,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0.4916",
+   "pdc": 304,
+   "reject": "vat-unclear"
+  },
+  {
+   "text": "59 cts/kWh",
+   "pdc": 286,
+   "accept": {
+    "e": 0.59
+   }
+  },
+  {
+   "text": "https://www.metropolis-recharge.fr/",
+   "pdc": 229,
+   "reject": "url"
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 0.4667€ par kwh de charge, 6.6667€ par heure de charge, 6.6667€ par heure d'occupation hors charge, par défaut : 0.4667€ par kwh de charge",
+   "pdc": 193,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0,39€ / kWh",
+   "pdc": 183,
+   "accept": {
+    "e": 0.39
+   }
+  },
+  {
+   "text": "0,75€ / kwh",
+   "pdc": 150,
+   "accept": {
+    "e": 0.75
+   }
+  },
+  {
+   "text": "0,54 € TTC / kWh",
+   "pdc": 129,
+   "accept": {
+    "e": 0.54
+   }
+  },
+  {
+   "text": "0.69€ / kwh",
+   "pdc": 120,
+   "accept": {
+    "e": 0.69
+   }
+  },
+  {
+   "text": "Tarification au kWh plus frais de connexion éventuelles en fonction de l abonnement détenu",
+   "pdc": 119,
+   "reject": "no-amount"
+  },
+  {
+   "text": "Grille tarifaire en ligne",
+   "pdc": 111,
+   "reject": "no-amount"
+  },
+  {
+   "text": "par défaut : 0.4583€ par kwh de charge, par défaut : 0.4583€ par kwh de charge, 6.0€ par heure de charge, 6.0€ par heure d'occupation hors charge, par défaut : 0.4583€ par kwh de charge",
+   "pdc": 88,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "Payant",
+   "pdc": 82,
+   "reject": "no-amount"
+  },
+  {
+   "text": "https://www.ouestcharge-paysdelaloire-moncompte.fr/fr/tarifs",
+   "pdc": 59,
+   "reject": "url"
+  },
+  {
+   "text": "par défaut : 0.49167€ par kwh de charge, par défaut : 0.49167€ par kwh de charge, 6.667€ par heure d'occupation hors charge, 6.667€ par heure de charge, par défaut : 0.0€ par heure d'occupation hors charge, 0.0€ par heure de charge",
+   "pdc": 53,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 0.4667€ par kwh de charge, 6.6667€ par heure d'occupation hors charge, 6.6667€ par heure de charge, par défaut : 0.4667€ par kwh de charge",
+   "pdc": 51,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "https://www.oscea64.fr/fr/tarifs",
+   "pdc": 44,
+   "reject": "url"
+  },
+  {
+   "text": "entre 08:00 et 19:00 : 0.41667€ par kwh de charge, 20.0€ par heure d'occupation hors charge, entre 19:00 et 08:00 : 0.41667€ par kwh de charge, par défaut : 0.41667€ par kwh de charge",
+   "pdc": 42,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0,66 € TTC par kWh",
+   "pdc": 41,
+   "accept": {
+    "e": 0.66
+   }
+  },
+  {
+   "text": "0,45 €/kWh",
+   "pdc": 40,
+   "accept": {
+    "e": 0.45
+   }
+  },
+  {
+   "text": "0.5333",
+   "pdc": 40,
+   "reject": "vat-unclear"
+  },
+  {
+   "text": "0,55€/kWh",
+   "pdc": 36,
+   "accept": {
+    "e": 0.55
+   }
+  },
+  {
+   "text": "Au kWh",
+   "pdc": 32,
+   "reject": "no-amount"
+  },
+  {
+   "text": "entre 08:00 et 20:00 : 0.3917€ par kwh de charge, entre 08:00 et 20:00 : 0.3917€ par kwh de charge, 7.5€ par heure d'occupation hors charge, entre 20:00 et 08:00 : 0.3917€ par kwh de charge, par défaut : 0.3917€ par kwh de charge",
+   "pdc": 30,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "true",
+   "pdc": 27,
+   "reject": "no-amount"
+  },
+  {
+   "text": "0,399 e/ kwh",
+   "pdc": 23,
+   "accept": {
+    "e": 0.399
+   }
+  },
+  {
+   "text": "par défaut : 10.0€ par heure d'occupation hors charge, 0.5€ par kwh de charge",
+   "pdc": 22,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5667€ par kwh de charge, par défaut : 0.5667€ par kwh de charge, 6.0€ par heure de charge, 6.0€ par heure d'occupation hors charge, par défaut : 0.5667€ par kwh de charge",
+   "pdc": 21,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "entre 06:00 et 00:00 : 0.41667€ par kwh de charge, entre 06:00 et 00:00 : 4.0€ par heure de charge, 0.41667€ par kwh de charge, 4.0€ par heure d'occupation hors charge, entre 06:00 et 00:00 : 8.0€ par heure de charge, 0.41667€ par kwh de charge, 8.0€ par heure d'occupation hors charge, entre 00:00 et 06:00 : 0.29167€ par kwh de charge, par défaut : 0.29167€ par kwh de charge",
+   "pdc": 20,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 6.6667€ par heure d'occupation hors charge, 0.42€ par kwh de charge",
+   "pdc": 20,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0,49E/kWh puis 30 min de parking gratuit une fois la charge terminée. Aprè 30 min, 0,09E/min de parking supplémentaire. 1E de cout fixe par session de recharge.",
+   "pdc": 18,
+   "reject": "conditional"
+  },
+  {
+   "text": "Bornes ultra rapides : 2€ + 0.72€ / kWh",
+   "pdc": 15,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "par défaut : 0.4583 par kwh de charge, par défaut : 6.0 par heure d'occupation hors charge, 0.4583 par kwh de charge, 6.0 par heure de charge, par défaut : 0.4583 par kwh de charge",
+   "pdc": 15,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0.45€TTC/kWh",
+   "pdc": 14,
+   "accept": {
+    "e": 0.45
+   }
+  },
+  {
+   "text": "par défaut : 0.43333334€ par kwh de charge, par défaut : 6.667€ par heure d'occupation hors charge, 0.43333334€ par kwh de charge, 6.667€ par heure de charge, par défaut : 0.43333334€ par kwh de charge",
+   "pdc": 14,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut :  prix de départ 1.66667€, 0.41667€ par kwh de charge, 1.25€ par heure de charge, 1.25€ par heure d'occupation hors charge",
+   "pdc": 12,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5416667€ par kwh de charge, 6.0€ par heure d'occupation hors charge",
+   "pdc": 12,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 6.0€ par heure d'occupation hors charge, 0.42€ par kwh de charge, entre 08:00 et 20:00 : 0.4525€ par kwh de charge, 6.0€ par heure d'occupation hors charge, entre 20:00 et 08:00 : 0.4525€ par kwh de charge",
+   "pdc": 12,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "https://www.seolis.net/alterbase/nos-tarifs/",
+   "pdc": 10,
+   "reject": "url"
+  },
+  {
+   "text": "par défaut : 0.5€ par kwh de charge, par défaut : 2.5€ par heure de charge, 0.5€ par kwh de charge, 2.5€ par heure d'occupation hors charge, par défaut : 0.5€ par kwh de charge",
+   "pdc": 10,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0,39E/kWh et 1E de cout fixe par session de recharge.",
+   "pdc": 9,
+   "accept": {
+    "e": 0.39,
+    "s": 1
+   }
+  },
+  {
+   "text": "0,42 € TTC / kWh",
+   "pdc": 8,
+   "accept": {
+    "e": 0.42
+   }
+  },
+  {
+   "text": "par défaut : 0.333€ par kwh de charge",
+   "pdc": 8,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.3917€ par kwh de charge",
+   "pdc": 8,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "Price per kWh (billed per 1 Wh): 0.5190 EUR",
+   "pdc": 8,
+   "reject": "vat-unclear"
+  },
+  {
+   "text": "55 cts/kWh",
+   "pdc": 7,
+   "accept": {
+    "e": 0.55
+   }
+  },
+  {
+   "text": "entre 07:00 et 22:00 : 0.3333€ par kwh de charge, entre 07:00 et 22:00 : 5.0€ par heure d'occupation hors charge, 0.3333€ par kwh de charge, 5.0€ par heure de charge, entre 22:00 et 07:00 : 0.3333€ par kwh de charge, par défaut : 0.3333€ par kwh de charge",
+   "pdc": 7,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "entre 08:00 et 20:00 : 0.4525€ par kwh de charge, 6.0€ par heure d'occupation hors charge, entre 20:00 et 08:00 : 0.4525€ par kwh de charge, par défaut : 6.0€ par heure d'occupation hors charge, 0.42€ par kwh de charge",
+   "pdc": 7,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "FR*S61_GC",
+   "pdc": 7,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,59 €/kWh",
+   "pdc": 6,
+   "accept": {
+    "e": 0.59
+   }
+  },
+  {
+   "text": "entre 08:00 et 19:00 : 0.5€ par kwh de charge, 25.0€ par heure d'occupation hors charge, entre 19:00 et 08:00 : 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge",
+   "pdc": 6,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "https://www.go-fuzed.com/cgv",
+   "pdc": 6,
+   "reject": "url"
+  },
+  {
+   "text": "lorsque la voitutre est branché:\non applique 0.32€/Kwh + 0.1€ /min ( App Tarif) \n\nlorsque la voiture est chargée mais toujours branché: \non applique 0.1€/min (App tarif)",
+   "pdc": 6,
+   "reject": "conditional"
+  },
+  {
+   "text": "par défaut : 0.41667€ par kwh de charge, par défaut : 0.41667€ par kwh de charge, 1.5€ par heure de charge, 1.5€ par heure d'occupation hors charge, par défaut : 0.41667€ par kwh de charge",
+   "pdc": 6,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge, 2.5€ par heure d'occupation hors charge, 2.5€ par heure de charge, par défaut : 0.5€ par kwh de charge",
+   "pdc": 6,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5€ par kwh de charge, par défaut : 1.5€ par heure d'occupation hors charge, 1.5€ par heure de charge, 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge",
+   "pdc": 6,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5667 par kwh de charge, par défaut : 0.5667 par kwh de charge, 6.0 par heure d'occupation hors charge, 6.0 par heure de charge, par défaut : 0.5667 par kwh de charge",
+   "pdc": 6,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "PAYANT",
+   "pdc": 6,
+   "reject": "no-amount"
+  },
+  {
+   "text": "0.54",
+   "pdc": 5,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "par défaut :  prix de départ 0.25€, 0.433333€ par kwh de charge, 3.0€ par heure d'occupation hors charge, par défaut :  prix de départ 0.25€, 0.43333€ par kwh de charge, 2.5€ par heure de charge, 3.0€ par heure d'occupation hors charge, par défaut :  prix de départ 0.25€, 0.43333€ par kwh de charge, 3.0€ par heure d'occupation hors charge",
+   "pdc": 5,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "{\"fixedPrice\":0,\"energyPrice\":0.51,\"minimumBilling\":0,\"matrix\":[],\"matrixOSF\":[{\"duration\":0,\"interval\":1,\"price\":0.2,\"gracePeriodBeforeOSF\":900}],\"hasDynamicTarif\":false,\"ecoHour\":false}",
+   "pdc": 4,
+   "reject": "json"
+  },
+  {
+   "text": "{\"fixedPrice\":0,\"energyPrice\":0.55,\"minimumBilling\":0,\"matrix\":[],\"matrixOSF\":[{\"duration\":0,\"interval\":1,\"price\":0.3,\"gracePeriodBeforeOSF\":900}],\"hasDynamicTarif\":false,\"ecoHour\":false}",
+   "pdc": 4,
+   "reject": "json"
+  },
+  {
+   "text": "0,45  / Kwh",
+   "pdc": 4,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,49 €/kWh",
+   "pdc": 4,
+   "accept": {
+    "e": 0.49
+   }
+  },
+  {
+   "text": "0,50 € / kWh pour les non-abonnés",
+   "pdc": 4,
+   "accept": {
+    "e": 0.5
+   }
+  },
+  {
+   "text": "0,50/kWh + 0,02/mn",
+   "pdc": 4,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,54  TTC / kWh",
+   "pdc": 4,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,58€ / kwh pour les non abonnés.",
+   "pdc": 4,
+   "accept": {
+    "e": 0.58
+   }
+  },
+  {
+   "text": "0,79 €/kWh",
+   "pdc": 4,
+   "accept": {
+    "e": 0.79
+   }
+  },
+  {
+   "text": "0,80 € / kWh pour les non-abonnés",
+   "pdc": 4,
+   "accept": {
+    "e": 0.8
+   }
+  },
+  {
+   "text": "0.42 €/kWh pour les non abonnés",
+   "pdc": 4,
+   "accept": {
+    "e": 0.42
+   }
+  },
+  {
+   "text": "0.54€ / kwh",
+   "pdc": 4,
+   "accept": {
+    "e": 0.54
+   }
+  },
+  {
+   "text": "1â‚¬/kWh",
+   "pdc": 4,
+   "accept": {
+    "e": 1
+   }
+  },
+  {
+   "text": "45 cts / kWh",
+   "pdc": 4,
+   "accept": {
+    "e": 0.45
+   }
+  },
+  {
+   "text": "entre 06:00 et 00:00 : 0.41667€ par kwh de charge, entre 06:00 et 00:00 : 4.0€ par heure de charge, 4.0€ par heure d'occupation hors charge, 0.41667€ par kwh de charge, entre 06:00 et 00:00 : 8.0€ par heure de charge, 0.41667€ par kwh de charge, 8.0€ par heure d'occupation hors charge, entre 00:00 et 06:00 : 0.29167€ par kwh de charge, par défaut : 0.29167€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "entre 07:00 et 22:00 : 0.3333 par kwh de charge, entre 07:00 et 22:00 : 5.0 par heure d'occupation hors charge, 0.3333 par kwh de charge, 5.0 par heure de charge, entre 22:00 et 07:00 : 0.3333 par kwh de charge, par défaut : 0.3333 par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "La recharge est gratuite pour les DHL | La recharge est gratuite pour les Admin CQFD, CQFD véhicules, Véhicules EKLEO",
+   "pdc": 4,
+   "reject": "no-amount"
+  },
+  {
+   "text": "null",
+   "pdc": 4,
+   "reject": "no-amount"
+  },
+  {
+   "text": "par défaut : 0.375€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.41667€ par kwh de charge, par défaut : 0.41667€ par kwh de charge, 6.0€ par heure d'occupation hors charge, 6.0€ par heure de charge, par défaut : 0.41667€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 6.6667€ par heure d'occupation hors charge, 6.6667€ par heure de charge, 0.4667€ par kwh de charge, par défaut : 0.4667€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.475€ par kwh de charge, par défaut : 0.475€ par kwh de charge, 6.0€ par heure de charge, 6.0€ par heure d'occupation hors charge, par défaut : 0.475€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.475€ par kwh de charge, par défaut : 6.0€ par heure d'occupation hors charge, 6.0€ par heure de charge, 0.475€ par kwh de charge, par défaut : 0.475€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 10.0€ par heure d'occupation hors charge, 0.45€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 4.5€ par heure d'occupation hors charge, 0.5333€ par kwh de charge, 4.5€ par heure de charge, par défaut : 0.5333€ par kwh de charge, par défaut : 0.5333€ par kwh de charge",
+   "pdc": 4,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0,27 € / kWh pour les non-abonnés",
+   "pdc": 3,
+   "accept": {
+    "e": 0.27
+   }
+  },
+  {
+   "text": "0,49",
+   "pdc": 3,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0.67€TTC/kWh",
+   "pdc": 3,
+   "accept": {
+    "e": 0.67
+   }
+  },
+  {
+   "text": "50 cts / kWh",
+   "pdc": 3,
+   "accept": {
+    "e": 0.5
+   }
+  },
+  {
+   "text": "https://apps.total-ev-charge.com/charge-points",
+   "pdc": 3,
+   "reject": "url"
+  },
+  {
+   "text": "La recharge est gratuite pour les SUEZ Metz - Employés, SUEZ Metz - Gestionnaire site, SUEZ Metz - Chauffeurs, SUEZ RV Ile-de-France - Multi-site",
+   "pdc": 3,
+   "reject": "no-amount"
+  },
+  {
+   "text": "TRUE",
+   "pdc": 3,
+   "reject": "no-amount"
+  },
+  {
+   "text": "{\"fixedPrice\":0,\"energyPrice\":0.49,\"minimumBilling\":0,\"matrix\":[],\"matrixOSF\":[{\"duration\":0,\"interval\":1,\"price\":0.2,\"gracePeriodBeforeOSF\":900},{\"duration\":15,\"interval\":1,\"price\":0,\"gracePeriodBeforeOSF\":0}],\"hasDynamicTarif\":false,\"ecoHour\":false}",
+   "pdc": 2,
+   "reject": "json"
+  },
+  {
+   "text": "{\"fixedPrice\":0,\"energyPrice\":0.54,\"minimumBilling\":0,\"matrix\":[],\"matrixOSF\":[{\"duration\":0,\"interval\":1,\"price\":0.3,\"gracePeriodBeforeOSF\":900},{\"duration\":15,\"interval\":1,\"price\":0,\"gracePeriodBeforeOSF\":0}],\"hasDynamicTarif\":false,\"ecoHour\":false}",
+   "pdc": 2,
+   "reject": "json"
+  },
+  {
+   "text": "0,35€/kWh + 0,03€/min entre 6h et 18h, 15€ la session entre 18h et 6h",
+   "pdc": 2,
+   "reject": "conditional"
+  },
+  {
+   "text": "0,40 € / kWh pour les non-abonnés",
+   "pdc": 2,
+   "accept": {
+    "e": 0.4
+   }
+  },
+  {
+   "text": "0,42 € HT / kWh + 0,08€ HT/ min à partir de 90min",
+   "pdc": 2,
+   "reject": "ht"
+  },
+  {
+   "text": "0,45€KWH HT",
+   "pdc": 2,
+   "reject": "ht"
+  },
+  {
+   "text": "0,53€/KWH HT",
+   "pdc": 2,
+   "reject": "ht"
+  },
+  {
+   "text": "0,588 € TTC / kWh",
+   "pdc": 2,
+   "accept": {
+    "e": 0.588
+   }
+  },
+  {
+   "text": "0,60 € / Kwh",
+   "pdc": 2,
+   "accept": {
+    "e": 0.6
+   }
+  },
+  {
+   "text": "0,60 € TTC / kWh",
+   "pdc": 2,
+   "accept": {
+    "e": 0.6
+   }
+  },
+  {
+   "text": "0.60€/kWh+ 20 minutes après la recharge 3.60€/h",
+   "pdc": 2,
+   "reject": "conditional"
+  },
+  {
+   "text": "25,20 € TTC par heure de charge à partir de 5 heures | 0,96 € TTC par kWh | 25,20 € TTC par heure de charge à partir de 1 heure jusqu'à 9 novembre 2030 22:59 | 0,30 € TTC par kWh jusqu'à 16 novembre 2030 22:59 pour les BODEMER - Concarneau - Employés Privés, BODEMER - Cherbourg-en-Cotentin - Employés Privés, BODEMER - Briocar - Bruz - Employés Privés, BODEMER - Paimpol - Employés Privés, BODEMER - Guingamp_Ploumagoar - Employés Privés, BODEMER - Auvendis - Lorient_Caudan - Employés Privés, BODEMER - Saint Lô - Employés Privés, BODEMER - Coutances - Employés Privés, BODEMER - Chateaulin - Employés Privés, BODEMER - Ascoria - Quimper - Employés Privés, BODEMER - Brecendis - Loudéac - Employés Privés, BODEMER - Scauto - Bayeux - Employés Privés, BODEMER - Saint Brieuc - Employés Privés, BODEMER - Ploermel - Employés Privés, BODEMER - Vire - Employés Privés, BODEMER - Auray-Pluneret - Employés Privés, BODEMER - Morlaix - Employés Privés, BODEMER - Pontivy - Employés Privés, BODEMER - Flers - Employés Privés, BODEMER - Saint Caradec - Employés Privés",
+   "pdc": 2,
+   "reject": "conditional"
+  },
+  {
+   "text": "entre 08:00 et 19:00 : 20.0€ par heure d'occupation hors charge, 0.41667€ par kwh de charge, entre 19:00 et 08:00 : 0.41667€ par kwh de charge, par défaut : 0.41667€ par kwh de charge",
+   "pdc": 2,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "lorsque la voitutre est branché: on applique 0.32€/Kwh + 0.1€ /min ( App Tarif) et 0.032€/Kwh). Lorsque la voiture est chargée mais toujours branché: on applique 0.1€/min (App tarif)",
+   "pdc": 2,
+   "reject": "conditional"
+  },
+  {
+   "text": "par défaut :  prix de départ 0.0€,",
+   "pdc": 2,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.42€ par kwh de charge, 6.0€ par heure d'occupation hors charge",
+   "pdc": 2,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 10.0€ par heure d'occupation hors charge, 0.4667€ par kwh de charge, par défaut : 0.4667€ par kwh de charge",
+   "pdc": 2,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 6.6667€ par heure d'occupation hors charge, 0.4667€ par kwh de charge, 6.6667€ par heure de charge, par défaut : 0.4667€ par kwh de charge, par défaut :  prix de départ 0.0€,",
+   "pdc": 2,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5€ par kwh de charge, par défaut : 2.5€ par heure de charge, 2.5€ par heure d'occupation hors charge, 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge",
+   "pdc": 2,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "0",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,42  TTC / kWh",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,42€KWH HT",
+   "pdc": 1,
+   "reject": "ht"
+  },
+  {
+   "text": "0,45",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,45cts/KWH",
+   "pdc": 1,
+   "reject": "out-of-range"
+  },
+  {
+   "text": "0,50€/KWH TTC",
+   "pdc": 1,
+   "accept": {
+    "e": 0.5
+   }
+  },
+  {
+   "text": "0,50€KWH HT",
+   "pdc": 1,
+   "reject": "ht"
+  },
+  {
+   "text": "0,52",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0,55€/kWh HT",
+   "pdc": 1,
+   "reject": "ht"
+  },
+  {
+   "text": "0,60",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0.30€/kwh + 0.025€/min pour point 22AC - 0.50€/kwh + 0.025€/min pour point de charge 50DC",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0.38€/kWh",
+   "pdc": 1,
+   "accept": {
+    "e": 0.38
+   }
+  },
+  {
+   "text": "0.40",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "0.40 e/kwh+0.06 e/min",
+   "pdc": 1,
+   "accept": {
+    "e": 0.4,
+    "m": 0.06
+   }
+  },
+  {
+   "text": "0.45€/kWh",
+   "pdc": 1,
+   "accept": {
+    "e": 0.45
+   }
+  },
+  {
+   "text": "0.98/kW",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "050 kWh",
+   "pdc": 1,
+   "reject": "unrecognised"
+  },
+  {
+   "text": "Charge rapide : 0,10€ / min",
+   "pdc": 1,
+   "accept": {
+    "m": 0.1
+   }
+  },
+  {
+   "text": "entre 07:00 et 23:00 : 0.45833€ par kwh de charge, entre 07:00 et 23:00 : 4.5€ par heure de charge, 4.5€ par heure d'occupation hors charge, 0.45833€ par kwh de charge, entre 23:00 et 07:00 : 0.45833€ par kwh de charge, par défaut : 0.45833€ par kwh de charge, par défaut : 0.4583€ par kwh de charge, par défaut : 0.4583€ par kwh de charge, 6.0€ par heure de charge, 6.0€ par heure d'occupation hors charge, par défaut : 0.4583€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "entre 08:00 et 19:00 : 0.5€ par kwh de charge, 25.0€ par heure d'occupation hors charge, entre 19:00 et 08:00 : 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge, par défaut : 0.41667€ par kwh de charge, 20.0€ par heure d'occupation hors charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "entre 08:00 et 19:00 : 25.0€ par heure d'occupation hors charge, 0.5€ par kwh de charge, entre 19:00 et 08:00 : 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "La recharge est gratuite pour les TRANSDEV Bassens - Flotte | 0,25 € TTC par kWh pour les Scan-Pay",
+   "pdc": 1,
+   "reject": "conditional"
+  },
+  {
+   "text": "par défaut :  prix de départ 0.0€, , entre 08:00 et 20:00 : 0.4525€ par kwh de charge, 6.0€ par heure d'occupation hors charge, entre 20:00 et 08:00 : 0.4525€ par kwh de charge, par défaut : 6.0€ par heure d'occupation hors charge, 0.42€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut :  prix de départ 0.0€, , par défaut : 6.0€ par heure d'occupation hors charge, 0.42€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut :  prix de départ 0.25€, 0.433333€ par kwh de charge, 3.0€ par heure d'occupation hors charge, par défaut :  prix de départ 0.25€, 0.43333€ par kwh de charge, 2.5€ par heure de charge, 3.0€ par heure d'occupation hors charge, par défaut :  prix de départ 0.25€, 0.43333€ par kwh de charge, 3.0€ par heure d'occupation hors charge, par défaut :  prix de départ 0.0€,",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.33334€ par kwh de charge, par défaut : 1.0€ par heure de charge, 1.0€ par heure d'occupation hors charge, 0.33334€ par kwh de charge, par défaut : 0.33334€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.41667€ par kwh de charge, 20.0€ par heure d'occupation hors charge, entre 08:00 et 19:00 : 0.5€ par kwh de charge, 25.0€ par heure d'occupation hors charge, entre 19:00 et 08:00 : 0.5€ par kwh de charge, par défaut : 0.5€ par kwh de charge, entre 08:00 et 19:00 : 0.41667€ par kwh de charge, 20.0€ par heure d'occupation hors charge, entre 19:00 et 08:00 : 0.41667€ par kwh de charge, par défaut : 0.41667€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4167 par kwh de charge, par défaut : 0.4167 par kwh de charge, 6.0 par heure d'occupation hors charge, 6.0 par heure de charge, par défaut : 0.4167 par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4167€ par kwh de charge, par défaut : 6.0€ par heure d'occupation hors charge, 0.4167€ par kwh de charge, 6.0€ par heure de charge, par défaut : 0.4167€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4583 par kwh de charge, par défaut : 6.0 par heure d'occupation hors charge, 0.4583 par kwh de charge, 6.0 par heure de charge, par défaut : 0.4583 par kwh de charge, entre 07:00 et 22:00 : 0.3333 par kwh de charge, entre 07:00 et 22:00 : 5.0 par heure d'occupation hors charge, 0.3333 par kwh de charge, 5.0 par heure de charge, entre 22:00 et 07:00 : 0.3333 par kwh de charge, par défaut : 0.3333 par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4583€ par kwh de charge, par défaut : 0.4583€ par kwh de charge, 6.0€ par heure de charge, 6.0€ par heure d'occupation hors charge, par défaut : 0.4583€ par kwh de charge, entre 07:00 et 22:00 : 0.3333€ par kwh de charge, entre 07:00 et 22:00 : 5.0€ par heure d'occupation hors charge, 0.3333€ par kwh de charge, 5.0€ par heure de charge, entre 22:00 et 07:00 : 0.3333€ par kwh de charge, par défaut : 0.3333€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.4667€ par kwh de charge, par défaut : 0.4667€ par kwh de charge, 6.6667€ par heure de charge, 6.6667€ par heure d'occupation hors charge, par défaut : 0.4667€ par kwh de charge, entre 08:00 et 22:00 : 0.325€ par kwh de charge, entre 08:00 et 22:00 : 0.325€ par kwh de charge, 6.6667€ par heure d'occupation hors charge, 6.6667€ par heure de charge, entre 22:00 et 08:00 : 0.325€ par kwh de charge, par défaut : 0.325€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 0.5667€ par kwh de charge, par défaut : 0.5667€ par kwh de charge, 6.0€ par heure de charge, 6.0€ par heure d'occupation hors charge, par défaut : 0.5667€ par kwh de charge, par défaut : 0.5667€ par kwh de charge, par défaut : 4.5€ par heure d'occupation hors charge, 0.5667€ par kwh de charge, 4.5€ par heure de charge, par défaut : 0.5667€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 27.5€ par heure de charge, 27.5€ par heure d'occupation hors charge, par défaut : 37.5€ par heure de charge, 37.5€ par heure d'occupation hors charge, par défaut : 27.49€ par heure de charge, 27.49€ par heure d'occupation hors charge, par défaut : 6.6667€ par heure d'occupation hors charge, 0.42€ par kwh de charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 6.0€ par heure d'occupation hors charge, 0.42€ par kwh de charge, par défaut :  prix de départ 0.0€,",
+   "pdc": 1,
+   "reject": "machine-grid"
+  },
+  {
+   "text": "par défaut : 6.6667€ par heure d'occupation hors charge, 0.42€ par kwh de charge, par défaut : 27.5€ par heure de charge, 27.5€ par heure d'occupation hors charge, par défaut : 37.5€ par heure de charge, 37.5€ par heure d'occupation hors charge, par défaut : 27.49€ par heure de charge, 27.49€ par heure d'occupation hors charge",
+   "pdc": 1,
+   "reject": "machine-grid"
+  }
+ ]
+}

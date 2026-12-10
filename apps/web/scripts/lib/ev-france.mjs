@@ -8,7 +8,7 @@
  *   readings older than AVAILABILITY_MAX_AGE_MS at generation time ignored.
  */
 
-import { compactStation, inCountry, normalizeEvId, normalizeHours, normalizeKw, roundCoord, sortConnectors } from './ev-model.mjs';
+import { TARIFF_BOUNDS, compactStation, inCountry, normalizeEvId, normalizeHours, normalizeKw, roundCoord, sortConnectors } from './ev-model.mjs';
 
 export const FR_STATIC_URL = 'https://proxy.transport.data.gouv.fr/resource/consolidation-transport-irve-statique';
 export const FR_DYNAMIC_URL = 'https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique';
@@ -16,42 +16,82 @@ export const FR_DYNAMIC_URL = 'https://proxy.transport.data.gouv.fr/resource/con
 export const AVAILABILITY_MAX_AGE_MS = 3 * 3600_000;
 export const FUTURE_TOLERANCE_MS = 5 * 60_000;
 export const PRICE_MAX_AGE_DAYS = 365;
-export const PRICE_BOUNDS = Object.freeze({ kWh: [0.1, 1.2], min: [0.02, 1.5] });
 
 const TESLA = /tesla/i;
 
-// ─── Price whitelist ─────────────────────────────────────
+// ─── Tariff grammar (SPEC.md B15) ───────────────────────
 
-const CURRENCY = '(€|eur|euros?|cts?|c€|c ?€|centimes?(?: d\'euro)?)';
-const LABEL = '(?:(?:hpc|charge rapide|recharge rapide|tarif|prix|dc)\\s*:?\\s*)?';
-const PRICE_RE = new RegExp(
-  `^${LABEL}(\\d+(?:\\.\\d+)?)\\s*${CURRENCY}\\s*(?:ttc\\s*)?(?:/|par)\\s*(kwh|min|minute)\\s*(?:ttc)?\\s*(?:pour les non[- ]abonn[ée]s)?\\s*\\.?$`,
-);
+/** Legacy shape kept for callers: [lo, hi] per published unit. */
+export const PRICE_BOUNDS = Object.freeze({ kWh: TARIFF_BOUNDS.e, min: TARIFF_BOUNDS.m });
+
+const AMOUNT = '(\\d+(?:\\.\\d+)?)';
+// `e` for euro is only ever accepted glued to an amount AND followed by a unit
+// or a session wording: the component patterns below never accept it elsewhere.
+const CURRENCY = '(c ?€|cts?|centimes?(?: d\'euro)?|€|eur|euros?|e)';
+const LABEL_RE = /^(?:hpc|charge rapide|recharge rapide|tarif|prix|dc)\s*:?\s*/;
+const UNIT_PRICE_RE = new RegExp(`^${AMOUNT}\\s*${CURRENCY}\\s*(?:ttc\\s*)?(?:/|par)\\s*(kwh|minute|min|mn)\\s*(?:ttc)?$`);
+const SESSION_RE = new RegExp(`^${AMOUNT}\\s*${CURRENCY}\\s*(?:ttc\\s*)?(?:de (?:co[uû]t fixe|frais) )?par (?:session|recharge)(?: de recharge)?\\s*(?:ttc)?$`);
+const SESSION_FEE_RE = new RegExp(`^frais de (?:session|connexion)\\s*:?\\s*${AMOUNT}\\s*${CURRENCY}\\s*(?:ttc)?$`);
+const LONE_AMOUNT_RE = new RegExp(`^${AMOUNT}\\s*${CURRENCY}\\s*(?:ttc)?$`);
+// Wording that makes a price conditional (time of day, idle / parking fees,
+// subscriptions, user groups, ranges…): never resolved, the text is rejected.
+const CONDITIONAL_RE = /\bentre\b|à partir|a partir|\bdès\b|\bselon\b|abonn|\bvoir\b|\bappli|\bapp\b|application|stationnement|occupation|parking|\bpuis\b|après|apres|gratuit|jusqu|heure|\d ?h\b|\d+h\d|\bpour (?:les|le|la)\b|\bsauf\b|\bmax(?:imum)?\b|\bminimum\b/;
+
+const round4 = (v) => Math.round(v * 10_000) / 10_000;
+
+function amountOf(raw, currency) {
+  const v = Number(raw);
+  return round4(/^c/.test(currency) ? v / 100 : v);
+}
 
 /**
- * Free-text `tarification` → `{ v, u: 'kWh'|'min' }`, or `{ reject }`.
- * Accepted: ONE amount with an explicit currency and a /kWh or /min unit
- * ("0,39€ / kWh", "59 cts/kWh", "HPC 49cts/Kwh", "0,54 € TTC / kWh").
- * Everything else is "not published": HT amounts, URLs, "Payant", bare
- * numbers, several amounts (session fee + kWh, time-of-day grids), JSON.
+ * Free-text `tarification` → components `{ e?, m?, s? }` (€/kWh, €/min, € per
+ * session, as displayed to the public), or `{ reject: reason }`.
+ *
+ * Closed grammar: the WHOLE text must decompose into "amount currency /unit"
+ * or explicit session-fee components ("0,39E/kWh et 1E de cout fixe par
+ * session", "0,40 €/kWh + 0,05 €/min"). Everything else is "not published":
+ * HT, URLs, bare numbers, unqualified amounts ("2€ + 0.72€/kWh"), ranges,
+ * time-of-day grids, idle / parking fees, subscriptions, machine grids whose
+ * amounts are HT without saying so ("par défaut : 0.4667€ par kwh" = 0,56/1,2),
+ * JSON, and 4+ decimal amounts without "TTC" (signature of an HT computation).
  */
 export function parseIrveTariff(raw) {
   const text = String(raw ?? '').trim();
   if (!text) return { reject: 'empty' };
-  const s = text.toLowerCase().replace(/\s+/g, ' ').replace(/(\d),(\d)/g, '$1.$2');
+  let s = text
+    .replace(/â‚¬/g, '€') // UTF-8 "€" read as cp1252: deterministic decode, not a guess
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .trim();
   if (/https?:|www\./.test(s)) return { reject: 'url' };
-  if (/\bht\b|hors taxes?/.test(s)) return { reject: 'ht' };
+  if (/\bht\b|hors[ -]taxes?/.test(s)) return { reject: 'ht' };
+  if (/^[{[]/.test(s)) return { reject: 'json' };
+  if (/^par défaut\b|^entre \d/.test(s)) return { reject: 'machine-grid' };
   const numbers = s.match(/\d+(?:\.\d+)?/g) ?? [];
-  if (numbers.length !== 1) return { reject: numbers.length === 0 ? 'no-amount' : 'several-amounts' };
-  const m = PRICE_RE.exec(s);
-  if (!m) return { reject: 'unrecognised' };
-  const amount = Number(m[1]);
-  const cents = /^c/.test(m[2]);
-  const u = m[3] === 'kwh' ? 'kWh' : 'min';
-  const v = Math.round((cents ? amount / 100 : amount) * 10_000) / 10_000;
-  const [lo, hi] = PRICE_BOUNDS[u];
-  if (!(v >= lo && v <= hi)) return { reject: 'out-of-range' };
-  return { v, u };
+  if (numbers.length === 0) return { reject: 'no-amount' };
+  // Only the public (non-subscriber) price is a published price.
+  s = s.replace(/\s*\(?pour les non[- ]?abonn[ée]s\)?\s*\.?$/, '').replace(/\s*\.$/, '').trim();
+  if (CONDITIONAL_RE.test(s)) return { reject: 'conditional' };
+  if (!/\bttc\b/.test(s) && numbers.some((n) => (n.split('.')[1] ?? '').length >= 4)) return { reject: 'vat-unclear' };
+  s = s.replace(LABEL_RE, '').replace(/\s+ttc$/, '').trim();
+
+  const out = {};
+  for (const part of s.split(/\s*(?:\+|\bet\b|,|;)\s*/)) {
+    let key;
+    let m = UNIT_PRICE_RE.exec(part);
+    if (m) key = m[3] === 'kwh' ? 'e' : 'm';
+    else if ((m = SESSION_RE.exec(part) ?? SESSION_FEE_RE.exec(part))) key = 's';
+    else return { reject: LONE_AMOUNT_RE.test(part) ? 'unqualified-amount' : 'unrecognised' };
+    if (out[key] !== undefined) return { reject: 'duplicate-component' };
+    const v = amountOf(m[1], m[2]);
+    const [lo, hi] = TARIFF_BOUNDS[key];
+    if (!(v >= lo && v <= hi)) return { reject: 'out-of-range' };
+    out[key] = v;
+  }
+  if (out.e === undefined && out.m === undefined) return { reject: 'unqualified-amount' };
+  return out;
 }
 
 // ─── Dynamic availability ───────────────────────────────
@@ -204,14 +244,14 @@ export function createFranceBuilder() {
     if (isTrue(row.prise_type_2)) st.c.add('t2');
     if (isTrue(row.prise_type_chademo)) st.c.add('chademo');
     if (pdc) st.points.push(pdc);
-    st.tariffs.push({ text: row.tarification, date: String(row.date_maj ?? '').trim().slice(0, 10) });
+    st.tariffs.push({ text: row.tarification, kw: power.kw, date: String(row.date_maj ?? '').trim().slice(0, 10) });
   }
 
   /**
    * @param {{ availability?: Map<string, {s: string, t: number}>, now?: number }} opts
    */
   function finish({ availability = new Map(), now = Date.now() } = {}) {
-    const priceStats = { priced: 0, tesla: 0, noTariff: 0, rejected: 0, inconsistent: 0, stale: 0, reasons: {} };
+    const priceStats = { priced: 0, tiered: 0, components: 0, tesla: 0, noTariff: 0, rejected: 0, inconsistent: 0, stale: 0, reasons: {} };
     let withAvailability = 0;
     const out = [];
     // Station → charge point ids: persisted as ev/FR/points.json so the 2-hourly
@@ -220,14 +260,14 @@ export function createFranceBuilder() {
     const points = {};
     for (const st of stations.values()) {
       if (st.points.length > 0) points[st.id] = st.points;
-      const price = st.tesla ? null : stationPrice(st.tariffs, now, priceStats);
+      const tariff = st.tesla ? null : stationTariff(st.tariffs, now, priceStats);
       if (st.tesla) priceStats.tesla++;
       const av = stationAvailability(st.points, availability, now);
       if (av) withAvailability++;
       out.push(compactStation({
         id: st.id, lat: st.lat, lng: st.lng, name: st.name, op: st.op, addr: st.addr,
         kw: st.kw, n: st.n, c: sortConnectors(st.c), h: st.h, acc: st.acc,
-        tesla: st.tesla || undefined, price: price ?? undefined, av: av ?? undefined,
+        tesla: st.tesla || undefined, price: tariff?.price, tar: tariff?.tar, av: av ?? undefined,
       }));
     }
     return { stations: out, points, stats: { ...stats, stations: out.length, withAvailability, price: priceStats } };
@@ -259,23 +299,54 @@ export function applyAvailability(stations, points, availability, now = Date.now
   return { stations: out, withAvailability, known };
 }
 
-function stationPrice(tariffs, now, ps) {
+const componentKey = (c) => `${c.e ?? ''}|${c.m ?? ''}|${c.s ?? ''}`;
+
+/**
+ * Station price (SPEC.md B16) from its fast points' declarations:
+ * - one rejected declaration → no price for the station;
+ * - all identical → one tariff;
+ * - otherwise one tariff PER POWER (Allego: 0,49 €/kWh at 150 kW, 0,59 at
+ *   300 kW), only if every power has a single tariff; never a range;
+ * - newest `date_maj` older than PRICE_MAX_AGE_DAYS → no price.
+ * Returns `{ price }` for a simple tariff (one tier, only €/kWh or €/min —
+ * the shape older apps read) or `{ tar }`, or null.
+ */
+function stationTariff(tariffs, now, ps) {
   const declared = tariffs.filter((t) => String(t.text ?? '').trim() !== '');
   if (declared.length === 0) { ps.noTariff++; return null; }
-  const parsed = declared.map((t) => ({ ...parseIrveTariff(t.text), date: t.date }));
-  const bad = parsed.find((p) => p.reject);
+  const parsed = declared.map((t) => ({ c: parseIrveTariff(t.text), kw: t.kw, date: t.date }));
+  const bad = parsed.find((p) => p.c.reject);
   if (bad) {
     ps.rejected++;
-    ps.reasons[bad.reject] = (ps.reasons[bad.reject] ?? 0) + 1;
+    ps.reasons[bad.c.reject] = (ps.reasons[bad.c.reject] ?? 0) + 1;
     return null;
   }
-  const distinct = new Set(parsed.map((p) => `${p.v}/${p.u}`));
-  if (distinct.size > 1) { ps.inconsistent++; return null; }
+  const groups = new Map(); // component key → { c, kw: Set }
+  const keyByKw = new Map();
+  for (const p of parsed) {
+    const key = componentKey(p.c);
+    if (keyByKw.has(p.kw) && keyByKw.get(p.kw) !== key) { ps.inconsistent++; return null; }
+    keyByKw.set(p.kw, key);
+    if (!groups.has(key)) groups.set(key, { c: p.c, kw: new Set() });
+    groups.get(key).kw.add(p.kw);
+  }
   const dates = parsed.map((p) => p.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   const d = dates.at(-1);
   if (!d || now - Date.parse(`${d}T00:00:00Z`) > PRICE_MAX_AGE_DAYS * 86_400_000) { ps.stale++; return null; }
   ps.priced++;
-  return { v: parsed[0].v, u: parsed[0].u, d };
+  const tiers = [...groups.values()]
+    .map(({ c, kw }) => {
+      const tier = groups.size > 1 ? { kw: [...kw].sort((a, b) => a - b) } : {};
+      for (const k of ['e', 'm', 's']) if (c[k] !== undefined) tier[k] = c[k];
+      return tier;
+    })
+    .sort((a, b) => (a.kw?.[0] ?? 0) - (b.kw?.[0] ?? 0));
+  if (tiers.length > 1) ps.tiered++;
+  const only = tiers[0];
+  const simple = tiers.length === 1 && Object.keys(only).length === 1;
+  if (simple) return { price: only.e !== undefined ? { v: only.e, u: 'kWh', d } : { v: only.m, u: 'min', d } };
+  if (tiers.some((t) => Object.keys(t).filter((k) => k !== 'kw').length > 1)) ps.components++;
+  return { tar: { d, t: tiers } };
 }
 
 function stationAvailability(points, availability, now) {
