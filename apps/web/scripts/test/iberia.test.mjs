@@ -310,8 +310,8 @@ test('chaîne ES : tiers activé explicitement → dernier recours, marqué non 
   assert.deepEqual(r.feed, { id: TIERS, official: false });
   assert.equal(r.snapshotAt, '2026-12-09T07:10:00.000Z', 'daté par « Actualizado: », pas par l’heure du run');
   assert.ok(warnings.some((w) => /NON-OFFICIAL/.test(w) && w.includes(`${LEGACY}: HTTP 503`)), warnings.join('\n'));
-  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'yes' }).map((s) => Boolean(s.disabled)), [false, false, true], 'seuls 1/true activent');
-  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'TRUE' }).map((s) => Boolean(s.disabled)), [false, false, false]);
+  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'yes' }).map((s) => Boolean(s.disabled)), [false, false, false, true], 'seuls 1/true activent');
+  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'TRUE' }).map((s) => Boolean(s.disabled)), [false, false, false, false]);
 });
 
 test('chaîne ES : une source qui ne répond jamais est coupée par son budget, la suivante est essayée', async () => {
