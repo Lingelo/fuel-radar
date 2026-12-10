@@ -1,7 +1,8 @@
 import { useI18n, type MessageKey } from '../../i18n';
 import { timeAgo } from '../../lib/data';
 import { formatDistance } from '../../lib/distance';
-import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS, formatEvPrice } from '../../lib/ev';
+import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS } from '../../lib/ev';
+import { evTariffOf, tariffLines } from '../../lib/evTariff';
 import { EvAvatar } from './EvAvatar';
 import { evNetworkOf } from '../../lib/evNetworks';
 import type { EvSource, EvStation } from '../../types';
@@ -169,13 +170,30 @@ function PriceBlock({ s, localeTag, t }: { s: EvStation; localeTag: string; t: (
       </p>
     );
   }
-  if (!s.price) return <p className="text-body-sm text-on-surface-variant">{t('ev.priceNotPublished')}</p>;
-  const date = new Date(`${s.price.d}T00:00:00Z`).toLocaleDateString(localeTag, { timeZone: 'UTC' });
+  const tariff = evTariffOf(s);
+  if (!tariff) return <p className="text-body-sm text-on-surface-variant">{t('ev.priceNotPublished')}</p>;
+  const day = new Date(`${tariff.d}T00:00:00Z`);
+  const date = Number.isNaN(day.getTime()) ? tariff.d : day.toLocaleDateString(localeTag, { timeZone: 'UTC' });
+  const lines = tariffLines(tariff, localeTag, {
+    session: (v) => t('ev.priceSession', { v }),
+    tier: (kw) => t('ev.priceTier', { kw }),
+    notPublished: t('ev.priceTierNotPublished'),
+  });
+  const single = lines.length === 1 && !lines[0].label;
   return (
     <>
-      <p className="text-headline-md font-bold text-on-surface tabular-nums">
-        {formatEvPrice(s.price.v, localeTag)} {s.price.u === 'kWh' ? '€/kWh' : '€/min'}
-      </p>
+      {single ? (
+        <p className={`${lines[0].amounts.length > 18 ? 'text-body-lg' : 'text-headline-md'} font-bold text-on-surface tabular-nums`}>{lines[0].amounts}</p>
+      ) : (
+        <ul className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0.5 tabular-nums">
+          {lines.map((l) => (
+            <li key={l.label ?? l.amounts} className="contents">
+              <span className="text-body-sm text-on-surface-variant whitespace-nowrap">{l.label}</span>
+              <span className={l.missing ? 'text-body-sm text-on-surface-variant' : 'text-body-lg font-bold text-on-surface'}>{l.amounts}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="text-[12px] text-on-surface-variant mt-0.5">{t('ev.priceDeclared', { date })}</p>
       <p className="text-[11px] text-on-surface-variant mt-0.5">{t('ev.priceExtra')}</p>
     </>

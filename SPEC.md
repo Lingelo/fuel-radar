@@ -527,3 +527,159 @@ Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
    identique à l'ancien disque carburant ; réseaux ES/PT cités → logo, coentreprise distincte.
 2. Lint, tests, build verts ; captures `v4-*` 375/1280 (mode bornes, zoom logos, cluster, fiche),
    regardées ; planche `v4-reseaux` avec les réseaux ES/PT.
+
+## v5 — Plus de prix fiables sur les bornes (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (Kaizen headless, une passe, pas
+> de question). Périmètre : `apps/web` (scripts bornes, fiche borne, i18n). Pas de compte ni de jeton
+> nouveau (Mobi.E avec inscription exclu par Angelo). Remplace B4 là où il diffère.
+
+Règle intangible (inchangée) : jamais de prix estimé ou deviné. Un prix n'est affiché que s'il est
+non ambigu, avec sa source et sa date ; sinon « prix non publié ». Tesla : « prix dans l'appli Tesla ».
+
+### Mesure (fichier IRVE dédoublonné du PAN téléchargé le 10/12/2026, 130 Mo)
+
+11 682 stations rapides FR, 47 564 PDC rapides, **155 formulations distinctes** de `tarification`.
+
+| Famille (PDC rapides) | PDC | Part | Verdict |
+|---|---:|---:|---|
+| vide | 38 845 | 81,7 % | rien à lire |
+| texte générique (« Les tarifs de recharge peuvent varier… », « Grille tarifaire en ligne », « Au kWh »…) | 2 794 | 5,9 % | rejet |
+| grille machine « par défaut : 0.4667€ par kwh de charge, 6.6667€ par heure… » (EASYCHARGE, Citeos) | ~1 500 | ~3,2 % | **rejet : HT non dit** |
+| un montant + devise + unité (« HPC 49cts/Kwh », « 0,39€ / kWh »…) | ~1 830 | ~3,8 % | accepté (déjà) |
+| URL, « Inconnu », « - », « Payant », `true`/`null` | ~1 700 | ~3,6 % | rejet |
+| nombre nu (« 0.4916 », « 0.5333 », DRIVECO) | ~360 | 0,8 % | rejet |
+| autres (JSON, plusieurs montants, grilles horaires, HT explicite, encodage cassé…) | ~500 | ~1 % | voir règles |
+
+Le plafond est bas : 82 % des PDC rapides n'ont rien dans le champ.
+
+**Pourquoi la grille machine est rejetée** : ses montants valent exactement un prix rond divisé
+par 1,2 (TVA 20 %) : 0,4667 = 0,56/1,2 ; 0,41667 = 0,50/1,2 ; 0,4583 = 0,55/1,2 ;
+0,3917 = 0,47/1,2 ; 6,6667 = 8/1,2 ; « prix de départ 1,66667 » = 2/1,2. Même signature pour les
+nombres nus DRIVECO (0,4916 ≈ 0,59/1,2 ; 0,5333 = 0,64/1,2). Ce sont des montants HT qui ne le
+disent pas : on ne les affiche pas, et on ne multiplie **jamais** par 1,2 pour « retrouver » un TTC
+(0,42 € de la même famille ne suit pas le motif : la règle ne peut pas être appliquée à la famille).
+
+### B15 — Grammaire des tarifs FR (remplace la liste blanche de B4)
+
+Texte normalisé (minuscules, espaces réduits, virgule décimale → point, `â‚¬` → `€` : décodage
+déterministe d'un UTF-8 lu en cp1252, pas une correction). Accepté seulement si **tout** le texte
+se décompose en :
+
+```
+[libellé court] composante ( séparateur composante )* [TTC] [pour les non-abonnés] [.]
+composante := montant devise [ttc] ( / | par ) ( kwh | min | minute | mn )     énergie ou temps
+            | montant devise [ttc] ( de co[uû]t fixe | de frais )? par session [de recharge]
+            | frais de (session|connexion) [:] montant devise                   frais de session
+devise     := € | eur | euro(s) | cts | c€ | centime(s) | e (collé au montant ou suivi de /)
+séparateur := + | et | ,
+libellé    := hpc | charge rapide | recharge rapide | tarif | prix | dc  (suivi de « : » éventuel)
+```
+
+- Composantes publiées : `e` €/kWh, `m` €/min, `s` € par session. Au moins `e` ou `m` ; une même
+  composante deux fois = rejet.
+- Rejets (motif compté) : `ht` / « hors taxe » ; URL ; aucun montant ; montant sans devise ou sans
+  unité (« 2€ + 0.72€/kWh » : le 2 € n'est pas qualifié) ; fourchette, « à partir de », « dès »,
+  « selon », « abonnement » (hors « pour les non-abonnés »), « voir », « appli/app » ; conditions
+  horaires (« entre 08:00 et… », « 6h et 18h ») ; stationnement / occupation / parking / « puis » /
+  « après » ; « gratuit » ; groupes d'usagers (« pour les … » autre que non-abonnés) ; JSON ;
+  grille machine « par défaut : » ; **montant à 4 décimales ou plus sans « TTC »** (signature d'un
+  calcul HT, ex. « 0.5190 EUR ») ; texte non reconnu.
+- Garde-fous de plage (au-delà = rejet `out-of-range`) : énergie 0,10–1,20 €/kWh ; temps
+  0,02–1,50 €/min ; session 0,10–5,00 €. Bornes hautes : ~2× le plus haut tarif public observé ;
+  basses : en dessous, c'est une erreur d'unité (« 0,45cts/KWH » = 0,0045 €).
+- « TTC » absent sur un texte rédigé (« 0,39 €/kWh ») : accepté comme avant (prix affiché au
+  consommateur, TTC par obligation légale) ; c'est la règle déjà en place.
+
+### B16 — Station : paliers de puissance
+
+- Chaque PDC rapide tarifé est analysé. Un PDC rejeté → toute la station est sans prix (inchangé).
+- Tous les PDC tarifés identiques → un tarif pour la station.
+- Sinon, regroupement par puissance nominale : si **chaque puissance** n'a qu'un seul tarif, la
+  station publie des paliers (ex. Allego : « 150 kW : 0,49 €/kWh · 300 kW : 0,59 €/kWh »). Deux
+  tarifs pour une même puissance → rejet `inconsistent`. Pas de fourchette « 0,49–0,59 ».
+- Date = `date_maj` la plus récente des PDC tarifés ; > 365 jours → rejet `stale` (inchangé).
+- PDC rapides **sans tarif** à une puissance qu'aucun PDC tarifé n'a (5 stations LIDL : 120 kW
+  à 0,39 €, 50 kW vide) : le prix déclaré n'est pas étendu à la station → paliers étiquetés par
+  puissance + `x` = puissances « prix non publié ». PDC vides à une puissance déjà tarifée (18
+  stations) : inchangé (le palier de cette puissance s'affiche).
+- Tesla : jamais de prix (inchangé).
+
+### B17 — Format publié (compatibilité ancien app / nouvelles tuiles et inverse)
+
+- Tarif simple (un palier, une seule composante `e` ou `m`) : `price: { v, u, d }` **inchangé**.
+- Sinon : `tar: { d, t: [{ kw?: number[], e?, m?, s? }], x?: number[] }`, **sans** `price` → un ancien client
+  affiche « prix non publié », jamais un montant partiel ni `NaN`.
+- `validateEvCountry` vérifie les deux formes (unités, plages, date, palier non vide) : une tuile
+  invalide fait basculer le pays sur son repli comme le reste. `evStats.withPrice` compte les deux.
+- `applyAvailability` (rafraîchissement 2 h) conserve `tar` (testé).
+
+### B18 — Fiche borne
+
+- Une ligne par palier : « [150 kW :] 0,49 €/kWh + 0,06 €/min + 1,00 € par session ».
+- Sous les montants : « Déclaré par l'opérateur le {date} (base nationale IRVE) » (source + date,
+  inchangé) puis « D'autres frais (stationnement, abonnement…) peuvent s'appliquer. » (le texte
+  précédent disait « connexion non incluse », faux dès qu'une session est affichée). 4 langues.
+
+### B19 — Espagne et Portugal : aucun prix intégré (sources vérifiées le 10/12/2026)
+
+**Espagne — pas de source ouverte sans compte avec tarifs.**
+- Flux DGT/MITERD déjà utilisé (`nap.dgt.es/.../electrolineras.xml`, 200, 84 296 267 octets,
+  12 182 sites) : recherche sur le fichier entier des éléments `*price*`, `*rate*`, `*tarif*`,
+  `*fee*`, `*cost*`, `*currency*` → 0 (seule occurrence : `com:feedDescription`).
+- Catalogue NAP DGT (`nap.dgt.es/dataset`, 37 jeux) : un seul jeu « recarga », ce même XML ;
+  `datex2/v3/miterd/` ne contient que `EnergyInfrastructureTablePublication/` (pas de statut ni
+  de tarif). datos.gob.es : jeux de localisation (RIPREE MITECO, CC BY 4.0, colonnes sans prix).
+- Les tarifs existent dans **Mapa REVE** (MITECO / REE, modèle OCPI, `price` décrit « sin IVA »),
+  mais : API externe à clé (`x-api-key` sur formulaire, 403 sans), API interne du site non ouverte,
+  avis légal REE interdisant la réutilisation sans autorisation écrite. → exclu (compte + licence).
+
+**Portugal — une source publique existe, mais son montant n'est pas le prix payé.**
+- PAN IMT (`nap-portugal.imt-ip.pt`, fiche 149 : « Livre acesso », « Sem licença ») →
+  `https://ev-nap.mobie.pt/integration/nap/evActualStatus` (200, `application/xml`, ~38 Mo, sans
+  jeton, DATEX II `EnergyInfrastructureStatusPublication`) : par point, `pricingPolicy`
+  (`pricePerDeliveryUnit` / `pricePerChargingTime` / `flatRate`) + montant dans
+  `minimumDeliveryFee`, `applicableCurrency` EUR, date d'effet. Aucun élément TVA (0 occurrence).
+- Ce montant est la **part OPC** (opérateur du point). Au Portugal le conducteur paie OPC + CEME
+  (fournisseur) + IEC + TVA (23 % continent) — ERSE, « Tarifas e preços ». L'afficher comme « prix »
+  serait faux ; l'unité n'est en plus que déduite du nom de politique, et le montant rangé dans un
+  champ « frais minimum ». → **non intégré** (règle intangible), Mobi.E à inscription exclu par Angelo.
+- Piste notée, hors périmètre : le flux statique du même PAN (`evChargingInfra`, ~184 Mo, 8 947
+  sites) pourrait remplacer OSM pour les stations PT (officiel, ids Mobi.E) ; licence non explicite.
+
+### Résultats mesurés (fichier IRVE du 10/12/2026, `now` = 10/12/2026 12:00 UTC)
+
+| Pays | Stations | Avec prix avant | Avec prix après | Hors Tesla avant → après |
+|---|---:|---:|---:|---:|
+| FR | 11 682 | 343 (2,94 %) | 431 (3,69 %) | 343 → 431 / 11 392 (3,01 → 3,78 %) |
+| ES | 5 342 (publication en ligne) | 0 | 0 | — |
+| PT | 2 406 (publication en ligne) | 0 | 0 | — |
+
+- +88 stations FR = paliers Allego (150 kW : 0,49 ; 300 kW : 0,59 €/kWh). Composantes, « e » et
+  encodage cassé : grammaire prête mais 0 station aujourd'hui (QoWatt, Milence, EKLEO, MODULO
+  déclarés en 2022–2025, > 365 jours).
+- Stations FR avec tarif déclaré mais sans prix : 2 660 = 2 414 rejets (texte générique 1 437,
+  grille machine HT non dit 667, URL 160, 4 décimales sans TTC 84, non reconnu 36, conditions 17,
+  HT 8, JSON 4, plage 1) + 245 périmés + 1 incohérent.
+- Échantillon relu à la main (graine 20261210, hors Tesla) : 30 acceptées / 30 rejetées, 0 faux
+  positif, 0 rejet contraire aux règles. Limite : les 30 acceptées ne couvrent que 6 formulations
+  (LIDL, Allego 49/59, e-motum, SOWATT, Eiffage, MG) ; les 37 formulations acceptées sont toutes
+  figées par le test du corpus. 5 stations LIDL passent en `tar` avec `x` (relu après coup : le
+  prix 120 kW s'affichait sans libellé sur une station dont les 50 kW ne déclarent rien).
+- Captures `v5-fiche-{paliers,paliers-multi,partielle,simple}-{375,1280}` (8, regardées).
+
+### Décisions headless (réversibles)
+- H13 Les montants « TTC » absents d'un texte rédigé restent acceptés (règle B4 existante) ; les
+  formats machine ne le sont pas (signature HT mesurée).
+- H14 La règle 365 jours n'est pas assouplie, bien qu'elle bloque les gains de la grammaire.
+- H15 Les tuiles locales v5 et les captures ont été produites avec les fonctions du robot sur le
+  fichier téléchargé (lancement de `process-ev.mjs` avec variables d'environnement non autorisé
+  dans cette session) : le run CI réel reste à observer (Hermes).
+
+### Critères v5
+1. Corpus de régression : les 155 formulations réelles du 10/12/2026 avec leur verdict attendu
+   (fixture JSON), + extrait CSV réel (station Allego à paliers, composantes, `E`, encodage cassé,
+   rejets machine) ; station synthétique « même puissance, deux prix » rejetée.
+2. Part de stations FR avec prix avant/après sur le même fichier ; échantillon de 30 stations
+   acceptées et 30 rejetées (graine documentée) relu à la main.
+3. Lint, tests, build verts ; captures `v5-*` 375/1280 d'une fiche avec prix (FR), regardées.

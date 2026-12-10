@@ -52,6 +52,23 @@ test('bornes : pays valide → tuiles 1° + manifeste, statut ok, rien dans depa
   assert.equal(readStatuses(cfg, { now: NOW })['ev-PT'].status, 'ok');
 });
 
+test('bornes v5 : stations FR avec price, tar à paliers et x → publiées telles quelles ; tar invalide → refus', async () => {
+  const fr = Array.from({ length: 6000 }, (_, i) => ({ id: `FR:S${i}`, lat: 46.5, lng: 2.5, kw: 150, n: 2 }));
+  fr[0] = { ...fr[0], price: { v: 0.39, u: 'kWh', d: '2025-12-11' } };
+  fr[1] = { ...fr[1], kw: 300, tar: { d: '2026-03-05', t: [{ kw: [150], e: 0.49 }, { kw: [300], e: 0.59 }] } };
+  fr[2] = { ...fr[2], tar: { d: '2025-12-11', t: [{ kw: [120], e: 0.39 }], x: [50] } };
+  const st = await runEvCountry('FR', async () => ({ stations: fr }), opts(liveSite({}).impl));
+  assert.equal(st.status, 'ok');
+  const tile = readJson(join(evDir(), 'FR', '46_2.json'));
+  assert.deepEqual(tile.find((s) => s.id === 'FR:S1').tar, fr[1].tar);
+  assert.deepEqual(tile.find((s) => s.id === 'FR:S2').tar, fr[2].tar);
+  assert.deepEqual(tile.find((s) => s.id === 'FR:S0').price, fr[0].price);
+
+  const bad = fr.map((s, i) => (i === 1 ? { ...s, tar: { d: '2026-03-05', t: [{ e: 9 }] } } : s));
+  const refused = await runEvCountry('FR', async () => ({ stations: bad }), opts(liveSite({}).impl));
+  assert.notEqual(refused.status, 'ok', 'tarif hors plage → pays refusé (repli)');
+});
+
 test('bornes : source en panne + publication en ligne → fichiers en ligne restaurés, stale, pas d’exception', async () => {
   const liveList = evStations(2, { prefix: 'PT:old' });
   const live = liveSite({

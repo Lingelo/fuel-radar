@@ -9,7 +9,11 @@
  *   c      connectors among 'ccs' | 't2' | 'chademo'
  *   h      opening hours ('24/7' normalised, otherwise the source text)
  *   acc    'free' | 'restricted' (absent when unknown)
- *   price  { v, u: 'kWh'|'min', d: 'YYYY-MM-DD' } — only when reliable (lib/ev-france.mjs)
+ *   price  { v, u: 'kWh'|'min', d: 'YYYY-MM-DD' } — simple reliable price (lib/ev-france.mjs)
+ *   tar    { d, t: [{ kw?: number[], e?, m?, s? }] } — reliable tariff with power tiers and/or
+ *          components (e €/kWh, m €/min, s € per session), `x` = powers of fast points with no
+ *          declared price (shown as "not published"); never together with `price`, so an
+ *          older app that only knows `price` shows "not published" rather than a partial amount
  *   av     { f, o, x, u, t } free / occupied / out of service / unknown points, t = oldest reading
  *
  * Files: data/ev/{CC}/{lat}_{lng}.json (1° tiles per country) + data/ev/{CC}/index.json.
@@ -25,6 +29,47 @@ export const EV_FLOORS = Object.freeze({ FR: 6000, ES: 3000, PT: 600 });
 /** The network grows fast: a wider band than the fuel guard (±20 %). */
 export const EV_MAX_RATIO_CHANGE = 0.4;
 export const MAX_TILE_BYTES = 600 * 1024;
+
+/**
+ * Plausible ranges for a published charging tariff (€ TTC). Above: about twice the highest
+ * public fast-charging price observed; below: a unit error ("0,45cts/KWH" = 0.0045 €).
+ * e = €/kWh, m = €/min, s = € per session.
+ */
+export const TARIFF_BOUNDS = Object.freeze({ e: [0.1, 1.2], m: [0.02, 1.5], s: [0.1, 5] });
+const PRICE_UNIT_KEY = Object.freeze({ kWh: 'e', min: 'm' });
+const MAX_TIERS = 8;
+
+function inBounds(key, v) {
+  const [lo, hi] = TARIFF_BOUNDS[key];
+  return typeof v === 'number' && v >= lo && v <= hi;
+}
+
+const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+/**
+ * Published price fields of a station are well-formed: `price` (simple) or
+ * `tar` (tiers / components), never both, units known, amounts in range.
+ */
+export function isValidStationPrice(s) {
+  if (s.price && s.tar) return false;
+  if (s.price) {
+    const key = PRICE_UNIT_KEY[s.price.u];
+    return !!key && inBounds(key, s.price.v) && isDay(s.price.d);
+  }
+  if (s.tar) {
+    const t = s.tar.t;
+    if (!isDay(s.tar.d) || !Array.isArray(t) || t.length === 0 || t.length > MAX_TIERS) return false;
+    const x = s.tar.x;
+    if (x !== undefined && !(Array.isArray(x) && x.length > 0 && x.every((k) => k >= MIN_KW && k <= MAX_KW))) return false;
+    return t.every((tier) => {
+      if (tier.e === undefined && tier.m === undefined) return false;
+      for (const key of ['e', 'm', 's']) if (tier[key] !== undefined && !inBounds(key, tier[key])) return false;
+      if (tier.kw !== undefined && !(Array.isArray(tier.kw) && tier.kw.length > 0 && tier.kw.every((k) => k >= MIN_KW && k <= MAX_KW))) return false;
+      return (t.length === 1 && x === undefined) || tier.kw !== undefined;
+    });
+  }
+  return true;
+}
 
 /** [minLat, maxLat, minLng, maxLng] boxes per country (FR: mainland + Corsica, no overseas). */
 export const COUNTRY_BOUNDS = Object.freeze({
@@ -194,10 +239,10 @@ export function validateEvCountry(country, stations, { previousStations = null }
     if (seen.has(s.id)) dup++;
     seen.add(s.id);
     if (!inCountry(country, s.lat, s.lng) || !(s.kw >= MIN_KW && s.kw <= MAX_KW) || !(s.n >= 1)) bad++;
-    if (s.price && !(s.price.u === 'kWh' || s.price.u === 'min')) bad++;
+    if (!isValidStationPrice(s)) bad++;
   }
   if (dup > 0) reasons.push(`${dup} duplicate station ids`);
-  if (bad > 0) reasons.push(`${bad} stations with invalid coordinates, power, point count or price unit`);
+  if (bad > 0) reasons.push(`${bad} stations with invalid coordinates, power, point count or price`);
   return { ok: reasons.length === 0, reasons, warnings };
 }
 
@@ -206,7 +251,7 @@ export function evStats(stations, extra = {}) {
   let av = 0, price = 0, tesla = 0;
   for (const s of stations) {
     if (s.av) av++;
-    if (s.price) price++;
+    if (s.price || s.tar) price++;
     if (s.tesla) tesla++;
   }
   return { stations: stations.length, withAvailability: av, withPrice: price, tesla, ...extra };

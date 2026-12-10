@@ -81,36 +81,83 @@ test('garde-fous : plancher, ±40 %, doublons, coordonnées hors pays', () => {
 
 // ─── Tarifs : liste blanche ─────────────────────────────
 
-test('tarifs acceptés (formes réelles du 09/12/2026)', () => {
-  assert.deepEqual(parseIrveTariff('0,39€ / kWh'), { v: 0.39, u: 'kWh' });
-  assert.deepEqual(parseIrveTariff('59 cts/kWh'), { v: 0.59, u: 'kWh' });
-  assert.deepEqual(parseIrveTariff('HPC 49cts/Kwh'), { v: 0.49, u: 'kWh' });
-  assert.deepEqual(parseIrveTariff('0,54 € TTC / kWh'), { v: 0.54, u: 'kWh' });
-  assert.deepEqual(parseIrveTariff('0.45€TTC/kWh'), { v: 0.45, u: 'kWh' });
-  assert.deepEqual(parseIrveTariff('52 c€ / kWh'), { v: 0.52, u: 'kWh' });
-  assert.deepEqual(parseIrveTariff('Charge rapide : 0,10€ / min'), { v: 0.1, u: 'min' });
-  assert.deepEqual(parseIrveTariff('0,50 € / kWh pour les non-abonnés'), { v: 0.5, u: 'kWh' });
+test('tarifs acceptés (formes réelles des 09 et 10/12/2026)', () => {
+  assert.deepEqual(parseIrveTariff('0,39€ / kWh'), { e: 0.39 });
+  assert.deepEqual(parseIrveTariff('59 cts/kWh'), { e: 0.59 });
+  assert.deepEqual(parseIrveTariff('HPC 49cts/Kwh'), { e: 0.49 });
+  assert.deepEqual(parseIrveTariff('0,54 € TTC / kWh'), { e: 0.54 });
+  assert.deepEqual(parseIrveTariff('0.45€TTC/kWh'), { e: 0.45 });
+  assert.deepEqual(parseIrveTariff('52 c€ / kWh'), { e: 0.52 });
+  assert.deepEqual(parseIrveTariff('Charge rapide : 0,10€ / min'), { m: 0.1 });
+  assert.deepEqual(parseIrveTariff('0,50 € / kWh pour les non-abonnés'), { e: 0.5 });
+  assert.deepEqual(parseIrveTariff('0,58€ / kwh pour les non abonnés.'), { e: 0.58 });
+  assert.deepEqual(parseIrveTariff('0,588 € TTC / kWh'), { e: 0.588 }, '3 décimales gardées');
 });
 
-test('tarifs rejetés : HT, URL, sans devise, plusieurs montants, grilles, JSON, texte', () => {
+test('tarifs v5 : « e »/« E » collé au montant, encodage cassé, composantes explicites', () => {
+  assert.deepEqual(parseIrveTariff('0,399 e/ kwh'), { e: 0.399 }, 'Milence');
+  assert.deepEqual(parseIrveTariff('1â‚¬/kWh'), { e: 1 }, '« € » UTF-8 lu en cp1252 (EKLEO)');
+  assert.deepEqual(parseIrveTariff('0,39E/kWh et 1E de cout fixe par session de recharge.'), { e: 0.39, s: 1 }, 'QoWatt');
+  assert.deepEqual(parseIrveTariff('0.40 e/kwh+0.06 e/min'), { e: 0.4, m: 0.06 }, 'MODULO');
+  assert.deepEqual(parseIrveTariff('0,40€/kWh + 0,05€/min'), { e: 0.4, m: 0.05 });
+  assert.deepEqual(parseIrveTariff('0,35 €/kWh + frais de session : 0,50 €'), { e: 0.35, s: 0.5 });
+  assert.deepEqual(parseIrveTariff('0,35 € TTC/kWh + 1 € TTC par session'), { e: 0.35, s: 1 });
+});
+
+test('tarifs rejetés : HT, URL, sans devise, montant non qualifié, conditions, machine, JSON, plages', () => {
   const rejected = {
     '0,44 € HT / kWh': 'ht',
+    '0,42 € HT / kWh + 0,08€ HT/ min à partir de 90min': 'ht',
     'https://apps.total-ev-charge.com/charge-points': 'url',
     'Payant': 'no-amount',
     'TRUE': 'no-amount',
     '-': 'no-amount',
     '0.39': 'unrecognised',
     '0,38 /kWh': 'unrecognised',
-    '0,399 e/ kwh': 'unrecognised',
-    'Bornes ultra rapides : 2€ + 0.72€ / kWh': 'several-amounts',
-    "par défaut : 0.4667€ par kwh de charge, par défaut : 6.6667€ par heure d'occupation hors charge": 'several-amounts',
-    '{"fixedPrice":0,"energyPrice":0.51,"minimumBilling":0,"matrix":[],"hasDynamicTarif":false}': 'several-amounts',
+    '0,54  TTC / kWh': 'unrecognised', // devise perdue : pas déduite de « TTC »
+    '0,50/kWh + 0,02/mn': 'unrecognised',
+    '0.98/kW': 'unrecognised',
+    'Bornes ultra rapides : 2€ + 0.72€ / kWh': 'unrecognised',
+    '2€ + 0.72€ / kWh': 'unqualified-amount', // les 2 € ne disent pas ce qu'ils paient
+    '1 € par session': 'unqualified-amount', // une session seule n'est pas un prix de recharge
+    "par défaut : 0.4667€ par kwh de charge, par défaut : 6.6667€ par heure d'occupation hors charge": 'machine-grid',
+    'par défaut : 0.3917€ par kwh de charge': 'machine-grid', // 0,47/1,2 : HT non dit
+    "entre 08:00 et 19:00 : 0.5€ par kwh de charge, 25.0€ par heure d'occupation hors charge": 'machine-grid',
+    '0.4916': 'vat-unclear', // DRIVECO, 0,59/1,2
+    'Price per kWh (billed per 1 Wh): 0.5190 EUR': 'vat-unclear',
+    '0,4667 €/kWh': 'vat-unclear',
+    '{"fixedPrice":0,"energyPrice":0.51,"minimumBilling":0,"matrix":[],"hasDynamicTarif":false}': 'json',
     'Grille tarifaire en ligne': 'no-amount',
-    'gratuit puis 0,30€/kWh': 'unrecognised',
+    'gratuit puis 0,30€/kWh': 'conditional',
+    '0,49E/kWh puis 30 min de parking gratuit une fois la charge terminée. Aprè 30 min, 0,09E/min de parking supplémentaire. 1E de cout fixe par session de recharge.': 'conditional',
+    '0,35€/kWh + 0,03€/min entre 6h et 18h, 15€ la session entre 18h et 6h': 'conditional',
+    '0.60€/kWh+ 20 minutes après la recharge 3.60€/h': 'conditional',
+    'à partir de 0,39 €/kWh': 'conditional',
+    '0,39 €/kWh selon abonnement': 'conditional',
+    '0,39 €/kWh, voir appli': 'conditional',
+    'La recharge est gratuite pour les TRANSDEV Bassens - Flotte | 0,25 € TTC par kWh pour les Scan-Pay': 'conditional',
+    '0,39 €/kWh + 0,49 €/kWh': 'duplicate-component',
+    '0,39 à 0,59 €/kWh': 'unrecognised', // fourchette
+    '0,39-0,59 €/kWh': 'unrecognised',
     '9 € / kWh': 'out-of-range',
+    '0,45cts/KWH': 'out-of-range', // 0,0045 € : erreur d'unité, pas corrigée
+    '0,39 €/kWh + 9 € par session': 'out-of-range',
     '': 'empty',
   };
   for (const [text, reason] of Object.entries(rejected)) assert.deepEqual(parseIrveTariff(text), { reject: reason }, text);
+});
+
+test('corpus réel : les 154 formulations du 10/12/2026 gardent leur verdict relu', () => {
+  const { formulations } = JSON.parse(fixture('fr-irve-tarification-2026-12-10.json'));
+  assert.equal(formulations.length, 154);
+  for (const f of formulations) {
+    const got = parseIrveTariff(f.text);
+    assert.deepEqual(got, f.accept ?? { reject: f.reject }, f.text.slice(0, 120));
+  }
+  // Aucune formulation machine (« par défaut : », « entre HH:MM ») ni nombre nu n'est acceptée.
+  for (const f of formulations.filter((x) => x.accept)) {
+    assert.doesNotMatch(f.text, /^par défaut|^entre \d|^\d+(?:[.,]\d+)?$/, f.text);
+  }
 });
 
 // ─── Dynamique ──────────────────────────────────────────
