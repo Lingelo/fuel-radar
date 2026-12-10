@@ -137,19 +137,3 @@ export function formatEvPrice(v: number, localeTag: string): string {
   return new Intl.NumberFormat(localeTag, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v);
 }
 
-/** Power tier colour shared by pins and the station card. */
-export function evColor(s: Pick<EvStation, 'kw' | 'tesla'>): string {
-  if (s.tesla) return '#e31937';
-  if (s.kw >= 250) return '#a855f7';
-  if (s.kw >= 150) return '#14b8a6';
-  return '#3b82f6';
-}
-
-/** 'free' | 'busy' | 'down' | null (not published) — for the pin dot. */
-export function evAvailabilityLevel(s: EvStation): 'free' | 'busy' | 'down' | null {
-  if (!s.av) return null;
-  if (s.av.f > 0) return 'free';
-  if (s.av.o > 0) return 'busy';
-  if (s.av.x > 0) return 'down';
-  return null;
-}

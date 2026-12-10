@@ -53,3 +53,29 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
 - [x] V2 Filtres opérateur / libre maintenant / prises
 - [x] V3 Mobile : puce ⚡ visible, épingles sans masquage
 - [x] V4 Run réel, captures v2 375/1280, corrections (aide « Opérateur » sous les puces comme pour les prises), docs, fond de carte vérifié (prod = MapTiler avec clé injectée ; « API KEY REQUIRED » = repli CARTO local sans clé)
+
+## v3 — mode Bornes et épingles (portes validées d'avance par Angelo le 10/12/2026)
+
+- [x] W1 `lib/mapMode.ts`, `lib/evPin.ts`, `isAvailabilityRecent` + tests (`map-mode`, `ev-pin` : 14 tests)
+- [x] W2 `EvLayer` épingles/cluster au design station, couleur réseau dans la fiche
+- [x] W3 Mode exclusif (carte, listes, puces, Filtres, focus favori), i18n 4 langues
+- [x] W4 lint / test / build, captures `v3-*` 375/1280 + 50 assertions Playwright, corrections :
+  Entrée/Espace sur une épingle focalisée n’ouvrait rien (Leaflet n’émet que `keypress`, carburants
+  compris) → activation clavier ajoutée aux deux familles ; espacement de la section Bornes des Filtres.
+  Revue (advisor) : « Tesla » dans le nom accessible (la couleur seule ne suffit pas), fiche fermée
+  à tout changement de mode (plus de réapparition après aller-retour), liste mobile et favori →
+  mode Carburants vérifiés en Playwright.
+
+## v4 — logos de réseaux (portes validées d'avance par Angelo le 10/12/2026)
+
+- [x] X1 Opérateurs réels mesurés, domaines vérifiés (page + favicon)
+- [x] X2 `evBrands.ts`, `pinDisc.ts`, épingle sans pastille + tests
+- [x] X3 Logos dans la liste et la fiche, disque partagé avec les carburants
+- [x] X4 Captures `v4-*` 375/1280 (14 fichiers, 27/27 vérifications Playwright) : épingles sans
+  disponibilité, logos chargés, Tesla en logo + « Tesla » dans la fiche, ⚡ pour les opérateurs
+  inconnus, planche des 53 réseaux (45 logos, 8 monogrammes). Aucune correction de code requise ;
+  seul le script de capture a été corrigé (choix d'une épingle Tesla dans la vue).
+  Limite constatée : les favicons en forme de logotype (TotalEnergies, Acciona, Endesa X, Aldi)
+  restent petits à 20 px, comme pour les carburants.
+- [x] X5 Couverture 3 pays (B14) : ES 57,3 → 86,9 %, PT 78,8 → 88,9 %, FR 67,4 % inchangé ;
+  9 réseaux ajoutés (8 avec logo, Mobiletric en monogramme), Iberdrola | bp pulse séparé.

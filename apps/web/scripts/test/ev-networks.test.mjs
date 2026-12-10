@@ -23,6 +23,24 @@ test('opérateurs : variantes réelles d\'un même réseau → une seule clé', 
     [['FASTNED ESPAÑA, S.L.'], 'Fastned'],
     [['CEPSA COMERCIAL PETRÓLEO, S.A.U.'], 'Moeve'],
     [['Atlante Iberia S.L.', 'Atlante Iberia SL'], 'Atlante'],
+    // Spain / Portugal (spellings of the published data/ev files, 10/12/2026).
+    [['IBERDROLA CLIENTES S.A.U', 'Iberdrola'], 'Iberdrola'],
+    // Iberdrola × bp pulse joint venture: neither plain Iberdrola nor plain bp pulse.
+    [['CHARGING TOGETHER SL', 'Iberdrola bp pulse (Charging Together)', 'Iberdrola | bp pulse'], 'Iberdrola | bp pulse'],
+    [['ENDESA X WAY, S.L.', 'Endesa X Way'], 'Endesa X Way'],
+    [['REPSOL SOLUCIONES ENERGÉTICAS SA', 'Repsol'], 'Repsol'],
+    [['Wenea Services Spain, S.L.', 'WENEA EMOBILITY SERVICES S.L.', 'WENEA HIGHWAYS OESTE, SLU'], 'Wenea'],
+    [['Moeve (Cepsa)', 'Cepsa', 'Moeve (Propel)'], 'Moeve'],
+    [['Galp electric (Galp Power)', 'Galp Energía España, S.A.U.', 'Galp Power'], 'Galp'],
+    [['edp Charge (EDP)', 'EDP CLIENTES SAU'], 'EDP'],
+    [['Prio (Prio.E)', 'Prio Recharge Sl.'], 'Prio'],
+    [['Powerdot', 'Powerdot (Prio.E)', 'Power Dot France'], 'Power Dot'],
+    [['helexia (Helexia II)', 'Helexia II'], 'Helexia'],
+    [['Mobiletric'], 'Mobiletric'],
+    [['BARCELONA DE SERVEIS MUNICIPALS, SA'], 'BSM'],
+    [['BONPREU, S.A.U.'], 'Bonpreu'],
+    [['Continente Plug&Charge (Continente)'], 'Continente'],
+    [['Moon'], 'Moon'],
   ]) {
     for (const v of variants) assert.equal(label(v), expected, v);
     assert.equal(new Set(variants.map(key)).size, 1, variants.join(' / '));
@@ -30,8 +48,15 @@ test('opérateurs : variantes réelles d\'un même réseau → une seule clé', 
 });
 
 test('opérateurs inconnus : forme juridique, pays et majuscules retirés, variantes fusionnées', () => {
-  assert.equal(label('CHARGING TOGETHER SL'), 'Charging Together');
   assert.equal(label('Punto Recargas SL'), 'Punto Recargas');
+  // Word-anchored: a brand name inside another word is not that brand.
+  assert.notEqual(label('Moonlight Energy'), 'Moon');
+  assert.equal(label('Electric Moon SL'), 'Electric Moon');
+  assert.notEqual(label('CHARG-ELECTRA SPAIN SL'), 'Electra');
+  // A town in the operator field (real FR value): "Nissan-lez-Enserune" is not Nissan.
+  assert.notEqual(label('Nissan-Lez-Enserune'), 'Nissan');
+  assert.equal(label('Nissan'), 'Nissan');
+  assert.notEqual(label('Moon-sur-Elle'), 'Moon');
   assert.equal(key('SOWATT SOLUTIONS'), key('Sowatt Solutions'));
   assert.equal(label('Plug Inn fast charge'), 'Plug Inn fast charge');
   assert.equal(label('Brand X (Operator Y)'), 'Brand X');

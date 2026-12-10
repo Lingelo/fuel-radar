@@ -1,7 +1,8 @@
 import { useI18n, type MessageKey } from '../../i18n';
 import { timeAgo } from '../../lib/data';
 import { formatDistance } from '../../lib/distance';
-import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS, evColor, formatEvPrice } from '../../lib/ev';
+import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS, formatEvPrice } from '../../lib/ev';
+import { EvAvatar } from './EvAvatar';
 import { evNetworkOf } from '../../lib/evNetworks';
 import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
@@ -40,13 +41,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
       className="bg-surface-container rounded-2xl border border-outline-variant shadow-[0_8px_24px_rgba(0,0,0,0.45)] px-4 pt-4 pb-4 w-full max-h-[70vh] overflow-y-auto animate-[slideUp_220ms_ease-out]"
     >
       <div className="flex items-start gap-3">
-        <div
-          className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center text-white"
-          style={{ background: evColor(s) }}
-          aria-hidden="true"
-        >
-          <Icon name="bolt" filled size={24} />
-        </div>
+        <EvAvatar station={s} size={44} />
         <div className="min-w-0 flex-1">
           <h2 className="text-body-lg font-semibold text-on-surface truncate">{title}</h2>
           <p className="text-body-sm text-on-surface-variant truncate">

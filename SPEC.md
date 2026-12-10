@@ -403,3 +403,127 @@ Lecture + rapprochement : ~2,5 s.
 3. `meta.json` : `countries.ES.feed = { id: "geoportalgasolineras.es", official: true }`, `status: ok`,
    `lastUpdate` = `Fecha` convertie en UTC.
 4. Si le XLS passe : repasser `vars.FUEL_ES_THIRD_PARTY` à vide (le tiers redevient inutile).
+
+## v3 — mode Bornes et vraies épingles (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (mode headless, une passe, sans
+> question). Périmètre : `apps/web/src` uniquement, plus de nouveaux fichiers de test dans
+> `scripts/test/`. Aucun fichier existant de `scripts/` n'est modifié (une autre session y travaille).
+
+Retour d'Angelo (10/12, mot pour mot) : « Quand j'affiche les bornes, les pins des stations avec
+leur prix restent. D'ailleurs pourquoi ce ne sont pas des pins comme les stations, les bornes ? »
+
+Remplace B9 (superposition en « drapeau ») ; B6/B8 inchangés sur le fond.
+
+### B10 — Mode exclusif « Carburants | Bornes »
+- La carte a un **mode** : `fuel` (défaut) ou `ev`. En mode Bornes, aucune épingle ni cluster
+  carburant (donc aucun prix) ; en mode Carburants, aucune épingle borne. Jamais les deux.
+- Bascule visible : segment « ⛽ Carburants | ⚡ Bornes » (icônes Material `local_gas_station` /
+  `bolt`) en tête de la rangée de puces mobile (visible sans défiler à 375 px), en tête des
+  contrôles de la barre latérale desktop, et en tête des Filtres.
+- Mémorisé dans la préférence existante `fuelradar-ev-v1` : le champ `enabled` devient le mode
+  (`true` = Bornes). Pas de migration : un utilisateur qui avait la couche allumée rouvre en mode
+  Bornes (cohérent avec son dernier choix ; la bascule est en tête de carte).
+- Liste et compteurs suivent le mode : barre latérale, feuille mobile et pilule « Voir N bornes »
+  listent les bornes de la zone visible, **triées par distance** (pas de tri prix en mode Bornes).
+  Clic sur une ligne → fiche borne + carte centrée.
+- Filtres : en mode Bornes, sections carburant, tri, 24/7 et enseignes masquées ; en mode
+  Carburants, section bornes masquée. Le rayon est commun. « Réinitialiser » remet les filtres à
+  zéro **sans changer de mode**.
+- Puces mobiles en mode Bornes : puissance (≥ 50/150/250 kW) à la place des carburants, rayon ;
+  « Partager la zone » (lien carburant) n'est proposé qu'en mode Carburants.
+- Arrivée depuis Favoris / détail d'une station (focus station carburant) → mode Carburants forcé,
+  sinon la station demandée serait invisible.
+- Toasts : « chargement des stations » et « aucune station pour ce carburant » en mode Carburants
+  seulement ; « chargement des bornes » / « aucune borne… » en mode Bornes.
+
+### B11 — Épingles bornes au design des épingles stations
+- Même silhouette que l'épingle station : disque 38 px bordé de blanc 2 px, ombre identique,
+  badge sous le disque, ancre au centre du disque (icône 64 × 64, ancre 32/19), mêmes classes
+  `fuel-pin` / `fuel-pin-selected` (agrandissement + pulsation à la sélection), même cluster
+  (rayon 50 px, plus de regroupement à partir du zoom 15), focus clavier Leaflet (Tab, Entrée
+  ouvre la fiche) avec un nom accessible (nom, puissance, disponibilité).
+- Disque : icône ⚡ blanche sur la couleur du réseau — Tesla `#e31937`, autres `#0f766e` (teal
+  déjà utilisé pour la couche). Badge : « 250 kW » (puissance max arrondie).
+- Pastille de disponibilité, seulement si un relevé est publié **et récent** (< 3 h, même règle
+  que « libre maintenant ») : « N libres » (vert) si au moins un point libre, « complet » (gris)
+  si aucun libre et au moins un occupé. Tous les points hors service ou inconnus → pas de
+  pastille (la fiche détaille) : « complet » serait faux.
+- Contrastes (WCAG, vérifiés par test) : texte des badges ≥ 4,5:1, icône sur disque ≥ 3:1.
+- Cluster : disque 40 px avec le **nombre de bornes**, badge « ⚡ max kW » du groupe (pendant du
+  prix mini des clusters carburants).
+- La fiche (`EvStationCard`) prend la même couleur réseau que l'épingle.
+
+### Critères v3
+1. Tests `node --test` : bascule et persistance du mode, groupes de filtres par mode, HTML des
+   épingles (kW, pastilles, récence, Tesla vs autres, échappement), cluster, contrastes.
+2. `npm run lint && npm test && npm run build` verts.
+3. Captures 375 et 1280 `v3-*` (mode carburants, mode bornes, épingle Tesla, épingle « N libres »,
+   cluster), avec assertions Playwright : 0 épingle carburant en mode Bornes et inversement,
+   Tab + Entrée sur une épingle ouvre la fiche.
+
+## v4 — retouches PR #49 : logos de réseaux, disponibilité hors épingle (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (headless, une passe). Périmètre :
+> `apps/web/src` et nouveaux tests dans `scripts/test/`. Remplace dans B11 la pastille et la
+> couleur Tesla/autres ; le reste de v3 (mode exclusif) est inchangé.
+
+### B12 — Disponibilité dans la fiche seulement
+- Plus de pastille « N libres » / « complet » sur l'épingle ni dans la liste, quel que soit l'âge du
+  relevé. La disponibilité reste dans la fiche borne (clic), inchangée. L'épingle garde la puissance
+  (badge « ⚡ 250 kW » ; l'éclair dit « borne » quel que soit le logo).
+
+### B13 — Logos de réseaux, comme les stations carburant
+- Même disque que l'épingle carburant, désormais **partagé** (`lib/pinDisc.ts`) : couche blanche
+  avec le favicon du domaine officiel (service favicon déjà utilisé, `faviconUrl`), monogramme sur
+  la couleur de marque dessous, révélé si le logo ne charge pas.
+- Table réseau → domaine + couleur (`lib/evBrands.ts`, clé = réseau normalisé de `evNetworks.ts`),
+  couvrant tous les réseaux connus du filtre + Bump. Domaine retenu seulement si la page d'accueil
+  nomme le réseau et si le favicon renvoyé est une vraie icône (≥ 32 px ou JPEG), vérifié le
+  10/12/2026. Écartés (monogramme seul) : Avia Volt, SDEC Énergie, Sowatt (`sowatt.com` à vendre),
+  bp pulse et Eranovum (pages parking), Plenoil, Iberdrola et Intermarché (icône 16 px). Piège :
+  `vianeo.com` n'est pas Engie Vianeo (`engie-vianeo.com`). *Révisé par B14 pour Iberdrola.*
+- Lettre du monogramme blanche ou noire selon la couleur (≥ 4,5:1, testé). Couleurs de marque
+  approximatives (non vérifiées auprès des chartes).
+- Opérateur inconnu (absent de la table, vide, numéro, adresse) → ⚡ blanc sur teal, jamais une
+  lettre. Tesla = Tesla quel que soit le champ opérateur.
+- Tesla lisible sans la couleur : logo (forme « T »), monogramme « T » en repli, « Tesla » dans le
+  nom accessible de l'épingle, la liste et la fiche.
+- Même logo dans la liste (`EvListItem`) et l'en-tête de la fiche (`EvStationCard`) via
+  `LogoAvatar` (commun avec `BrandAvatar`).
+
+### B14 — Couverture des 3 pays (précision d'Angelo, 10/12/2026)
+- Les logos couvrent FR, ES et PT. Mesure sur les fichiers publiés `data/ev` (part des stations dont
+  le réseau a un logo), avant → après :
+
+  | Pays | Stations | Avec logo (avant) | Avec logo (après) |
+  |------|---------:|------------------:|------------------:|
+  | FR   | 11 682   | 7 878 (67,4 %)    | 7 878 (67,4 %)    |
+  | ES   |  5 342   | 3 063 (57,3 %)    | 4 640 (86,9 %)    |
+  | PT   |  2 406   | 1 895 (78,8 %)    | 2 140 (88,9 %)    |
+  | Tous | 19 430   | 12 836 (66,1 %)   | 14 658 (75,4 %)   |
+
+- Ajouts avec logo : Iberdrola (`iberdrola.es`), Iberdrola | bp pulse (coentreprise, « CHARGING
+  TOGETHER SL », `iberdrola-bppulse.es`, réseau distinct de ses deux parents), Helexia, BSM
+  (Barcelona de Serveis Municipals), Bonpreu, Continente, Moon (`moon-power.com` ; `moon.pt` est un
+  primeur), Nissan. Mobiletric en monogramme (icône = trait pâle illisible à 20 px). Variantes
+  normalisées (« IBERDROLA CLIENTES S.A.U », « Helexia II »…) ; « Nissan-lez-Enserune » (commune)
+  n'est pas Nissan.
+- Règle de domaine affinée : icône **lisible à la taille de l'épingle** (rendue et regardée) ; une
+  icône 16 px peut passer (Iberdrola), une icône 128 px peut être un piège (`eranovum.es` : domaine
+  à vendre, icône du revendeur).
+- Réseaux cités par Angelo, constat dans les données publiées : Ewiva absent ; Electra absent en
+  ES/PT (« CHARG-ELECTRA SPAIN SL » est une autre société) ; Gestión Inteligente de Cargas présent
+  (21 stations ES), sans domaine officiel trouvé → ⚡ ; Mobi.E n'apparaît jamais comme opérateur
+  (reste dans la table). Sans domaine trouvé non plus : Punto Recargas, Remo, e-flow → ⚡.
+- Limite du repli : le service favicon répond à un domaine sans icône par un globe générique
+  (statut 404 mais image affichée, `onerror` ne se déclenche pas). Le monogramme couvre l'échec de
+  chargement, pas l'absence d'icône : d'où des domaines vérifiés un par un (risque de dérive dans
+  le temps).
+
+### Critères v4
+1. Tests : table complète et sans clé orpheline, domaines et pièges, variantes d'opérateur, Tesla,
+   inconnu → ⚡, contrastes des monogrammes, absence de disponibilité sur l'épingle, disque partagé
+   identique à l'ancien disque carburant ; réseaux ES/PT cités → logo, coentreprise distincte.
+2. Lint, tests, build verts ; captures `v4-*` 375/1280 (mode bornes, zoom logos, cluster, fiche),
+   regardées ; planche `v4-reseaux` avec les réseaux ES/PT.

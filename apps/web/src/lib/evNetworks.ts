@@ -18,6 +18,8 @@ export interface EvNetworkRef {
 
 const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   [/\btesla\b/i, 'Tesla'],
+  // Iberdrola × bp pulse joint venture ("CHARGING TOGETHER SL" in Spain): before both parents.
+  [/\bcharging\s*together\b|\biberdrola\s*\|?\s*bp\s*pulse\b/i, 'Iberdrola | bp pulse'],
   [/\bionity\b/i, 'Ionity'],
   [/\bfastned\b/i, 'Fastned'],
   [/^(go[\s-]?)?electra\b/i, 'Electra'],
@@ -69,6 +71,14 @@ const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bprio\b/i, 'Prio'],
   [/\bnaturgy\b/i, 'Naturgy'],
   [/\bmobi\.?e\b/i, 'Mobi.E'],
+  [/\bhelexia\b/i, 'Helexia'],
+  [/\bmobiletric\b/i, 'Mobiletric'],
+  [/\bbarcelona de serveis municipals\b|^bsm\b/i, 'BSM'],
+  [/\bbonpreu\b/i, 'Bonpreu'],
+  [/\bcontinente\b/i, 'Continente'],
+  // Also French towns ("Nissan-lez-Enserune", "Moon-sur-Elle"): the hyphen is not a word end here.
+  [/^moon(?![\w-])/i, 'Moon'],
+  [/^nissan(?![\w-])/i, 'Nissan'],
 ];
 
 // Trailing legal forms and countries ("…, S.L.U.", "GmbH", "France", "Sucursal en España").

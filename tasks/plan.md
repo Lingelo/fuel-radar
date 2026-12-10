@@ -120,3 +120,47 @@ injectivité, mesure de concordance entre deux références (0 désaccord sur 11
 
 Risques v2 : comportements Actions non exécutables en local (artefact d'un autre run, file
 `pages`) ; artefact Pages expiré (rétention 7 j) → report impossible, repli miroir en ligne.
+
+## v3 — mode Bornes et épingles (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026. Spec : `SPEC.md`, section v3.
+
+```
+ lib/mapMode.ts (pur) ── mode, prefs, groupes de filtres ──► EvContext ──► MapScreen / FilterSheet
+ lib/evPin.ts  (pur) ── HTML épingle + cluster, contrastes ──► EvLayer (L.divIcon) + EvListItem
+ lib/evFreeNow.ts ── isAvailabilityRecent (export) ──────────┘
+ MapScreen : mode fuel → StationsCluster + liste stations ; mode ev → EvLayer + liste bornes
+```
+
+- W1 Modules purs + tests (`scripts/test/map-mode.test.mjs`, `ev-pin.test.mjs`, nouveaux).
+- W2 `EvLayer` (épingles + cluster au design station, pane « drapeau » retiré), couleur fiche.
+- W3 Mode exclusif : `MapScreen` (segment, listes, puces, toasts, focus favori), `FilterSheet`,
+  i18n 4 langues.
+- W4 Lint / tests / build, captures `v3-*` 375/1280 avec assertions (Playwright hors projet,
+  données bornes du site en ligne via interception ; horodatages de disponibilité rajeunis pour la
+  capture « N libres » si le relevé en ligne a > 3 h), corrections, relecture.
+
+Risques : régression carte carburants (parade : `StationsCluster` inchangé, seulement monté selon
+le mode) ; données bornes absentes en local (parade : interception vers le site en ligne).
+
+## v4 — logos de réseaux (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026. Spec : `SPEC.md`, section v4.
+
+```
+ brands.ts (faviconUrl) ─┬─► BrandAvatar ─┐
+                         │                ├─► LogoAvatar (React)       ─► liste, fiche
+ evNetworks.ts ─► evBrands.ts ─► EvAvatar ┘
+                         └─► evPin.ts ─┐
+ pinDisc.ts (disque HTML) ─────────────┴─► épingles bornes + makeBrandPin (carburants)
+```
+
+- X1 Mesure des opérateurs réels (19 430 stations en ligne) et vérification des domaines.
+- X2 `evBrands.ts`, `pinDisc.ts`, `evPin.ts` sans pastille + tests.
+- X3 `LogoAvatar` / `EvAvatar` dans la liste et la fiche ; `makeBrandPin` sur le disque partagé.
+- X4 Lint / tests / build, captures `v4-*`, corrections.
+- X5 (B14) Couverture FR/ES/PT : mesure par pays, réseaux ES/PT manquants (domaines vérifiés et
+  rendus à la taille de l'épingle), tests, planche `v4-reseaux` mise à jour.
+
+Risque : régression de l'épingle carburant (parade : disque testé identique à l'ancien HTML,
+capture mode carburants).
