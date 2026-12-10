@@ -79,3 +79,11 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
   restent petits à 20 px, comme pour les carburants.
 - [x] X5 Couverture 3 pays (B14) : ES 57,3 → 86,9 %, PT 78,8 → 88,9 %, FR 67,4 % inchangé ;
   9 réseaux ajoutés (8 avec logo, Mobiletric en monogramme), Iberdrola | bp pulse séparé.
+
+## v5 — plus de prix fiables (portes validées d'avance par Angelo le 10/12/2026)
+
+- [x] Y1 Mesure de la distribution `tarification` (155 formulations, 47 564 PDC rapides)
+- [ ] Y2 Parseur, paliers, format `tar`, validation, corpus réel
+- [ ] Y3 Fiche borne + i18n
+- [ ] Y4 ES / PT : sources vérifiées
+- [ ] Y5 Mesure avant/après, échantillon 30/30, captures, lint/tests/build

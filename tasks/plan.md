@@ -164,3 +164,32 @@ le mode) ; données bornes absentes en local (parade : interception vers le site
 
 Risque : régression de l'épingle carburant (parade : disque testé identique à l'ancien HTML,
 capture mode carburants).
+
+## v5 — plus de prix fiables (10/12/2026)
+
+> Portes SPEC et PLAN validées d'avance par Angelo le 10/12/2026 (Kaizen headless, une passe).
+> Spec : `SPEC.md`, section v5.
+
+```
+ IRVE tarification ─► parseIrveTariff (grammaire B15) ─► { e?, m?, s? } | { reject }
+                                                   │
+ createFranceBuilder.finish ─► stationPrice (B16 : identiques | paliers par kW | rejet)
+                                                   │
+                     price {v,u,d} (simple)  ou  tar {d, t[]} (paliers / composantes)
+                                                   │
+ validateEvCountry + evStats (B17) ─► tuiles ev/FR ─► lib/ev.ts evTariffOf ─► EvStationCard (B18)
+```
+
+- Y1 Mesure (fait) : distribution des 155 formulations, familles, opérateurs, signature HT.
+- Y2 Parseur + station (paliers) + format `tar` + validation + stats ; corpus de régression réel
+  (`fixtures/fr-irve-tarification-2026-12-10.json`) et extrait CSV.
+- Y3 App : type `EvTariff`, `evTariffOf` (lit `tar` puis l'ancien `price`), fiche, i18n 4 langues.
+- Y4 ES / PT : vérification des sources ouvertes sans compte (URL testées) ; intégration seulement
+  si tarifs structurés.
+- Y5 Mesure avant/après, échantillon 30/30 relu, run local `process-ev` FR, captures `v5-*`
+  375/1280, lint / tests / build.
+
+Risques : prix faux (parade : grammaire fermée, tout le texte doit être consommé, corpus réel
+complet en test) ; tuile refusée par la validation après changement de format (parade : tests
+validate sur les deux formes, run local complet) ; ancien client PWA avec nouvelles tuiles (parade :
+`price` inchangé pour le cas simple, `tar` ignoré par l'ancien code).
