@@ -85,11 +85,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # The data scripts only use Node built-ins: no npm ci.
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: '24'
+
+      # npm test also covers the fuel scripts (xlsx dependency since #48).
+      - name: Install dependencies
+        run: npm ci
 
       - name: Test data pipeline
         run: npm test
