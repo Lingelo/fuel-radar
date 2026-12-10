@@ -71,4 +71,9 @@ Run réel du 09/12/2026 (local, sans repli en ligne) : FR 11 682 stations (53 % 
 - [x] X1 Opérateurs réels mesurés, domaines vérifiés (page + favicon)
 - [x] X2 `evBrands.ts`, `pinDisc.ts`, épingle sans pastille + tests
 - [x] X3 Logos dans la liste et la fiche, disque partagé avec les carburants
-- [ ] X4 Captures `v4-*` 375/1280, corrections
+- [x] X4 Captures `v4-*` 375/1280 (14 fichiers, 27/27 vérifications Playwright) : épingles sans
+  disponibilité, logos chargés, Tesla en logo + « Tesla » dans la fiche, ⚡ pour les opérateurs
+  inconnus, planche des 53 réseaux (45 logos, 8 monogrammes). Aucune correction de code requise ;
+  seul le script de capture a été corrigé (choix d'une épingle Tesla dans la vue).
+  Limite constatée : les favicons en forme de logotype (TotalEnergies, Acciona, Endesa X, Aldi)
+  restent petits à 20 px, comme pour les carburants.
