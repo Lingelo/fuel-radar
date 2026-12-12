@@ -4,7 +4,7 @@ import { useFilters } from '../state/FiltersContext';
 import { EV_DEFAULTS, useEv } from '../state/EvContext';
 import { modeView, type MapMode } from '../lib/mapMode';
 import { ModeSwitch } from './ModeSwitch';
-import { EV_CONNECTOR_LABEL, type EvFreeNowState } from '../lib/ev';
+import { EV_AVAILABILITY_FRESH_MS, EV_CONNECTOR_LABEL, type EvFreeNowState } from '../lib/ev';
 import { evNetworkLabelOfKey, evNetworksIn } from '../lib/evNetworks';
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
@@ -312,7 +312,9 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
                   {t('ev.freeNow')}
                 </div>
                 <div className="text-body-sm text-on-surface-variant">
-                  {freeNowUsable ? t('ev.freeNowDesc') : t(freeNowUnavailableKey)}
+                  {freeNowUsable
+                    ? t('ev.freeNowDesc', { h: EV_AVAILABILITY_FRESH_MS / 3600_000 })
+                    : t(freeNowUnavailableKey, { h: EV_AVAILABILITY_FRESH_MS / 3600_000 })}
                 </div>
               </div>
               <input

@@ -254,11 +254,11 @@ const fr = {
   'ev.operatorsAfterApply': 'Les opérateurs présents dans le rayon s’affichent une fois le mode Bornes appliqué.',
   'ev.freeNow': 'Libre maintenant',
   'ev.freeNowDesc':
-    "Au moins un point libre dans un relevé de moins de 3 h. Les bornes qui ne publient pas leur disponibilité sont masquées.",
+    "Au moins un point libre dans un relevé de moins de {h} h. Les bornes qui ne publient pas leur disponibilité sont masquées.",
   'ev.freeNowUnavailable':
     "Indisponible ici : aucune borne de ce rayon ne publie sa disponibilité (publiée en France seulement). Le filtre n'est pas appliqué.",
   'ev.freeNowStale':
-    "Indisponible pour l'instant : le dernier relevé de disponibilité a plus de 3 h. Le filtre n'est pas appliqué.",
+    "Indisponible pour l'instant : le dernier relevé de disponibilité a plus de {h} h. Le filtre n'est pas appliqué.",
   'ev.connectorFilter': 'Type de prise',
   'ev.connectorsHint': 'Au moins une des prises choisies ; aucune = toutes.',
   'ev.fallbackName': 'Borne de recharge',
@@ -282,7 +282,8 @@ const fr = {
   'ev.outOfService': '{n} hors service',
   'ev.unknown': '{n} état inconnu|{n} états inconnus',
   'ev.readingAt': 'Relevé {ago}',
-  'ev.readingOld': 'Relevé ancien ({ago}), à vérifier sur place',
+  'ev.availabilityOld': "Disponibilité d'il y a {h} h, peut avoir changé",
+  'ev.availabilityThen': 'À ce moment-là : {counts}',
   'ev.partialReading': '{n} point sur {total} publié|{n} points sur {total} publiés',
   'ev.availabilityNotPublished': "Disponibilité non publiée par l'opérateur",
   'ev.price': 'Prix',
@@ -531,11 +532,11 @@ const es: Messages = {
   'ev.operatorsAfterApply': 'Los operadores del radio se muestran al aplicar el modo Cargadores.',
   'ev.freeNow': 'Libre ahora',
   'ev.freeNowDesc':
-    'Al menos un punto libre en una lectura de menos de 3 h. Los cargadores que no publican su disponibilidad se ocultan.',
+    'Al menos un punto libre en una lectura de menos de {h} h. Los cargadores que no publican su disponibilidad se ocultan.',
   'ev.freeNowUnavailable':
     'No disponible aquí: ningún cargador de este radio publica su disponibilidad (solo se publica en Francia). El filtro no se aplica.',
   'ev.freeNowStale':
-    'No disponible por ahora: la última lectura de disponibilidad tiene más de 3 h. El filtro no se aplica.',
+    'No disponible por ahora: la última lectura de disponibilidad tiene más de {h} h. El filtro no se aplica.',
   'ev.connectorFilter': 'Tipo de conector',
   'ev.connectorsHint': 'Al menos uno de los conectores elegidos; ninguno = todos.',
   'ev.fallbackName': 'Punto de recarga',
@@ -559,7 +560,8 @@ const es: Messages = {
   'ev.outOfService': '{n} fuera de servicio',
   'ev.unknown': '{n} estado desconocido|{n} estados desconocidos',
   'ev.readingAt': 'Lectura {ago}',
-  'ev.readingOld': 'Lectura antigua ({ago}), compruébalo in situ',
+  'ev.availabilityOld': 'Disponibilidad de hace {h} h, puede haber cambiado',
+  'ev.availabilityThen': 'En ese momento: {counts}',
   'ev.partialReading': '{n} punto de {total} publicado|{n} puntos de {total} publicados',
   'ev.availabilityNotPublished': 'Disponibilidad no publicada por el operador',
   'ev.price': 'Precio',
@@ -806,11 +808,11 @@ const pt: Messages = {
   'ev.operatorsAfterApply': 'Os operadores do raio aparecem depois de aplicar o modo Carregadores.',
   'ev.freeNow': 'Livre agora',
   'ev.freeNowDesc':
-    'Pelo menos um ponto livre numa leitura com menos de 3 h. Os postos que não publicam a disponibilidade ficam ocultos.',
+    'Pelo menos um ponto livre numa leitura com menos de {h} h. Os postos que não publicam a disponibilidade ficam ocultos.',
   'ev.freeNowUnavailable':
     'Indisponível aqui: nenhum posto deste raio publica a disponibilidade (publicada só em França). O filtro não é aplicado.',
   'ev.freeNowStale':
-    'Indisponível de momento: a última leitura de disponibilidade tem mais de 3 h. O filtro não é aplicado.',
+    'Indisponível de momento: a última leitura de disponibilidade tem mais de {h} h. O filtro não é aplicado.',
   'ev.connectorFilter': 'Tipo de ficha',
   'ev.connectorsHint': 'Pelo menos uma das fichas escolhidas; nenhuma = todas.',
   'ev.fallbackName': 'Posto de carregamento',
@@ -834,7 +836,8 @@ const pt: Messages = {
   'ev.outOfService': '{n} fora de serviço',
   'ev.unknown': '{n} estado desconhecido|{n} estados desconhecidos',
   'ev.readingAt': 'Leitura {ago}',
-  'ev.readingOld': 'Leitura antiga ({ago}), confirme no local',
+  'ev.availabilityOld': 'Disponibilidade de há {h} h, pode ter mudado',
+  'ev.availabilityThen': 'Nesse momento: {counts}',
   'ev.partialReading': '{n} ponto de {total} publicado|{n} pontos de {total} publicados',
   'ev.availabilityNotPublished': 'Disponibilidade não publicada pelo operador',
   'ev.price': 'Preço',
@@ -1074,11 +1077,11 @@ const en: Messages = {
   'ev.operatorsAfterApply': 'Operators within the radius show up once Chargers mode is applied.',
   'ev.freeNow': 'Free now',
   'ev.freeNowDesc':
-    'At least one free point in a reading less than 3 h old. Chargers that do not publish their availability are hidden.',
+    'At least one free point in a reading less than {h} h old. Chargers that do not publish their availability are hidden.',
   'ev.freeNowUnavailable':
     'Not available here: no charger within this radius publishes its availability (published in France only). The filter is not applied.',
   'ev.freeNowStale':
-    'Not available right now: the latest availability reading is more than 3 h old. The filter is not applied.',
+    'Not available right now: the latest availability reading is more than {h} h old. The filter is not applied.',
   'ev.connectorFilter': 'Connector type',
   'ev.connectorsHint': 'At least one of the chosen connectors; none = all.',
   'ev.fallbackName': 'Charging station',
@@ -1102,7 +1105,8 @@ const en: Messages = {
   'ev.outOfService': '{n} out of service',
   'ev.unknown': '{n} unknown|{n} unknown',
   'ev.readingAt': 'Reading {ago}',
-  'ev.readingOld': 'Old reading ({ago}), check on site',
+  'ev.availabilityOld': 'Availability from {h} h ago, may have changed',
+  'ev.availabilityThen': 'At that time: {counts}',
   'ev.partialReading': '{n} of {total} points published|{n} of {total} points published',
   'ev.availabilityNotPublished': 'Availability not published by the operator',
   'ev.price': 'Price',

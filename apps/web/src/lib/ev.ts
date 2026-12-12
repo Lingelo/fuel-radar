@@ -7,9 +7,6 @@ import type { CountryCode, EvConnector, EvMeta, EvMinKw, EvNetwork, EvSource, Ev
 const BASE = import.meta.env.BASE_URL;
 const NO_CACHE: RequestInit = { cache: 'no-cache' };
 
-/** Readings older than this are shown as old (the robot runs about every 2 h). */
-export const EV_READING_OLD_MS = 6 * 3600_000;
-
 /*
  * Same caching policy as lib/data.ts: a generation counter instead of a
  * clear, and the last good copy is served when the network fails. Nothing
@@ -75,7 +72,16 @@ export async function fetchEvAround(lat: number, lng: number, radiusKm: number):
   return { meta, stations: lists.flat() };
 }
 
-export { EV_FREE_NOW_MAX_AGE_MS, isFreeNow, evFreeNowState, type EvFreeNowState } from './evFreeNow';
+export {
+  EV_AVAILABILITY_FRESH_MS,
+  EV_FREE_NOW_MAX_AGE_MS,
+  evAvailabilityAgeHours,
+  evAvailabilityFreshness,
+  isFreeNow,
+  evFreeNowState,
+  type EvAvailabilityFreshness,
+  type EvFreeNowState,
+} from './evFreeNow';
 
 export const EV_CONNECTOR_LABEL: Record<EvConnector, string> = { ccs: 'CCS', t2: 'Type 2', chademo: 'CHAdeMO' };
 
