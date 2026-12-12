@@ -1,5 +1,6 @@
 import { activeLocaleTag, translate } from '../i18n';
 import type { MetaData, Station, StationHistoryData } from '../types';
+import { calendarDaysAgo, localDay } from './dayLabel';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -149,6 +150,13 @@ export async function fetchDeptHistory(dept: string): Promise<StationHistoryData
 }
 
 export function timeAgo(isoOrYmd: string): string {
+  // A bare day: say which day, never hours since a made-up midnight.
+  const calendarDays = calendarDaysAgo(isoOrYmd, new Date());
+  if (calendarDays !== null) {
+    if (calendarDays === 0) return translate('time.dayToday');
+    if (calendarDays === 1) return translate('time.dayYesterday');
+    return localDay(isoOrYmd)!.toLocaleDateString(activeLocaleTag(), { day: 'numeric', month: 'short' });
+  }
   const d = new Date(isoOrYmd);
   if (Number.isNaN(d.getTime())) return isoOrYmd;
   const diffMs = Date.now() - d.getTime();

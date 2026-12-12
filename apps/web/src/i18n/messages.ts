@@ -62,6 +62,8 @@ const fr = {
   'time.daysAgo': 'il y a {n} j',
   'time.updated': 'Mis à jour {time}',
   'time.today': "Aujourd'hui",
+  'time.dayToday': "aujourd'hui",
+  'time.dayYesterday': 'hier',
 
   'station.fallbackName': 'Station',
   'station.fallbackNameId': 'Station {id}',
@@ -341,6 +343,8 @@ const es: Messages = {
   'time.daysAgo': 'hace {n} días',
   'time.updated': 'Actualizado {time}',
   'time.today': 'Hoy',
+  'time.dayToday': 'hoy',
+  'time.dayYesterday': 'ayer',
 
   'station.fallbackName': 'Estación',
   'station.fallbackNameId': 'Estación {id}',
@@ -616,6 +620,8 @@ const pt: Messages = {
   'time.daysAgo': 'há {n} dias',
   'time.updated': 'Atualizado {time}',
   'time.today': 'Hoje',
+  'time.dayToday': 'hoje',
+  'time.dayYesterday': 'ontem',
 
   'station.fallbackName': 'Posto',
   'station.fallbackNameId': 'Posto {id}',
@@ -892,6 +898,8 @@ const en: Messages = {
   'time.daysAgo': '{n} d ago',
   'time.updated': 'Updated {time}',
   'time.today': 'Today',
+  'time.dayToday': 'today',
+  'time.dayYesterday': 'yesterday',
 
   'station.fallbackName': 'Station',
   'station.fallbackNameId': 'Station {id}',

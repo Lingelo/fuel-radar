@@ -14,7 +14,7 @@ import { BrandAvatar } from '../components/BrandAvatar';
 import { PriceTrendBars } from '../components/PriceTrendBars';
 import { formatPrice, formatPriceDelta } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
-import { getPriceBounds, getPriceColor } from '../lib/priceColor';
+import { fuelPriceColor, fuelReferencePrices } from '../lib/stationList';
 import { getServiceIcon } from '../lib/services';
 import type { FuelType, Station } from '../types';
 import { FUEL_LABELS, FUEL_TYPES } from '../types';
@@ -53,6 +53,8 @@ export function StationDetailScreen({ stationId }: Props) {
   const nav = useViewNav();
   const fav = useFavorites();
   const [station, setStation] = useState<Station | null>(null);
+  // Stations of the same data file: per-fuel colour references (SPEC R5).
+  const [neighbours, setNeighbours] = useState<Station[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
   // Auto-dismiss the toast after 2.5 s.
@@ -96,6 +98,7 @@ export function StationDetailScreen({ stationId }: Props) {
         const match = list.find((s) => s.id === stationId);
         if (match) {
           found = match;
+          if (!cancelled) setNeighbours(list);
           // load department history while we have the dept
           const hist = await fetchDeptHistory(dept);
           if (!cancelled) setHistory(hist[String(stationId)] ?? {});
@@ -274,13 +277,15 @@ export function StationDetailScreen({ stationId }: Props) {
             <div className="space-y-sm">
               {(() => {
                 const fuelsAvail = FUEL_TYPES.filter((fl) => station.fuels[fl]);
-                const ownPrices = fuelsAvail.map((fl) => station.fuels[fl]!.p);
-                const bounds = getPriceBounds(ownPrices);
+                // Each fuel against the SAME fuel nearby, never against the
+                // station's other fuels; neutral when there is no reference.
+                const refRadius = Math.max(f.radiusKm, 10);
                 return fuelsAvail.map((fuel) => {
                 const fp = station.fuels[fuel]!;
                 const delta = trendDelta(fuel);
                 const isMain = fuel === f.selectedFuel;
-                const priceColor = getPriceColor(fp.p, bounds.pMin, bounds.pMax);
+                const priceColor =
+                  fuelPriceColor(fp.p, fuelReferencePrices(neighbours, fuel, station, refRadius)) ?? undefined;
                 return (
                   <div
                     key={fuel}

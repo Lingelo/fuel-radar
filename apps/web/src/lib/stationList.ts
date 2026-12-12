@@ -56,6 +56,34 @@ export function sortStations(priced: readonly PricedStation[], sortBy: 'price' |
   return [...priced].sort(byPrice);
 }
 
+/**
+ * Prices of ONE fuel at the stations within `radiusKm` of `origin`: the only
+ * meaningful reference for that fuel's colour. Comparing the fuels of one
+ * station (SPEC R5) painted the cheapest diesel of a Spanish town red because
+ * diesel costs more than unleaded there.
+ */
+export function fuelReferencePrices(
+  stations: readonly Station[],
+  fuel: FuelType,
+  origin: { lat: number; lng: number },
+  radiusKm: number,
+): number[] {
+  const out: number[] = [];
+  for (const s of stations) {
+    const p = s.fuels[fuel]?.p;
+    if (p === undefined || !Number.isFinite(p)) continue;
+    if (haversineKm(origin.lat, origin.lng, s.lat, s.lng) <= radiusKm) out.push(p);
+  }
+  return out;
+}
+
+/** Colour of a price among same-fuel references; null (neutral) below 2 references. */
+export function fuelPriceColor(price: number, references: readonly number[]): string | null {
+  if (references.length < 2) return null;
+  const { pMin, pMax } = getPriceBounds([...references]);
+  return getPriceColor(price, pMin, pMax);
+}
+
 /** « Moins cher » of the whole radius: lowest price, nearest on a tie; null when empty. */
 export function cheapestStationId(priced: readonly PricedStation[]): number | null {
   let best: PricedStation | null = null;
