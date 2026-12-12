@@ -15,6 +15,7 @@ import { timeAgo } from '../lib/data';
 import { formatPrice } from '../lib/format';
 import { getBrowserLocation, reverseGeocodeLabel } from '../lib/geocode';
 import { cheapestStationId, priceStations, sortStations, type PricedStation } from '../lib/stationList';
+import { nearestFitBox } from '../lib/mapFit';
 import { buildZoneShareUrl } from '../lib/shareUrl';
 import { brandColor, brandLogoUrl, monogramLetter } from '../lib/brands';
 import { fetchRoute, formatDuration, type RouteResult } from '../lib/routing';
@@ -102,6 +103,46 @@ function MapRecenter({
     // localiser" again after the user panned away.
     map.flyTo([lat, lng], Math.max(13, map.getZoom()), { duration: 0.6 });
   }, [lat, lng, trigger, map]);
+  return null;
+}
+
+/**
+ * Frames a new position and its nearest stations once their data is ready
+ * (SPEC R2), once per `fitKey`: afterwards the user keeps control of the map.
+ * The paddings keep the stations clear of the mobile overlays (search + chips
+ * on top, list pill + nav bar at the bottom).
+ */
+function FitToNearest({
+  fitKey,
+  origin,
+  points,
+  ready,
+}: {
+  fitKey: string | null;
+  origin: { lat: number; lng: number } | null;
+  points: readonly { lat: number; lng: number }[];
+  ready: boolean;
+}) {
+  const map = useMap();
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fitKey || !origin || !ready || done.current === fitKey) return;
+    done.current = fitKey;
+    const box = nearestFitBox(origin, points);
+    if (!box) return; // nothing around: MapRecenter's view stays
+    const mobile = map.getSize().x < 768;
+    map.fitBounds(
+      [
+        [box.south, box.west],
+        [box.north, box.east],
+      ],
+      {
+        paddingTopLeft: mobile ? [32, 140] : [56, 56],
+        paddingBottomRight: mobile ? [32, 160] : [56, 56],
+        maxZoom: 15,
+      },
+    );
+  }, [fitKey, origin, points, ready, map]);
   return null;
 }
 
@@ -395,7 +436,7 @@ export function MapScreen() {
   const { t } = useI18n();
   const nav = useViewNav();
   const fav = useFavorites();
-  const { stations, loading } = useNearbyStations();
+  const { stations, loading, loadedFor } = useNearbyStations();
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [popupId, setPopupId] = useState<number | null>(null);
@@ -489,11 +530,16 @@ export function MapScreen() {
   const routeSeqRef = useRef(0);
   const activeRoute = route && route.origin === f.userLocation ? route : null;
 
+  // Position for which the automatic framing must not run: the one shown when
+  // a station was asked for (favorites, details) — the pan to it wins.
+  const [noFitFor, setNoFitFor] = useState<typeof f.userLocation>(null);
+
   // On mount, pick up any focus-station id passed by the previous screen.
   useEffect(() => {
     const id = nav.consumeFocusStation();
     if (id !== null) {
       setPendingFocusId(id);
+      setNoFitFor(f.userLocation);
       // A fuel station was asked for (favorites, details): invisible in « Bornes » mode.
       if (ev.mode !== 'fuel') ev.setMode('fuel');
     }
@@ -555,6 +601,17 @@ export function MapScreen() {
       .map((s) => ({ station: s, distance: loc ? haversineKm(loc.lat, loc.lng, s.lat, s.lng) : 0 }))
       .sort((a, b) => a.distance - b.distance);
   }, [evVisible, f.userLocation]);
+  // Automatic framing (SPEC R2): once per position (and « locate me » tap) and
+  // per mode, when the data of THAT position is loaded.
+  const fitKey =
+    f.userLocation && f.userLocation !== noFitFor
+      ? `${ev.mode}|${f.userLocation.lat},${f.userLocation.lng}|${recenterKey}`
+      : null;
+  const fitPoints = useMemo(
+    () => (view.evPins ? evVisible : priced.map((p) => p.station)),
+    [view.evPins, evVisible, priced],
+  );
+  const fitReady = view.evPins ? !evData.loading : !loading && loadedFor === f.userLocation;
   const listCount = view.evPins ? evInView.length : visible.length;
   const listLoading = view.evPins ? evData.loading : loading;
 
@@ -917,6 +974,7 @@ export function MapScreen() {
               />
             </>
           )}
+          <FitToNearest fitKey={fitKey} origin={f.userLocation} points={fitPoints} ready={fitReady} />
           <PanToStation station={panTarget} />
           <RouteLayer route={activeRoute} />
           {/* Exclusive: one family of pins at a time (SPEC B10). */}
