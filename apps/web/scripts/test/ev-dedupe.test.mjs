@@ -67,6 +67,35 @@ test('Driveco scindé par puissance (même nom, 0 m, même opérateur) : points 
   assert.deepEqual(out[0].av, { f: 4, o: 1, x: 0, u: 1, t: '2026-12-12T16:10:00.000Z' }, 'relevé le plus ancien');
 });
 
+test('un id par point (Le Plein Tarnais, Castres Mélou) : points additionnés, la fiche « station » FRS81P non comptée', () => {
+  const base = { lat: 43.6, lng: 2.22, op: 'Le Plein Tarnais', name: 'CASTRES - Mélou - Route de Toulouse', c: ['ccs'] };
+  const points = ['8106500812', '810650081211', '810650081221', '8106500822', '8106500831', '8106500832', '8106500841', '8106500842']
+    .map((k, i) => ({ ...base, id: `FR:FRS81E${k}`, kw: 204, n: 1, ...(i < 2 ? { av: AV(1, 0, 0, 0, `2026-12-12T17:0${i}:00.000Z`) } : {}) }));
+  const pools = [
+    { ...base, id: 'FR:FRS81P81065008', kw: 50, n: 1 },
+    { ...base, id: 'FR:FRS81P8106500812', kw: 150.4, n: 2 },
+  ];
+  const out = dedupeEvStations([...points, ...pools]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].n, 8, '8 ids FRS81E à 1 point ; les 3 points FRS81P les recoupent');
+  assert.equal(out[0].kw, 204);
+  assert.deepEqual(out[0].av, { f: 2, o: 0, x: 0, u: 0, t: '2026-12-12T17:00:00.000Z' }, 'relevés des points comptés additionnés');
+});
+
+test('même site publié par deux entités (Eranovum S.L. / France SAS, même famille, même kW) : pas de double compte', () => {
+  const sl = { id: 'FR:FRERAP4680531400210219583', lat: 42.52, lng: 2.83, op: 'ERANOVUM E-MOBILITY, S.L.', name: 'ERANOVUM E-MOBILITY, S.L./96', kw: 180, n: 4 };
+  const sas = { ...sl, id: 'FR:FRERAP001301', op: 'Eranovum e-Mobility France SAS', name: 'Bricomarché Le Boulou' };
+  const out = dedupeEvStations([sl, sas]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].n, 4, '4 + 4 au même point et à la même puissance : le plus grand, pas 8');
+  // Bump Pouzac : la fiche station et la fiche point, 4 points chacune.
+  const st = { id: 'FR:FRBMPP740946P', lat: 43.08, lng: 0.13, op: 'Bump', name: 'Bump - Intermarché - Pouzac -', kw: 240, n: 4 };
+  const pt = { ...st, id: 'FR:FRBMPP740946P500146849318200', av: AV(3, 0, 0, 0) };
+  const [pouzac] = dedupeEvStations([st, pt]);
+  assert.equal(pouzac.n, 4);
+  assert.deepEqual(pouzac.av, pt.av);
+});
+
 test('réseaux différents au même endroit (Ionity, Tesla, Izivia à Pamiers) : jamais fusionnés', () => {
   const ionity = { id: 'FR:FRIOYP13530882', lat: 43.08, lng: 1.62, op: 'IONITY GmbH IONITY Pamiers', name: 'IONITY GmbH IONITY Pamiers', kw: 350, n: 8 };
   const tesla = at({ id: 'FR:FRTSLP33181', lat: 43.08, lng: 1.62, op: 'Tesla', name: 'Verniolle, France', kw: 250, n: 12, tesla: true }, 81);
@@ -81,6 +110,15 @@ test('deux prix différents, réseau inconnu, au-delà de 150 m : pas de fusion'
   const unknown = { id: 'FR:X1', lat: 45, lng: 5, op: '1234', name: '', kw: 50, n: 1 };
   assert.equal(dedupeEvStations([unknown, { ...unknown, id: 'FR:X2' }]).length, 2, 'réseau non identifié');
   assert.equal(dedupeEvStations([CARREFOUR_LESCAR, at(CARREFOUR_ALLEGO_LESCAR, EV_DEDUPE_MAX_M + 10)]).length, 2);
+});
+
+test('ids non AFIREV (registre ES, OSM PT) : jamais fusionnés, même à 3 m', () => {
+  const a = { id: 'ES:2024006078', lat: 40.4, lng: -3.7, op: 'ENDESA X WAY, S.L.', name: 'C6E15BCC22GNYBQKXF', kw: 60, n: 2 };
+  const b = at({ ...a, id: 'ES:2024006079', name: 'C6E06BCC22FZRNHLVX' }, 3);
+  assert.equal(dedupeEvStations([a, b]).length, 2, 'deux bornes du registre = 4 points');
+  const p = { id: 'PT:w1551839541', lat: 38.8, lng: -9.1, op: 'Powerdot', name: 'ODV-00067', kw: 200, n: 1 };
+  const q = at({ ...p, id: 'PT:w1593530896', name: 'ODV-00066', kw: 150 }, 9);
+  assert.equal(dedupeEvStations([p, q]).length, 2);
 });
 
 test('ordre conservé, liste vide, stations isolées rendues telles quelles', () => {
