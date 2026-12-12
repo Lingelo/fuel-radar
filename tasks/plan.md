@@ -10,7 +10,7 @@
 2. **T2 Cadrage (R2)** — `src/lib/mapFit.ts` (emprise position + 3 plus proches) ; composant
    `FitToNearest` déclenché une fois par position. Tests : `map-fit.test.mjs`.
 3. **T3 Fraîcheur (R3)** — `evFreeNow.ts` : `EV_AVAILABILITY_FRESH_MS`, `evAvailabilityAge` ;
-   `EvStationCard`, textes i18n paramétrés ; `update-ev.yml` (crons :08 :23 :38 :53 → voir coût,
+   `EvStationCard`, textes i18n paramétrés ; `update-ev.yml` (crons :07 :22 :37 :52 → voir coût,
    seuil 45 min) ; README. Tests : `ev-free-now.test.mjs` étendu (pas d'assertion retirée).
 4. **T4 Réseaux (R4)** — `evNetworkOfStation` + appelants ; nouveaux réseaux (`evBrands.ts`,
    domaines vérifiés et datés) ; `src/lib/evDedupe.ts` appelé par `useNearbyEvStations`.

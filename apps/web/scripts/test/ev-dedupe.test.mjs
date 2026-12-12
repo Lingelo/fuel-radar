@@ -55,6 +55,10 @@ test('sens contraires (Hastingues Nord / Sud à 69 m, Village Catalan Est / Oues
   const est = { id: 'FR:FRIONE413100', lat: 42.6, lng: 2.8, op: 'IONITY GMBH', name: 'IONITY Village Catalan Est', kw: 350, n: 1 };
   const ouest = at({ ...est, id: 'FR:FRIONE413200', name: 'IONITY Village Catalan Ouest' }, 132);
   assert.equal(dedupeEvStations([est, ouest]).length, 2);
+  // Itinéraire inversé (A64, 107 m) : mêmes mots, autre ordre = autre sens.
+  const tb = { id: 'FR:FRPY2P312100023', lat: 43.1, lng: 0.6, op: 'AVIA VOLT COMMINGES TOULOUSE-BAYONNE', name: 'AVIA VOLT COMMINGES TOULOUSE-BAYONNE', kw: 180, n: 9, av: AV(5, 0, 0, 0) };
+  const bt = at({ ...tb, id: 'FR:FRPY2P312100024', op: 'AVIA VOLT COMMINGES BAYONNE-TOULOUSE', name: 'AVIA VOLT COMMINGES BAYONNE-TOULOUSE', av: AV(1, 2, 0, 0) }, 107);
+  assert.equal(dedupeEvStations([tb, bt]).length, 2);
 });
 
 test('Driveco scindé par puissance (même nom, 0 m, même opérateur) : points et relevés additionnés', () => {
@@ -94,6 +98,24 @@ test('même site publié par deux entités (Eranovum S.L. / France SAS, même fa
   const [pouzac] = dedupeEvStations([st, pt]);
   assert.equal(pouzac.n, 4);
   assert.deepEqual(pouzac.av, pt.av);
+});
+
+test('bornes numérotées d\'un même opérateur (Sowatt HyperU Rumilly 1/2/3, même famille, même kW) : additionnées', () => {
+  const base = { lat: 45.86, lng: 5.94, op: 'SOWATT SOLUTIONS', kw: 360, n: 2, price: { v: 0.45, u: 'kWh', d: '2026-11-02' } };
+  const out = dedupeEvStations([1, 2, 3].map((k, i) => ({ ...base, id: `FR:FRSWSE100014998${6 + 2 * i}`, name: `ABB T360 HyperU Rumilly ${k}` })));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].n, 6);
+});
+
+test('aire poids lourds à côté de l\'aire voitures (Vianeo Beaune 126 m, Milence Perpignan 0 m) : deux sites', () => {
+  const cars = { id: 'FR:FRVIAP101102', lat: 47.0, lng: 4.85, op: 'ENGIE Vianeo', name: 'ENGIE Vianeo - A6 Beaune Merceuil', kw: 300, n: 17 };
+  const trucks = at({ ...cars, id: 'FR:FRVIAP111104', name: 'ENGIE Vianeo Camions - Trucks Only - A6 Beaune Merceuil', kw: 400, n: 4 }, 126);
+  assert.equal(dedupeEvStations([cars, trucks]).length, 2);
+  const hub = { id: 'FR:FRMILP000039', lat: 42.7, lng: 2.88, op: 'Milence', name: 'Milence Charging Hub Perpignan', kw: 400, n: 1 };
+  const truckSt = { ...hub, id: 'FR:FRMILP8809376', op: 'Milence Truck Charging Station Perpignan', name: 'Milence Truck Charging Station Perpignan', n: 6 };
+  assert.equal(dedupeEvStations([hub, truckSt]).length, 2, 'même au même point');
+  const dardilly = { id: 'FR:FRVIAP152003', lat: 45.8, lng: 4.75, op: 'ENGIE Vianeo', name: 'ENGIE Vianeo - Station multi-énergies Dardilly', kw: 400, n: 10 };
+  assert.equal(dedupeEvStations([dardilly, at({ ...dardilly, id: 'FR:FRVIAP152004', name: `${dardilly.name} PL`, n: 2 }, 36)]).length, 2, '« PL » final');
 });
 
 test('réseaux différents au même endroit (Ionity, Tesla, Izivia à Pamiers) : jamais fusionnés', () => {

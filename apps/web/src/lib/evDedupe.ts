@@ -23,19 +23,25 @@ const NOISE = new Set([
   'contact', 'city', 'aire', 'centre', 'commercial',
 ]);
 
-function tokens(text: string, network: string): { words: Set<string>; dirs: Set<string> } {
+// Heavy-vehicle areas (« Trucks Only », « Truck Charging Station », « … PL »):
+// another site than the car area next door, whose points cars cannot use.
+const TRUCK = new Set(['truck', 'trucks', 'camion', 'camions', 'lourds']);
+
+function tokens(text: string, network: string): { words: Set<string>; dirs: Set<string>; truck: boolean } {
   const words = new Set<string>();
   const dirs = new Set<string>();
   const skip = new Set(network.split('-'));
   const norm = text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  for (let w of norm.split(/[^a-z0-9]+/)) {
+  const raw = norm.split(/[^a-z0-9]+/).filter(Boolean);
+  const truck = raw.some((w) => TRUCK.has(w)) || raw[raw.length - 1] === 'pl';
+  for (let w of raw) {
     if (!w) continue;
     if (w === 'st') w = 'saint';
     else if (w === 'ste') w = 'sainte';
     if (DIRECTIONS.has(w)) dirs.add(w);
     else if (!NOISE.has(w) && !skip.has(w)) words.add(w);
   }
-  return { words, dirs };
+  return { words, dirs, truck };
 }
 
 const subset = (a: Set<string>, b: Set<string>) => [...a].every((w) => b.has(w));
@@ -49,6 +55,7 @@ interface Item {
   net: string;
   words: Set<string>;
   dirs: Set<string>;
+  truck: boolean;
 }
 
 /** Same site? Same network, close, no opposite carriageway, names or position agree, prices compatible. */
@@ -57,11 +64,16 @@ function sameSite(a: Item, b: Item): boolean {
   const m = haversineKm(a.s.lat, a.s.lng, b.s.lat, b.s.lng) * 1000;
   if (!(m <= EV_DEDUPE_MAX_M)) return false;
   if (a.dirs.size > 0 && b.dirs.size > 0 && !subset(a.dirs, b.dirs)) return false;
+  if (a.truck !== b.truck) return false;
   const pa = priceKey(a.s);
   const pb = priceKey(b.s);
   if (pa && pb && pa !== pb) return false;
   if (m <= EV_DEDUPE_SAME_POINT_M) return true;
-  return a.words.size === 0 || b.words.size === 0 || subset(a.words, b.words) || subset(b.words, a.words);
+  if (a.words.size === 0 || b.words.size === 0) return true;
+  // Same words in another order = the other carriageway (« Avia Volt Comminges
+  // Toulouse-Bayonne » / « … Bayonne-Toulouse », 107 m apart on the A64).
+  if (a.words.size > 1 && a.words.size === b.words.size && subset(a.words, b.words) && [...a.words].join(' ') !== [...b.words].join(' ')) return false;
+  return subset(a.words, b.words) || subset(b.words, a.words);
 }
 
 /**
@@ -92,24 +104,29 @@ const hasAv = (list: readonly Pick<EvStation, 'av'>[]) => Number(list.some((s) =
  * - one id per point (Le Plein Tarnais `FRS81E…`, E.Leclerc Ares: 24 ids
  *   at n = 1) → those records add up;
  * - one site split by power (Driveco 150 kW n = 4 + 50 kW n = 2) → powers add up;
- * - same power, several points per record (Eranovum under its two legal
- *   entities, Bump `FRBMPP740946P` and `…P5001…`: 4 + 4 at 240 kW) → likely
- *   the same points published twice: the largest record only (under-count
- *   rather than double);
+ * - same power, one operator, distinct names (Sowatt « ABB T360 HyperU
+ *   Rumilly 1 / 2 / 3 », 2 points each) → distinct chargers, they add up;
+ * - same power and same name, several points per record (Bump
+ *   `FRBMPP740946P` and `…P5001…`: 4 + 4 at 240 kW), or two legal entities
+ *   (Eranovum S.L. / France SAS) → the same points published twice: the
+ *   largest only (under-count rather than double);
  * - two id families (`FRIONE` / `FRIOYP`, `FRALLP` / `FREVCP`) → the family
  *   with the most points, never a sum across families.
  */
-export function countedRecords<T extends Pick<EvStation, 'id' | 'n' | 'kw' | 'av'>>(group: readonly T[]): T[] {
+export function countedRecords<T extends Pick<EvStation, 'id' | 'n' | 'kw' | 'av' | 'op' | 'name'>>(group: readonly T[]): T[] {
+  const best = (lists: T[][]) => lists.sort((a, b) => points(b) - points(a) || hasAv(b) - hasAv(a))[0];
+  const sameName = (same: T[]) => {
+    const singles = same.filter((s) => s.n <= 1);
+    const largest = same.filter((s) => s.n > 1).sort((a, b) => b.n - a.n || hasAv([b]) - hasAv([a]))[0];
+    return largest && largest.n > points(singles) ? [largest] : singles;
+  };
+  const key = (t: string | undefined) => (t ?? '').trim().toLowerCase();
   const families = bucket(group, (s) => idFamily(s.id)).map((family) =>
-    bucket(family, (s) => s.kw).flatMap((same) => {
-      const singles = same.filter((s) => s.n <= 1);
-      const largest = same
-        .filter((s) => s.n > 1)
-        .sort((a, b) => b.n - a.n || hasAv([b]) - hasAv([a]))[0];
-      return largest && largest.n > points(singles) ? [largest] : singles;
-    }),
+    bucket(family, (s) => s.kw).flatMap((samePower) =>
+      best(bucket(samePower, (s) => key(s.op)).map((sameOp) => bucket(sameOp, (s) => key(s.name)).flatMap(sameName))),
+    ),
   );
-  return families.sort((a, b) => points(b) - points(a) || hasAv(b) - hasAv(a))[0];
+  return best(families);
 }
 
 const CONNECTOR_ORDER: EvConnector[] = ['ccs', 't2', 'chademo'];
