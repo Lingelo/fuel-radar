@@ -124,10 +124,11 @@ function FitToNearest({
   ready: boolean;
 }) {
   const map = useMap();
-  const done = useRef<string | null>(null);
+  // Every key already framed: going back to a mode never re-frames.
+  const done = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!fitKey || !origin || !ready || done.current === fitKey) return;
-    done.current = fitKey;
+    if (!fitKey || !origin || !ready || done.current.has(fitKey)) return;
+    done.current.add(fitKey);
     const box = nearestFitBox(origin, points);
     if (!box) return; // nothing around: MapRecenter's view stays
     const mobile = map.getSize().x < 768;
