@@ -14,7 +14,7 @@ import { darkTiles } from '../lib/tiles';
 import { timeAgo } from '../lib/data';
 import { formatPrice } from '../lib/format';
 import { getBrowserLocation, reverseGeocodeLabel } from '../lib/geocode';
-import { getPriceBounds, getPriceColor } from '../lib/priceColor';
+import { cheapestStationId, priceStations, sortStations, type PricedStation } from '../lib/stationList';
 import { buildZoneShareUrl } from '../lib/shareUrl';
 import { brandColor, brandLogoUrl, monogramLetter } from '../lib/brands';
 import { fetchRoute, formatDuration, type RouteResult } from '../lib/routing';
@@ -34,19 +34,12 @@ import { logoDiscHtml } from '../lib/pinDisc';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
 import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
 import { evNetworkLabelOfKey } from '../lib/evNetworks';
-import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type EvMinKw, type EvNetwork, type EvStation, type FuelType, type Station } from '../types';
+import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type EvMinKw, type EvNetwork, type EvStation, type FuelType } from '../types';
 
 // Charging layer: code fetched only once the user turns the layer on.
 const EvLayer = lazy(() => import('../components/ev/EvLayer'));
 const EvStationCard = lazy(() => import('../components/ev/EvStationCard'));
 
-
-interface PricedStation {
-  station: Station;
-  price: number;
-  distance: number;
-  color: string;
-}
 
 /**
  * Circular brand pin (spec §3): white 38 px disc with the brand logo
@@ -192,25 +185,6 @@ function RouteLayer({ route }: { route: RouteResult | null }) {
       map.removeLayer(line);
     };
   }, [map, route]);
-  return null;
-}
-
-function BoundsTracker({ onChange }: { onChange: (b: L.LatLngBounds) => void }) {
-  const map = useMap();
-  const ref = useRef(onChange);
-  useEffect(() => {
-    ref.current = onChange;
-  }, [onChange]);
-  useEffect(() => {
-    const handler = () => ref.current(map.getBounds());
-    handler();
-    map.on('moveend', handler);
-    map.on('zoomend', handler);
-    return () => {
-      map.off('moveend', handler);
-      map.off('zoomend', handler);
-    };
-  }, [map]);
   return null;
 }
 
@@ -425,7 +399,6 @@ export function MapScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [popupId, setPopupId] = useState<number | null>(null);
-  const [bounds, setBounds] = useState<L.LatLngBounds | null>(null);
   const [panTarget, setPanTarget] = useState<{ lat: number; lng: number; key: number } | null>(null);
   const [openMenu, setOpenMenu] = useState<'fuel' | 'sort' | 'kw' | 'network' | null>(null);
   /** 'hidden' = sheet is fully tucked away (default; small pill to reopen).
@@ -548,50 +521,25 @@ export function MapScreen() {
     if (el) (el as HTMLElement).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }, []);
 
-  // Stations with selected fuel + brand filter, with color tier by price.
-  // Always price-sorted: this is the reference order for pins & "cheapest".
+  // ONE set (SPEC R1): stations of the radius around the searched position,
+  // filters applied. Pins, colours, list, « Moins cher » and the « N km »
+  // label all use it; panning the map never narrows it.
   const priced: PricedStation[] = useMemo(() => {
     if (!f.userLocation) return [];
-    const filtered = stations
-      .filter((s) => s.fuels[f.selectedFuel])
-      .filter((s) => f.selectedBrands.size === 0 || (s.brand && f.selectedBrands.has(s.brand)))
-      .filter((s) => !f.openH24Only || s.h24 === true);
-    const prices = filtered.map((s) => s.fuels[f.selectedFuel]!.p);
-    const { pMin, pMax } = getPriceBounds(prices);
-    return filtered
-      .map((s) => {
-        const price = s.fuels[f.selectedFuel]!.p;
-        return {
-          station: s,
-          price,
-          color: getPriceColor(price, pMin, pMax),
-          distance: haversineKm(f.userLocation!.lat, f.userLocation!.lng, s.lat, s.lng),
-        };
-      })
-      .sort((a, b) => a.price - b.price);
-  }, [stations, f.selectedFuel, f.selectedBrands, f.openH24Only, f.userLocation]);
+    return priceStations(stations, {
+      fuel: f.selectedFuel,
+      brands: f.selectedBrands,
+      h24Only: f.openH24Only,
+      origin: f.userLocation,
+      radiusKm: f.radiusKm,
+    });
+  }, [stations, f.selectedFuel, f.selectedBrands, f.openH24Only, f.userLocation, f.radiusKm]);
 
-  // Stations in the visible map viewport, ordered by the active sort.
-  // Distance stays anchored to the user's position — pan/zoom only filters
-  // which stations show in the list, it never alters their distance.
-  const visible = useMemo(() => {
-    const inView = bounds
-      ? priced.filter((p) => bounds.contains([p.station.lat, p.station.lng] as L.LatLngTuple))
-      : priced;
-    if (f.sortBy === 'distance') {
-      return [...inView].sort((a, b) => a.distance - b.distance);
-    }
-    return inView; // already price-sorted
-  }, [priced, bounds, f.sortBy]);
+  // List order (the active sort) over the same set.
+  const visible = useMemo(() => sortStations(priced, f.sortBy), [priced, f.sortBy]);
 
-  /** Cheapest station currently in view (accent badge on pin + list). */
-  const cheapestId = useMemo(() => {
-    let best: PricedStation | null = null;
-    for (const p of visible) {
-      if (!best || p.price < best.price) best = p;
-    }
-    return best?.station.id ?? null;
-  }, [visible]);
+  /** Cheapest station of the radius (accent badge on pin + list). */
+  const cheapestId = useMemo(() => cheapestStationId(priced), [priced]);
 
   useEffect(() => {
     if (visible.length > 0 && (selectedId === null || !visible.some((p) => p.station.id === selectedId))) {
@@ -599,21 +547,20 @@ export function MapScreen() {
     }
   }, [visible, selectedId]);
 
-  // « Bornes » mode list: chargers in view, nearest first (no price to sort on).
+  // « Bornes » mode list: chargers of the radius (same set as the pins and the
+  // « N km » label), nearest first (no price to sort on).
   const evInView = useMemo(() => {
     const loc = f.userLocation;
     return evVisible
-      .filter((s) => !bounds || bounds.contains([s.lat, s.lng] as L.LatLngTuple))
       .map((s) => ({ station: s, distance: loc ? haversineKm(loc.lat, loc.lng, s.lat, s.lng) : 0 }))
       .sort((a, b) => a.distance - b.distance);
-  }, [evVisible, bounds, f.userLocation]);
+  }, [evVisible, f.userLocation]);
   const listCount = view.evPins ? evInView.length : visible.length;
   const listLoading = view.evPins ? evData.loading : loading;
 
-  // When the user-driven inputs change OR the visible viewport changes
-  // (zoom/pan — `bounds` only updates on moveend/zoomend, never mid-drag),
-  // reset both scroll containers to the start so the first station in the
-  // current view is always the first card the user sees.
+  // When the user-driven inputs change, reset both scroll containers to the
+  // start so the first station of the list is the first card the user sees.
+  // Panning the map does not change the list (SPEC R1), so it does not reset.
   useEffect(() => {
     if (carouselRef.current) {
       carouselRef.current.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
@@ -621,7 +568,7 @@ export function MapScreen() {
     if (sidePanelRef.current) {
       sidePanelRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [f.selectedFuel, f.selectedBrands, f.radiusKm, f.openH24Only, f.userLocation, f.sortBy, bounds, ev.mode, evFilters]);
+  }, [f.selectedFuel, f.selectedBrands, f.radiusKm, f.openH24Only, f.userLocation, f.sortBy, ev.mode, evFilters]);
 
   const [shareToast, setShareToast] = useState<string | null>(null);
   useEffect(() => {
@@ -901,7 +848,11 @@ export function MapScreen() {
           )}
           {hasLocation && !listLoading && listCount === 0 && (
             <p className="text-center text-body-sm text-on-surface-variant py-lg px-2">
-              {view.evPins ? (evData.failed ? t('ev.unavailable') : t('map.noVisibleChargersHint')) : t('map.noVisibleHint')}
+              {view.evPins
+                ? evData.failed
+                  ? t('ev.unavailable')
+                  : t('map.noVisibleChargersHint', { km: f.radiusKm })
+                : t('map.noVisibleHint', { km: f.radiusKm })}
             </p>
           )}
           {view.evPins ? evInView.slice(0, 50).map(renderEvItem) : visible.slice(0, 50).map(renderListItem)}
@@ -966,7 +917,6 @@ export function MapScreen() {
               />
             </>
           )}
-          <BoundsTracker onChange={setBounds} />
           <PanToStation station={panTarget} />
           <RouteLayer route={activeRoute} />
           {/* Exclusive: one family of pins at a time (SPEC B10). */}
@@ -1216,7 +1166,11 @@ export function MapScreen() {
           >
             {listCount === 0 && (
               <p className="text-center text-body-sm text-on-surface-variant py-lg w-full">
-                {view.evPins ? (listLoading ? t('ev.loading') : t('map.noVisibleChargers')) : t('map.noVisible')}
+                {view.evPins
+                  ? listLoading
+                    ? t('ev.loading')
+                    : t('map.noVisibleChargers', { km: f.radiusKm })
+                  : t('map.noVisible', { km: f.radiusKm })}
               </p>
             )}
             {view.evPins &&
