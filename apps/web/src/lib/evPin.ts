@@ -39,7 +39,7 @@ const BOLT = `<span class="material-symbols-outlined" style="font-size:13px;colo
 const BADGE =
   'margin-top:3px;background:var(--color-surface-container);border:1px solid var(--color-outline-variant);border-radius:8px;padding:2px 7px 2px 4px;font-weight:600;font-size:11px;line-height:1.2;color:var(--color-on-surface);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.5);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:1px;';
 
-export function evPinHtml(s: Pick<EvStation, 'kw' | 'tesla' | 'op'>, opts: { selected: boolean }): string {
+export function evPinHtml(s: Pick<EvStation, 'kw' | 'tesla' | 'op'> & { name?: string }, opts: { selected: boolean }): string {
   const { selected } = opts;
   const brand = evBrandOf(s);
   const disc = brand

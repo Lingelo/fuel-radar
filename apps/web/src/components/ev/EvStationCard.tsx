@@ -3,7 +3,7 @@ import { formatDistance } from '../../lib/distance';
 import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, evAvailabilityAgeHours, evAvailabilityFreshness } from '../../lib/ev';
 import { evTariffOf, tariffLines } from '../../lib/evTariff';
 import { EvAvatar } from './EvAvatar';
-import { evNetworkOf } from '../../lib/evNetworks';
+import { evNetworkOf, evNetworkOfStation } from '../../lib/evNetworks';
 import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
 
@@ -28,6 +28,8 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
   // A bare number or an address in the operator field is not shown as an operator.
   const op = evNetworkOf(s.op) ? s.op : undefined;
   const title = s.name || op || t('ev.fallbackName');
+  // Network in words, same resolution as the pin, the list and the filter.
+  const network = s.tesla ? undefined : evNetworkOfStation(s)?.label;
   const chip =
     'inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant text-[12px] font-semibold text-on-surface-variant whitespace-nowrap';
   // Same rule and same instant as the « libre maintenant » filter (SPEC R3).
@@ -59,7 +61,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
           <h2 className="text-body-lg font-semibold text-on-surface truncate">{title}</h2>
           <p className="text-body-sm text-on-surface-variant truncate">
             {s.tesla && <span className="font-semibold text-[#ff6b6b]">Tesla · </span>}
-            {op && op !== title && !(s.tesla && /^tesla$/i.test(op.trim())) ? `${op} · ` : ''}
+            {network && !title.toLowerCase().includes(network.toLowerCase()) ? `${network} · ` : ''}
             {address}
           </p>
         </div>

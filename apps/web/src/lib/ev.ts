@@ -1,6 +1,6 @@
 import { boundingBox } from './department';
 import { findOverlappingDepts } from './deptIndex';
-import { evNetworkOf } from './evNetworks';
+import { evNetworkOfStation } from './evNetworks';
 import { isFreeNow } from './evFreeNow';
 import type { CountryCode, EvConnector, EvMeta, EvMinKw, EvNetwork, EvSource, EvStation } from '../types';
 
@@ -99,7 +99,7 @@ export function matchesEvFilters(s: EvStation, f: EvFilterValues, now: number): 
   if (f.network === 'others' && s.tesla === true) return false;
   if (f.connectors.length > 0 && !f.connectors.some((c) => s.c?.includes(c))) return false;
   if (f.operators.length > 0) {
-    const key = evNetworkOf(s.op)?.key;
+    const key = evNetworkOfStation(s)?.key;
     if (!key || !f.operators.includes(key)) return false;
   }
   if (f.freeNow && !isFreeNow(s, now)) return false;

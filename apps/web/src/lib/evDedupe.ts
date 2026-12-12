@@ -1,0 +1,167 @@
+// Charging stations published twice for one site (SPEC R4), merged in the app
+// after the tiles are loaded — the tile contract and ev/FR/points.json stay
+// untouched. Seen on 12/12/2026: Ionity under two id families (`FRIONE…`, one
+// point, no availability, and `FRIOYP…`), « Carrefour Energies » (price, no
+// availability) and « Carrefour Energies by Allego » (availability, no price)
+// 3-136 m apart, Driveco sites split by power under two ids at 0 m.
+// Runtime imports carry their .ts extension so node --test loads this file.
+import type { EvAvailability, EvConnector, EvStation } from '../types';
+import { haversineKm } from './distance.ts';
+import { evNetworkOfStation } from './evNetworks.ts';
+
+/** Beyond this, two records are two sites (Hastingues Nord / Sud: 69 m, distinct). */
+export const EV_DEDUPE_MAX_M = 150;
+/** Within this, same network = same site whatever the names (`FRIONE` records are mislabelled). */
+export const EV_DEDUPE_SAME_POINT_M = 20;
+
+const DIRECTIONS = new Set(['nord', 'sud', 'est', 'ouest']);
+// Words that name the network, the legal form or the kind of place, not the site.
+const NOISE = new Set([
+  'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'sur', 's', 'a', 'aux', 'en', 'by', 'the',
+  'gmbh', 'sas', 'sa', 'france', 'energies', 'energie', 'station', 'stations', 'recharge', 'borne',
+  'bornes', 'fast', 'express', 'hpc', 'supercharger', 'superchargeur', 'market', 'hyper', 'super',
+  'contact', 'city', 'aire', 'centre', 'commercial',
+]);
+
+function tokens(text: string, network: string): { words: Set<string>; dirs: Set<string> } {
+  const words = new Set<string>();
+  const dirs = new Set<string>();
+  const skip = new Set(network.split('-'));
+  const norm = text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  for (let w of norm.split(/[^a-z0-9]+/)) {
+    if (!w) continue;
+    if (w === 'st') w = 'saint';
+    else if (w === 'ste') w = 'sainte';
+    if (DIRECTIONS.has(w)) dirs.add(w);
+    else if (!NOISE.has(w) && !skip.has(w)) words.add(w);
+  }
+  return { words, dirs };
+}
+
+const subset = (a: Set<string>, b: Set<string>) => [...a].every((w) => b.has(w));
+
+function priceKey(s: EvStation): string {
+  return s.price ? JSON.stringify(s.price) : s.tar ? JSON.stringify(s.tar) : '';
+}
+
+interface Item {
+  s: EvStation;
+  net: string;
+  words: Set<string>;
+  dirs: Set<string>;
+}
+
+/** Same site? Same network, close, no opposite carriageway, names or position agree, prices compatible. */
+function sameSite(a: Item, b: Item): boolean {
+  if (a.net !== b.net) return false;
+  const m = haversineKm(a.s.lat, a.s.lng, b.s.lat, b.s.lng) * 1000;
+  if (!(m <= EV_DEDUPE_MAX_M)) return false;
+  if (a.dirs.size > 0 && b.dirs.size > 0 && !subset(a.dirs, b.dirs)) return false;
+  const pa = priceKey(a.s);
+  const pb = priceKey(b.s);
+  if (pa && pb && pa !== pb) return false;
+  if (m <= EV_DEDUPE_SAME_POINT_M) return true;
+  return a.words.size === 0 || b.words.size === 0 || subset(a.words, b.words) || subset(b.words, a.words);
+}
+
+/** Operator part of an AFIREV id (« FR:FRDRVP… » → « FRDRV »): equal = one site split in several ids. */
+const operatorPrefix = (id: string) => id.replace(/^[A-Z]{2}:/, '').slice(0, 5);
+
+const CONNECTOR_ORDER: EvConnector[] = ['ccs', 't2', 'chademo'];
+
+function merge(group: EvStation[]): EvStation {
+  // Survivor: the record users can act on — with availability, then most points.
+  const survivor = [...group].sort((a, b) => Number(!!b.av) - Number(!!a.av) || b.n - a.n || a.id.localeCompare(b.id))[0];
+  const others = group.filter((s) => s !== survivor);
+  const split = others.every((s) => operatorPrefix(s.id) === operatorPrefix(survivor.id));
+  const out: EvStation = { ...survivor };
+  out.kw = Math.max(...group.map((s) => s.kw));
+  // A site split by power under one operator: points add up. The same points
+  // published by two operators / id families: they do not.
+  out.n = split ? group.reduce((t, s) => t + s.n, 0) : Math.max(...group.map((s) => s.n));
+  const c = new Set(group.flatMap((s) => s.c ?? []));
+  if (c.size > 0) out.c = CONNECTOR_ORDER.filter((k) => c.has(k));
+  for (const k of ['h', 'acc', 'addr', 'city'] as const) {
+    if (out[k] === undefined || out[k] === '') {
+      const v = others.find((s) => s[k] !== undefined && s[k] !== '')?.[k];
+      if (v !== undefined) (out as unknown as Record<string, unknown>)[k] = v;
+    }
+  }
+  if (group.some((s) => s.tesla)) out.tesla = true;
+  if (!out.price && !out.tar) {
+    const priced = others.find((s) => s.price || s.tar);
+    if (priced?.price) out.price = priced.price;
+    if (priced?.tar) out.tar = priced.tar;
+  }
+  const avs = group.map((s) => s.av).filter((a): a is EvAvailability => !!a);
+  if (split && avs.length > 1) {
+    // Oldest reading of the merged points, like the robot does per station.
+    const oldest = avs.reduce((a, b) => (Date.parse(a.t) <= Date.parse(b.t) ? a : b));
+    out.av = {
+      f: avs.reduce((t, a) => t + a.f, 0),
+      o: avs.reduce((t, a) => t + a.o, 0),
+      x: avs.reduce((t, a) => t + a.x, 0),
+      u: avs.reduce((t, a) => t + a.u, 0),
+      t: oldest.t,
+    };
+  } else if (!out.av && avs.length > 0) {
+    out.av = avs[0];
+  }
+  return out;
+}
+
+/**
+ * Merge records of one site (see sameSite); order of the input kept for the
+ * survivors. Stations without an identified network are never merged.
+ */
+export function dedupeEvStations(stations: readonly EvStation[]): EvStation[] {
+  const items: Item[] = stations.map((s) => {
+    const net = s.tesla ? 'tesla' : evNetworkOfStation(s)?.key ?? '';
+    return { s, net, ...tokens(s.name || s.op || '', net) };
+  });
+  // Grid of ~200 m cells: candidates are in the 3 × 3 neighbourhood.
+  const cell = (lat: number, lng: number) => `${Math.floor(lat * 500)}_${Math.floor(lng * 500)}`;
+  const grid = new Map<string, number[]>();
+  items.forEach((it, i) => {
+    if (!it.net || !Number.isFinite(it.s.lat) || !Number.isFinite(it.s.lng)) return;
+    const k = cell(it.s.lat, it.s.lng);
+    const list = grid.get(k);
+    if (list) list.push(i);
+    else grid.set(k, [i]);
+  });
+  const pairs: [number, number, number][] = [];
+  items.forEach((it, i) => {
+    if (!it.net || !Number.isFinite(it.s.lat) || !Number.isFinite(it.s.lng)) return;
+    const la = Math.floor(it.s.lat * 500);
+    const ln = Math.floor(it.s.lng * 500);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (const j of grid.get(`${la + dy}_${ln + dx}`) ?? []) {
+          if (j <= i || !sameSite(it, items[j])) continue;
+          pairs.push([haversineKm(it.s.lat, it.s.lng, items[j].s.lat, items[j].s.lng), i, j]);
+        }
+      }
+    }
+  });
+  if (pairs.length === 0) return [...stations];
+  // Greedy, closest pairs first; two groups join only if EVERY cross pair is the same site.
+  pairs.sort((a, b) => a[0] - b[0]);
+  const groupOf = items.map((_, i) => [i]);
+  for (const [, i, j] of pairs) {
+    const gi = groupOf[i];
+    const gj = groupOf[j];
+    if (gi === gj) continue;
+    if (!gi.every((a) => gj.every((b) => sameSite(items[a], items[b])))) continue;
+    gi.push(...gj);
+    for (const k of gj) groupOf[k] = gi;
+  }
+  const out: EvStation[] = [];
+  const emitted = new Set<number[]>();
+  items.forEach((_, i) => {
+    const g = groupOf[i];
+    if (emitted.has(g)) return;
+    emitted.add(g);
+    out.push(g.length === 1 ? stations[i] : merge(g.map((k) => stations[k])));
+  });
+  return out;
+}

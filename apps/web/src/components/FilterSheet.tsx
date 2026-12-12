@@ -65,7 +65,7 @@ export function FilterSheet({ open, onClose, evStations = NO_STATIONS, evFreeNow
   // Networks within the radius; a selected one absent here stays listed (count 0)
   // so it can still be removed.
   const networks = useMemo(() => {
-    const present = evNetworksIn(evStations.map((s) => s.op));
+    const present = evNetworksIn(evStations);
     const keys = new Set(present.map((n) => n.key));
     const missing = ev.operators.filter((k) => !keys.has(k)).map((k) => ({ key: k, label: evNetworkLabelOfKey(k), count: 0 }));
     return [...present, ...missing];
