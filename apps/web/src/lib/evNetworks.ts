@@ -21,6 +21,9 @@ const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   // Iberdrola × bp pulse joint venture ("CHARGING TOGETHER SL" in Spain): before both parents.
   [/\bcharging\s*together\b|\biberdrola\s*\|?\s*bp\s*pulse\b/i, 'Iberdrola | bp pulse'],
   [/\bionity\b/i, 'Ionity'],
+  // « Carrefour Energies by Allego » is the Carrefour network (operated by
+  // Allego): before Allego, or it never matches its « Carrefour Energies » twin.
+  [/\bcarrefour\s*[ée]nergies\b/i, 'Carrefour'],
   [/\bfastned\b/i, 'Fastned'],
   [/^(go[\s-]?)?electra\b/i, 'Electra'],
   [/total\s*energies|^total\b/i, 'TotalEnergies'],
@@ -48,6 +51,15 @@ const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   [/\binstavolt\b/i, 'InstaVolt'],
   [/\batlante\b/i, 'Atlante'],
   [/\bstations?-e\b/i, 'Stations-e'],
+  // Bump operates at retailers and on behalf of other networks: its own name first.
+  [/\bbump\b/i, 'Bump'],
+  // Most frequent FR networks without a logo on 12/12/2026 (published tiles).
+  [/\bm[ée]tropolis\b/i, 'Métropolis'],
+  [/\bouest\s*charge\b/i, 'Ouest Charge'],
+  [/\be-?vadea\b/i, 'e-Vadea'],
+  [/\be-?flux\b|^road(?![\w-])/i, 'E-Flux by Road'],
+  [/\bsigeif\b/i, 'Sigeif'],
+  [/\beni\b|\benilive\b/i, 'Eni'],
   [/\blidl\b/i, 'Lidl'],
   [/\baldi\b/i, 'Aldi'],
   [/\bcarrefour\b/i, 'Carrefour'],
@@ -105,9 +117,49 @@ const ADDRESS = /^\d+\s*(bis|ter)?[\s,]+(rue|avenue|av\.?|bd|boulevard|route|rte
 export function evNetworkOf(op: string | undefined | null): EvNetworkRef | null {
   const raw = (op ?? '').replace(/\s+/g, ' ').trim();
   if (!raw || !/\p{L}/u.test(raw) || ADDRESS.test(raw)) return null;
+  return knownNetworkOf(raw) ?? genericNetworkOf(raw);
+}
+
+/**
+ * Retailers that HOST chargers run by others: in a station name they say
+ * where, not who (« R3 SPV » at « Chenôve - NORAUTO », « Bump - Super U »).
+ * Only the operator field may make them the network.
+ */
+const HOSTS: ReadonlySet<string> = new Set([
+  'Lidl', 'Aldi', 'Carrefour', 'Auchan', 'E.Leclerc', 'Intermarché', 'Système U', 'Decathlon',
+  'Norauto', 'Leroy Merlin', 'Continente', 'Bonpreu',
+]);
+
+/** A network of the KNOWN list named in the text, else null. */
+function knownNetworkOf(text: string | undefined | null, { hosts = true } = {}): EvNetworkRef | null {
+  const raw = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
   for (const [re, label] of KNOWN) {
+    if (!hosts && HOSTS.has(label)) continue;
     if (re.test(raw)) return { key: keyOf(label), label };
   }
+  return null;
+}
+
+/**
+ * Network of a STATION (pin, list, card, operator filter — one answer for
+ * all): a known network in the operator field, else a known network in the
+ * station name, else the cleaned operator name. The IRVE « enseigne » is
+ * often the host or a number while the network is in the name
+ * (« IZIVIA FAST - McDonald's - Cachan » with op « 735 » or « McDonald's -
+ * Cachan »): ~1 pin in 3 had no logo around Antony on 12/12/2026.
+ */
+export function evNetworkOfStation(s: { op?: string | null; name?: string | null }): EvNetworkRef | null {
+  const op = (s.op ?? '').replace(/\s+/g, ' ').trim();
+  const opUsable = !!op && /\p{L}/u.test(op) && !ADDRESS.test(op);
+  return (
+    (opUsable ? knownNetworkOf(op) : null) ??
+    knownNetworkOf(s.name, { hosts: false }) ??
+    (opUsable ? genericNetworkOf(op) : null)
+  );
+}
+
+function genericNetworkOf(raw: string): EvNetworkRef | null {
   // "Brand (Operator)" from OSM, "Brand - Site" from IRVE: the brand comes first.
   let name = raw.replace(/\s*\(.*\)\s*$/, '').replace(/\s+-\s+.*$/, '').replace(/^\(([^)]+)\)\s*/, '$1 ');
   for (let i = 0; i < 3; i++) {
@@ -132,11 +184,16 @@ export function evNetworkLabelOfKey(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Networks present in a list of stations, most stations first (ties: alphabetical). */
-export function evNetworksIn(ops: ReadonlyArray<string | undefined>): (EvNetworkRef & { count: number })[] {
+/**
+ * Networks present in a list of stations (or bare operator names), most
+ * stations first (ties: alphabetical). Stations go through evNetworkOfStation.
+ */
+export function evNetworksIn(
+  items: ReadonlyArray<string | undefined | { op?: string | null; name?: string | null }>,
+): (EvNetworkRef & { count: number })[] {
   const byKey = new Map<string, EvNetworkRef & { count: number }>();
-  for (const op of ops) {
-    const n = evNetworkOf(op);
+  for (const item of items) {
+    const n = item !== null && typeof item === 'object' ? evNetworkOfStation(item) : evNetworkOf(item);
     if (!n) continue;
     const hit = byKey.get(n.key);
     if (hit) hit.count++;

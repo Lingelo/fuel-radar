@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchEvAround } from '../lib/ev';
+import { dedupeEvStations } from '../lib/evDedupe';
 import { haversineKm } from '../lib/distance';
 import { useFilters } from '../state/FiltersContext';
 import { useEv } from '../state/EvContext';
@@ -44,7 +45,9 @@ export function useNearbyEvStations(): Result {
     fetchEvAround(userLocation.lat, userLocation.lng, Math.max(radiusKm, 5))
       .then(({ meta, stations }) => {
         if (cancelled) return;
-        const within = stations.filter((s) => haversineKm(userLocation.lat, userLocation.lng, s.lat, s.lng) <= radiusKm);
+        // One record per site (SPEC R4), before the radius so a merged site is
+        // kept or dropped as a whole.
+        const within = dedupeEvStations(stations).filter((s) => haversineKm(userLocation.lat, userLocation.lng, s.lat, s.lng) <= radiusKm);
         setLoaded({ key, stations: within, meta, failed: meta === null, loadedAt: Date.now() });
       })
       .catch(() => {

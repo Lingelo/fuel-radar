@@ -3,7 +3,7 @@ import { FUEL_LABELS, FUEL_TYPES } from '../types';
 import { formatDistance } from '../lib/distance';
 import { isStale, timeAgo } from '../lib/data';
 import { formatPrice } from '../lib/format';
-import { getPriceBounds, getPriceColor } from '../lib/priceColor';
+import { fuelPriceColor } from '../lib/stationList';
 import { useSettings } from '../state/SettingsContext';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
@@ -47,12 +47,9 @@ export function StationPopover({
   const otherFuels = fuels.filter((f) => f !== selectedFuel);
   const main = station.fuels[selectedFuel];
 
-  const selectedBounds =
-    referencePrices && referencePrices.length > 0 ? getPriceBounds(referencePrices) : null;
-  const ownBounds = getPriceBounds(fuels.map((f) => station.fuels[f]!.p));
-  const mainColor = main
-    ? getPriceColor(main.p, (selectedBounds ?? ownBounds).pMin, (selectedBounds ?? ownBounds).pMax)
-    : undefined;
+  // Against the same fuel around (the list's prices); never against the
+  // station's other fuels — neutral without references (SPEC R5).
+  const mainColor = main ? fuelPriceColor(main.p, referencePrices ?? []) ?? undefined : undefined;
   const stale = settings.showStaleWarning && main ? isStale(main.d) : false;
 
   const chipClass =

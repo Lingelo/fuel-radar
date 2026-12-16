@@ -20,6 +20,12 @@ export interface AddressResult {
   lng: number;
   /** BAN relevance score (0..1) — only set on French results. */
   score?: number;
+  /** BAN result type (municipality, locality, street, housenumber) — French results. */
+  kind?: string;
+  /** Place name alone (« Antony »), without postcode or context — French results. */
+  name?: string;
+  /** Inhabitants, published by the BAN for municipalities. */
+  population?: number;
 }
 
 interface PhotonFeature {
@@ -96,17 +102,41 @@ async function searchFrance(query: string, limit = 8): Promise<AddressResult[]> 
     const res = await fetch(url);
     if (!res.ok) return [];
     const data: { features: Feature[] } = await res.json();
-    return data.features.map((f) => ({
-      label: f.properties.label,
-      city: f.properties.city,
-      postcode: f.properties.postcode,
-      score: (f.properties as { score?: number }).score,
-      lng: f.geometry.coordinates[0],
-      lat: f.geometry.coordinates[1],
-    }));
+    return rankFrenchResults(banToResults(data), query);
   } catch {
     return [];
   }
+}
+
+/** BAN GeoJSON → results (pure, tested on a saved real response). */
+export function banToResults(data: { features?: Feature[] }): AddressResult[] {
+  return (data.features ?? []).map((f) => {
+    const p = f.properties as Feature['properties'] & { score?: number; type?: string; population?: number };
+    return {
+      label: p.label,
+      city: p.city,
+      postcode: p.postcode,
+      score: p.score,
+      kind: p.type,
+      name: p.name,
+      population: typeof p.population === 'number' ? p.population : undefined,
+      lng: f.geometry.coordinates[0],
+      lat: f.geometry.coordinates[1],
+    };
+  });
+}
+
+/**
+ * A query naming a town means the town: municipalities whose name is exactly
+ * the query come first, most populated first; everything else keeps the BAN
+ * order. « Antony » returned a street of Beaupréau-en-Mauges (score 0.956)
+ * before the town of 64 263 inhabitants (0.954) on 13/12/2026.
+ */
+export function rankFrenchResults(results: readonly AddressResult[], query: string): AddressResult[] {
+  const q = norm(query);
+  const isTown = (r: AddressResult) => r.kind === 'municipality' && norm(r.name ?? r.city) === q;
+  const towns = results.filter(isTown).sort((a, b) => (b.population ?? 0) - (a.population ?? 0));
+  return [...towns, ...results.filter((r) => !isTown(r))];
 }
 
 /** Accent/case-insensitive comparison key. */

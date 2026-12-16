@@ -5,11 +5,16 @@ import { deptsAround } from '../lib/deptIndex';
 import { haversineKm } from '../lib/distance';
 import { useFilters } from '../state/FiltersContext';
 import { useForegroundRefresh } from './useForegroundRefresh';
-import type { Station } from '../types';
+import type { Coords, Station } from '../types';
 
 interface Result {
   stations: Station[];
   loading: boolean;
+  /**
+   * Position (same object as `userLocation`) the stations were loaded for:
+   * until it equals the current position, `stations` belong to the previous one.
+   */
+  loadedFor: Coords | null;
 }
 
 /**
@@ -25,6 +30,7 @@ export function useNearbyStations(): Result {
   const foregroundVersion = useForegroundRefresh();
   const [stations, setStations] = useState<Station[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<Coords | null>(null);
 
   useEffect(() => {
     if (!userLocation) return;
@@ -56,6 +62,9 @@ export function useNearbyStations(): Result {
 
       if (cancelled) return;
       if (deptCodes.size === 0) {
+        // Nothing to load here (outside the covered countries): no station.
+        setStations([]);
+        setLoadedFor(userLocation);
         setLoading(false);
         return;
       }
@@ -69,9 +78,13 @@ export function useNearbyStations(): Result {
       });
 
       setStations(within);
+      setLoadedFor(userLocation);
       setLoading(false);
     })().catch(() => {
-      if (!cancelled) setLoading(false);
+      if (!cancelled) {
+        setLoadedFor(userLocation);
+        setLoading(false);
+      }
     });
 
     return () => {
@@ -79,5 +92,5 @@ export function useNearbyStations(): Result {
     };
   }, [userLocation, radiusKm, foregroundVersion]);
 
-  return { stations, loading };
+  return { stations, loading, loadedFor };
 }

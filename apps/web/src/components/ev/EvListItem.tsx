@@ -2,7 +2,7 @@ import { useI18n } from '../../i18n';
 import { formatDistance } from '../../lib/distance';
 import { evBrandOf } from '../../lib/evBrands';
 import { evKwLabel } from '../../lib/evPin';
-import { evNetworkOf } from '../../lib/evNetworks';
+import { evNetworkOf, evNetworkOfStation } from '../../lib/evNetworks';
 import type { EvStation } from '../../types';
 import { Icon } from '../Icon';
 import { EvAvatar } from './EvAvatar';
@@ -25,7 +25,7 @@ export function EvListItem({ station: s, distanceKm, selected, onSelect, onLocat
   const op = evNetworkOf(s.op) ? s.op : undefined;
   const name = s.name || op || t('ev.fallbackName');
   // Network in words (a logo is not text): brand label, else the raw operator.
-  const network = evBrandOf(s)?.label ?? op;
+  const network = evBrandOf(s)?.label ?? evNetworkOfStation(s)?.label;
   const sub = [network && !name.toLowerCase().includes(network.toLowerCase()) ? network : null, s.city].filter(Boolean).join(' · ');
 
   return (

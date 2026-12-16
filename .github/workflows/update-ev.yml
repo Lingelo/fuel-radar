@@ -6,7 +6,7 @@ name: Update charging stations
 #   static        full lists (FR IRVE static + dynamic, ES DATEX II, PT OSM),
 #                 once a day at an off-peak minute
 #   availability  FR availability only (IRVE dynamic, ~10 MB) on top of the
-#                 published files, every ~2 h; upgraded to static by the script
+#                 published files, every ~1 h; upgraded to static by the script
 #                 when the published state is unusable or > 26 h old
 #
 # Pages publishes a whole site per deploy: the deploy job starts from the LAST
@@ -18,11 +18,19 @@ name: Update charging stations
 on:
   schedule:
     - cron: '23 3 * * *' # static, daily (05:23 Paris in winter)
-    # Availability: asked twice an hour at off-peak minutes (GitHub drops or
-    # delays scheduled runs under load), skipped while the live reading is
-    # less than 100 min old → one real run every ~2 h.
-    - cron: '13 * * * *'
-    - cron: '43 * * * *'
+    # Availability: asked four times an hour at off-peak minutes (never :00,
+    # :15, :30, :45, nor the fuel :17/:47 or the static :23 — GitHub drops or
+    # delays scheduled runs under load, by 1-2 h observed with two ticks an
+    # hour), skipped while the live reading is less than 45 min old → one real
+    # run every ~1 h, the interval the app's freshness bound counts on
+    # (src/lib/evFreeNow.ts: 3 h robot cut-off + 1 h = 4 h). A dropped tick
+    # costs 15 min, not 30.
+    # Cost (private-repo billing, each job rounded up to 1 min): 96 plan jobs
+    # + ~24 runs × ~3 min ≈ 170 min/day; free on a public repository.
+    - cron: '7 * * * *'
+    - cron: '22 * * * *'
+    - cron: '37 * * * *'
+    - cron: '52 * * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -64,7 +72,7 @@ jobs:
           ts=$(date -d "$at" +%s 2>/dev/null || echo 0)
           age=$(( ( $(date +%s) - ts ) / 60 ))
           echo "Live FR availabilityAt: ${at:-unknown} (${age} min ago)"
-          if [ "$ts" -gt 0 ] && [ "$age" -lt 100 ]; then echo "mode=skip" >> "$GITHUB_OUTPUT"; else echo "mode=availability" >> "$GITHUB_OUTPUT"; fi
+          if [ "$ts" -gt 0 ] && [ "$age" -lt 45 ]; then echo "mode=skip" >> "$GITHUB_OUTPUT"; else echo "mode=availability" >> "$GITHUB_OUTPUT"; fi
 
   # Downloads and computation, WITHOUT the `pages` lock (fuel deploys are
   # never blocked while the static lists download).

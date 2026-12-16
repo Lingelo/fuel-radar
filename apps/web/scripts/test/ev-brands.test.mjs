@@ -14,6 +14,8 @@ const KNOWN_LABELS = [
   'Decathlon', 'Norauto', 'Leroy Merlin', 'Repsol', 'Endesa X Way', 'Iberdrola', 'Wenea', 'Plenoil', 'Acciona',
   'Etecnic', 'Moeve', 'Galp', 'EDP', 'Prio', 'Naturgy', 'Mobi.E',
   'Iberdrola | bp pulse', 'Helexia', 'Mobiletric', 'BSM', 'Bonpreu', 'Continente', 'Moon', 'Nissan',
+  // Ajoutés le 13/12/2026 (réseaux FR les plus fréquents sans logo).
+  'Bump', 'Métropolis', 'Ouest Charge', 'e-Vadea', 'E-Flux by Road', 'Sigeif', 'Eni',
 ];
 
 test('table réseaux : chaque réseau connu du filtre a une identité, aucune clé orpheline', () => {
@@ -24,7 +26,7 @@ test('table réseaux : chaque réseau connu du filtre a une identité, aucune cl
     assert.ok(EV_BRANDS[n.key], `${label} (${n.key}) absent de EV_BRANDS`);
     keys.add(n.key);
   }
-  keys.add('bump'); // générique (hors KNOWN), domaine vérifié
+  keys.add('bump'); // dans KNOWN depuis le 13/12/2026, domaine vérifié
   for (const k of Object.keys(EV_BRANDS)) assert.ok(keys.has(k), `clé inconnue du filtre : ${k}`);
 });
 
@@ -83,4 +85,10 @@ test('monogrammes lisibles : lettre ≥ 4,5:1 sur chaque couleur de marque (blan
   assert.equal(monogramTextColor('#FFD200'), '#000000', 'jaune Fastned → lettre sombre');
   assert.equal(evBrandOf({ op: 'Fastned' })?.letterColor, '#000000');
   assert.equal(evBrandOf({ op: 'IONITY' })?.letterColor, '#ffffff');
+});
+
+test('logo par le nom de station : IZIVIA FAST (op « 735 ») et Métropolis à Antony', () => {
+  assert.equal(evBrandOf({ op: '735', name: "IZIVIA FAST - McDonald's - CACHAN" })?.key, 'izivia');
+  assert.match(evBrandOf({ op: 'Métropolis', name: 'Metropolis - Express - Antony' })?.logoUrl ?? '', /domain=metropolis-recharge\.fr$/);
+  assert.equal(evBrandOf({ op: 'R3 SPV NOR', name: 'Chenôve - NORAUTO' }), null, 'hôte dans le nom : pas de logo d\'enseigne');
 });

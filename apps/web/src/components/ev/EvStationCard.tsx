@@ -1,10 +1,9 @@
 import { useI18n, type MessageKey } from '../../i18n';
-import { timeAgo } from '../../lib/data';
 import { formatDistance } from '../../lib/distance';
-import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, EV_READING_OLD_MS } from '../../lib/ev';
+import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, evAvailabilityAgeHours, evAvailabilityFreshness } from '../../lib/ev';
 import { evTariffOf, tariffLines } from '../../lib/evTariff';
 import { EvAvatar } from './EvAvatar';
-import { evNetworkOf } from '../../lib/evNetworks';
+import { evNetworkOf, evNetworkOfStation } from '../../lib/evNetworks';
 import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
 
@@ -29,10 +28,25 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
   // A bare number or an address in the operator field is not shown as an operator.
   const op = evNetworkOf(s.op) ? s.op : undefined;
   const title = s.name || op || t('ev.fallbackName');
+  // Network in words, same resolution as the pin, the list and the filter.
+  const network = s.tesla ? undefined : evNetworkOfStation(s)?.label;
   const chip =
     'inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant text-[12px] font-semibold text-on-surface-variant whitespace-nowrap';
-  const readingAge = s.av ? now - Date.parse(s.av.t) : 0;
-  const readingOld = readingAge > EV_READING_OLD_MS;
+  // Same rule and same instant as the « libre maintenant » filter (SPEC R3).
+  const freshness = evAvailabilityFreshness(s, now);
+  const av = freshness !== 'none' ? s.av : undefined;
+  const ageHours = evAvailabilityAgeHours(s, now) ?? 0;
+  const counts = av
+    ? [
+        t('ev.free', { n: av.f }),
+        av.o > 0 ? t('ev.occupied', { n: av.o }) : null,
+        av.x > 0 ? t('ev.outOfService', { n: av.x }) : null,
+        av.u > 0 ? t('ev.unknown', { n: av.u }) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  const published = av ? av.f + av.o + av.x + av.u : 0;
   const address = [s.addr, s.city].filter(Boolean).join(', ');
 
   return (
@@ -47,7 +61,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
           <h2 className="text-body-lg font-semibold text-on-surface truncate">{title}</h2>
           <p className="text-body-sm text-on-surface-variant truncate">
             {s.tesla && <span className="font-semibold text-[#ff6b6b]">Tesla · </span>}
-            {op && op !== title && !(s.tesla && /^tesla$/i.test(op.trim())) ? `${op} · ` : ''}
+            {network && !title.toLowerCase().includes(network.toLowerCase()) ? `${network} · ` : ''}
             {address}
           </p>
         </div>
@@ -102,18 +116,30 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
 
       <section className="mt-3 rounded-xl bg-surface-container-high/60 px-3 py-2.5" aria-label={t('ev.availability')}>
         <h3 className="text-[11px] uppercase tracking-wider text-on-surface-variant font-semibold mb-1">{t('ev.availability')}</h3>
-        {s.av ? (
+        {av && freshness === 'fresh' ? (
           <>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm font-semibold">
-              <Count color="#22c55e" label={t('ev.free', { n: s.av.f })} />
-              {s.av.o > 0 && <Count color="#f59e0b" label={t('ev.occupied', { n: s.av.o })} />}
-              {s.av.x > 0 && <Count color="#ef4444" label={t('ev.outOfService', { n: s.av.x })} />}
-              {s.av.u > 0 && <Count color="#9ca3af" label={t('ev.unknown', { n: s.av.u })} />}
+              <Count color="#22c55e" label={t('ev.free', { n: av.f })} />
+              {av.o > 0 && <Count color="#f59e0b" label={t('ev.occupied', { n: av.o })} />}
+              {av.x > 0 && <Count color="#ef4444" label={t('ev.outOfService', { n: av.x })} />}
+              {av.u > 0 && <Count color="#9ca3af" label={t('ev.unknown', { n: av.u })} />}
             </div>
-            <p className={`text-[12px] mt-1 flex items-center gap-1 ${readingOld ? 'text-error' : 'text-on-surface-variant'}`}>
-              <Icon name={readingOld ? 'warning' : 'schedule'} size={13} />
-              {t(readingOld ? 'ev.readingOld' : 'ev.readingAt', { ago: timeAgo(s.av.t) })}
-              {s.av.f + s.av.o + s.av.x + s.av.u < s.n && ` · ${t('ev.partialReading', { n: s.av.f + s.av.o + s.av.x + s.av.u, total: s.n })}`}
+            <p className="text-[12px] mt-1 flex items-center gap-1 text-on-surface-variant">
+              <Icon name="schedule" size={13} />
+              {t('ev.readingAt', { ago: agoLabel(now - Date.parse(av.t), t) })}
+              {published < s.n && ` · ${t('ev.partialReading', { n: published, total: s.n })}`}
+            </p>
+          </>
+        ) : av ? (
+          // Older than the shared bound: what was published, never as « now ».
+          <>
+            <p className="text-body-sm font-semibold text-error flex items-center gap-1">
+              <Icon name="warning" size={15} />
+              {t('ev.availabilityOld', { h: ageHours })}
+            </p>
+            <p className="text-[12px] mt-1 text-on-surface-variant">
+              {t('ev.availabilityThen', { counts })}
+              {published < s.n && ` · ${t('ev.partialReading', { n: published, total: s.n })}`}
             </p>
           </>
         ) : (
@@ -150,6 +176,14 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
       </button>
     </div>
   );
+}
+
+/** « il y a 25 min » from an age in ms (same instant as the freshness decision). */
+function agoLabel(ms: number, t: (k: MessageKey, p?: Record<string, string | number>) => string): string {
+  const mins = Math.max(0, Math.round(ms / 60_000));
+  if (mins < 1) return t('time.now');
+  if (mins < 60) return t('time.minAgo', { n: mins });
+  return t('time.hoursAgo', { n: Math.round(mins / 60) });
 }
 
 function Count({ color, label }: { color: string; label: string }) {

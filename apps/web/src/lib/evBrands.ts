@@ -3,7 +3,7 @@
 // their .ts extension so node --test loads this file directly.
 import type { EvStation } from '../types';
 import { faviconUrl } from './brands.ts';
-import { evNetworkOf } from './evNetworks.ts';
+import { evNetworkOfStation } from './evNetworks.ts';
 
 interface EvBrandDef {
   /**
@@ -91,6 +91,24 @@ export const EV_BRANDS: Readonly<Record<string, EvBrandDef>> = {
   moon: { domain: 'moon-power.com', color: '#0B1F33' },
   nissan: { domain: 'nissan.pt', color: '#C3002F' },
   bump: { domain: 'bump-charge.com', color: '#1D1D1B' },
+  // Added 13/12/2026, most frequent FR networks without a logo; home page
+  // fetched and favicon (128 px) looked at, same protocol as above:
+  // ouestcharge.fr (« Ouest Charge - Accueil »), e-vadea.fr (« e-Vadea,
+  // Recharge Ultra Rapide »), e-flux.io (« E-Flux | Your EV charging… »,
+  // same icon as road.io), sigeif.fr (the syndicate's site), enilive.fr
+  // (« Enilive FR », Eni's mobility brand). metropolis-recharge.fr is linked
+  // from the Métropole du Grand Paris press release « Métropolis Athis-Mons »
+  // of 17/07/2025 (metropolegrandparis.fr, PDF opened 13/12/2026); its home
+  // page refused the connection from here, its favicon (plug in a ring) is
+  // legible but names nothing. Not added (no domain proven):
+  // Tohmo, Le Plein Tarnais (leplein.fr does not mention the Tarn), Citeos
+  // (bot wall), Plug Inn fast charge, Geeve, Iléwat, R3.
+  metropolis: { domain: 'metropolis-recharge.fr', color: '#2B5CF0' },
+  'ouest-charge': { domain: 'ouestcharge.fr', color: '#4BA8B5' },
+  'e-vadea': { domain: 'e-vadea.fr', color: '#2E9E48' },
+  'e-flux-by-road': { domain: 'e-flux.io', color: '#5B12D8' },
+  sigeif: { domain: 'sigeif.fr', color: '#4A7FC1' },
+  eni: { domain: 'enilive.fr', color: '#FFD100' },
 };
 
 export interface EvBrand {
@@ -125,8 +143,8 @@ export function monogramTextColor(bg: string): string {
  * the operator field says. Unknown operators → null: the pin shows ⚡ rather
  * than a letter that would look like a brand.
  */
-export function evBrandOf(s: Pick<EvStation, 'op' | 'tesla'>): EvBrand | null {
-  const net = s.tesla ? { key: 'tesla', label: 'Tesla' } : evNetworkOf(s.op);
+export function evBrandOf(s: Pick<EvStation, 'op' | 'tesla'> & { name?: string }): EvBrand | null {
+  const net = s.tesla ? { key: 'tesla', label: 'Tesla' } : evNetworkOfStation(s);
   const def = net ? EV_BRANDS[net.key] : undefined;
   if (!net || !def) return null;
   return {
