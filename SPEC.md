@@ -1,94 +1,213 @@
-# Spec : corrections après le rapport d'évaluation du 12/12/2026
+---
+risk: routine
+status: approved
+date: 2026-12-22
+---
 
-> Portes SPEC et PLAN validées d'avance par Angelo (mode headless, une passe, 13/12/2026).
-> Périmètre : `apps/web` (site et scripts de données) et `.github/workflows/update-ev.yml`.
-> `apps/android` hors périmètre. Spec précédente archivée :
-> [`docs/specs/2026-12-09-bornes-recharge-spec.md`](docs/specs/2026-12-09-bornes-recharge-spec.md)
-> (ses exigences B1-B16 restent en vigueur sauf ce qui est modifié ici).
+# Spec : le robot de données pousse sur `main` avec sa propre clé — V1
+
+> Portes SPEC et PLAN validées d'avance par Angelo (mode headless, 22/12/2026). Les choix
+> ci-dessous ont été tranchés sans question ; chacun porte son trade-off (§ Décisions).
+> Spec précédente archivée :
+> [`docs/specs/2026-12-13-corrections-rapport-spec.md`](docs/specs/2026-12-13-corrections-rapport-spec.md).
 
 ## Objectif
 
-Corriger quatre défauts vus par un utilisateur, plus trois défauts mineurs, sans régression des
-carburants ni des bornes. Succès : ce que l'appli annonce (« moins cher », « 10 km », « N
-libres », logo du réseau) correspond à ce qu'elle a réellement calculé.
+Permettre de protéger `main` (PR obligatoire, CI verte obligatoire, pas de force-push) sans
+casser les mises à jour de données. Le seul job qui pousse sur `main` le fera avec la clé de
+déploiement `DATA_PUSH_KEY` (secret Actions créé par Hermes : clé SSH ed25519, deploy key du dépôt
+en écriture) au lieu du jeton `GITHUB_TOKEN`, que GitHub ne permet pas d'exempter d'une règle sur
+un compte personnel. Après la fusion, Hermes posera la règle avec la clé en exemption.
 
-## Constats mesurés (13/12/2026, données en ligne)
+Pour qui : Angelo (mainteneur) et les visiteurs, qui doivent continuer à voir des données à jour.
 
-- **C1 Antony** : la liste et le badge « Moins cher » portent sur `stations du rayon ∩ zone
-  visible` (`MapScreen` › `visible`, `cheapestId`), alors que les épingles, les couleurs et la
-  puce « 10 km » portent sur le rayon entier.
-- **C2 Melgaço** : Photon place « Melgaço » au bourg (42,1130 ; -8,2593). La DGEG ne publie plus
-  aucune station à moins de 5 km (4 carburants, recherche par coordonnées ; Cepsa Roussas et Beq,
-  présentes dans l'instantané git de juillet, ont disparu de la source). Les prix frais les plus
-  proches sont espagnols (Arbo 3,4 km, Valeixe 6,0 km, Pontebarxas 6,6 km, datés du 12/12) ; le
-  plus proche au Portugal est Freitas Alcobaça (8,8 km, prix du 08/12 = « il y a 5 j »). À
-  zoom 13 sur un mobile (≈ 14 m/px à 42° N, ~375 px utiles), la carte couvre ±2,6 km : aucune
-  station dans la vue, et la liste suit la vue. Le chargement des fichiers (dept-bbox, ES-32,
-  ES-36, PT-viana-do-castelo) est correct.
-- **C3 Disponibilité** : à la publication, l'âge du relevé par station (`availabilityAt − av.t`)
-  vaut p50 90 min, p95 172 min, max 180 min (coupure du robot à 3 h) sur 6 487 stations. Le
-  filtre exige < 3 h au moment de l'affichage : il devient vide quelques minutes après chaque
-  publication. La fiche affiche les compteurs quel que soit l'âge (alerte seulement après 6 h).
-  Le workflow ne relance la disponibilité que si la publication a ≥ 100 min, aux minutes 13 et
-  43 : ~2 h nominal, 3-4 h observé.
-- **C4 Réseaux** : 3 347 stations FR sur 11 753 (28,5 %) sans réseau connu ; 41 sur 122 dans les
-  10 km d'Antony. Le réseau n'est lu que dans `op` (= enseigne) : « IZIVIA FAST - McDonald's - X »
-  a `op` = « 735 » ou « McDonald's - X ». Doublons : Ionity publié deux fois (ids `FRIONE…`, 1
-  PDC, sans disponibilité, et `FRIOYP…`) ; « Carrefour Energies » (prix, sans disponibilité) et
-  « Carrefour Energies by Allego » (disponibilité, sans prix) à 3-136 m, ce dernier classé Allego.
+Succès : même comportement qu'aujourd'hui (déclencheurs, commits, relances, déploiement), le
+`git push` passe par SSH, aucun workflow supplémentaire n'est déclenché par le commit du robot, et
+la clé est documentée (pourquoi, où, comment la remplacer).
+
+## Constats (mesurés le 22/12/2026 sur `main` = `abc8ca2`)
+
+- **Un seul job pousse.** `grep -rn 'git push' .github/workflows/` → une seule ligne :
+  `update-data.yml:229`, step « Commit brands cache and country history if changed » du job
+  `update-and-deploy`. `update-ev.yml` est en `contents: read` et ne pousse rien ; `deploy.yml`,
+  `ci.yml` et `android.yml` ne poussent rien.
+- **Usages du jeton par défaut à conserver** : 4 lignes `GH_TOKEN: ${{ github.token }}`
+  (`deploy.yml:70`, `update-data.yml:176`, `update-ev.yml:114` et `:177`), toutes en lecture
+  (dernier artefact Pages via `scripts/ci/carry-ev.sh` et `last-pages-site.sh`).
+- **Le commit du robot** : auteur `github-actions[bot]`, message
+  `chore: update brands cache & country history <date UTC>`, fichiers
+  `apps/web/brands-cache.json` et `apps/web/public/data/history-countries.json`, environ 1 à
+  2 par jour (`git log -- apps/web/brands-cache.json`). Le step est après le déploiement, en
+  `continue-on-error: true`, avec 3 tentatives et `git pull --rebase --autostash` entre deux.
+- **Cascade `on: push`.** Doc GitHub (concepts › `GITHUB_TOKEN`) : « events triggered by the
+  `GITHUB_TOKEN` will not create a new workflow run ». La doc ne dit rien des deploy keys ; on
+  part du principe (standard, et c'est la raison même de ce mécanisme) qu'**un push par clé de
+  déploiement déclenche `on: push`**. Sans parade, chaque commit du robot lancerait `deploy.yml`
+  (rebuild complet depuis les sources, verrou `pages`) et `ci.yml`. Or le groupe `pages` ne garde
+  qu'un run en attente : un déploiement de bornes (`update-ev.yml` › `deploy`) en attente serait
+  remplacé. C'est un changement de comportement, donc à empêcher.
+- **`actions/checkout`** (code source, branche `main` ; le dépôt épingle `@v5`, à revérifier au
+  build) : avec `ssh-key` non vide, l'URL de fetch devient `git@github.com:<owner>/<repo>.git`
+  (`url-helper.ts`) et `core.sshCommand` est écrit dans la config git locale **seulement si
+  `persist-credentials` est vrai** (`git-auth-helper.ts`) ; le post-job supprime la clé. Avec
+  `ssh-key` vide, la partie SSH est sautée et le jeton est configuré comme aujourd'hui.
+- **`[skip ci]`** (doc « Skipping workflow runs ») : `[skip ci]`, `[ci skip]`, `[no ci]`,
+  `[skip actions]`, `[actions skip]` « in the commit message » empêchent les runs `push` et
+  `pull_request` ; sans effet sur `schedule` et `workflow_dispatch`. La doc ne distingue pas
+  sujet et corps du message (voir D1).
 
 ## Exigences
 
-### R1 — Un seul ensemble pour la liste, le « moins cher » et le libellé de rayon
-- Liste carburants, badge « Moins cher », couleurs et puce « N km » portent sur **les stations
-  du rayon autour de la position recherchée** (cercle dessiné sur la carte), filtres appliqués.
-  Déplacer la carte ne change plus la liste. Même règle en mode Bornes.
-- « Moins cher » = prix minimal du rayon ; égalité → la plus proche.
-- Logique dans un module pur testé (cas du rapport : 1,823 € hors vue doit gagner sur 1,872 €).
+- **R1 Clé SSH au checkout.** Dans `update-data.yml` › `update-and-deploy`, le step `Checkout`
+  passe `ssh-key: ${{ secrets.DATA_PUSH_KEY }}` et `persist-credentials: true` (écrit
+  explicitement, avec un commentaire : sans lui, le `git push` final n'a plus la clé). Le
+  `git push` existant passe alors par SSH sans autre modification.
+- **R2 Pas de cascade.** Le message du commit du robot porte `[skip ci]` dans son **corps**
+  (deuxième `-m`) ; le sujet reste octet pour octet
+  `chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)`.
+- **R3 Rien d'autre ne change.** Déclencheurs, inputs, concurrence, job `freshness`, tous les
+  autres steps de `update-and-deploy`, identité du commit, fichiers ajoutés, boucle de 3
+  tentatives, `pull --rebase --autostash`, `continue-on-error`, message d'avertissement : à
+  l'identique. Les quatre autres workflows ne changent pas d'un octet.
+- **R4 Moindre privilège.** `permissions.contents` de `update-data.yml` passe de `write` à `read`
+  (plus aucun jeton n'a l'écriture ; `pages`, `id-token`, `actions` inchangés). Voir D3.
+- **R5 Secret jamais exposé.** `DATA_PUSH_KEY` n'apparaît qu'une fois dans `.github/`, comme
+  valeur de `with.ssh-key` ; jamais dans un `run:`, un `env:` ou un log. Aucune clé (privée ou
+  publique) n'est committée.
+- **R6 Documentation.** Une section « Clé de déploiement du robot de données » dans le README
+  racine, sous « Déploiement » : pourquoi elle existe, où elle est (secret `DATA_PUSH_KEY`,
+  Settings → Deploy keys, un seul job l'utilise), comment la remplacer **sans coupure** (nouvelle
+  clé posée et vérifiée avant de supprimer l'ancienne), et le lien avec l'exemption de la règle
+  de branche (à vérifier, sans affirmer comment GitHub la cible).
+- **R7 Tests.** Un test `node:test` dans `.github/checks/data-push.test.mjs` prouve les
+  invariants durables R1, R2, R4, R5 sur le YAML (lu avec `js-yaml`) et **exécute** le script du
+  step de commit dans un dépôt git jetable (remote `file://`) : push direct, push rejeté puis
+  rebase et relance (avec un fichier suivi modifié non commité, pour `--autostash`), conflit de
+  rebase (avertissement, sortie 1, rebase annulé), rien à committer. La variable
+  `DATA_PUSH_WORKFLOW` lui fait lire un autre fichier : sur la version de la base `abc8ca2`, il
+  doit échouer (rouge avant vert). R3 (« rien d'autre ne change ») est prouvé une fois, par
+  `tasks/check-unchanged.mjs` contre `abc8ca2` : ce n'est pas un invariant durable (un futur
+  changement de cron est légitime), il n'entre donc pas dans le test permanent.
 
-### R2 — Une position recherchée montre ses stations
-- Après une recherche ou une géolocalisation, la carte se cadre sur la position et les stations
-  les plus proches (3 au plus, du carburant choisi, dans le rayon), zoom 15 maximum, en tenant
-  compte des surcouches mobiles. Une seule fois par nouvelle position (l'utilisateur garde la main).
-- Rien n'est inventé pour le Portugal : la source ne publie pas de station dans le bourg.
+## Critères de réussite
 
-### R3 — Une seule règle de fraîcheur de la disponibilité
-- Constante unique `EV_AVAILABILITY_FRESH_MS` (4 h) utilisée par le filtre, l'état du filtre et
-  la fiche, avec le même instant de référence. Invariant : coupure du robot (3 h) + intervalle
-  nominal entre deux relevés (1 h).
-- Au-delà : la fiche dit « Disponibilité d'il y a N h, peut avoir changé » et ne présente pas
-  les compteurs comme actuels ; le filtre ignore la station.
-- Workflow : quatre déclenchements par heure à des minutes creuses, run sauté si la
-  disponibilité publiée a moins de 45 min → un relevé par heure nominal. Coût chiffré dans le plan.
+Commandes lancées depuis la racine du worktree.
 
-### R4 — Réseaux identifiés et stations dédoublonnées
-- Réseau d'une station = réseau connu dans `op`, sinon réseau connu dans `name`, sinon nom
-  générique de `op`. Une seule fonction, utilisée par l'épingle, la liste, la fiche et le filtre.
-- « Carrefour Energies (by Allego) » = Carrefour.
-- Réseaux ajoutés : les plus fréquents parmi les stations FR sans réseau, domaine vérifié
-  (page d'accueil qui nomme le réseau + favicon regardé), sinon monogramme sans domaine.
-- Dédoublonnage côté app, après chargement des tuiles : même réseau, ≤ 150 m, pas de sens
-  contradictoire (Nord/Sud/Est/Ouest) ; à ≤ 20 m le nom n'est pas exigé (Ionity `FRIONE` mal
-  nommés), au-delà les noms doivent être compatibles. Fusion : survivant le plus riche
-  (disponibilité, puis PDC), prix de celui qui en a un (deux prix différents → pas de fusion),
-  puissance max, prises unies, PDC et compteurs additionnés, relevé le plus ancien.
-- Mesure avant/après sur les tuiles FR publiées.
+| # | Critère | Vérification |
+|---|---|---|
+| S1 | Un seul `git push` dans les workflows, toujours dans `update-and-deploy` | `grep -rn 'git push' .github/workflows/` → 1 ligne, `update-data.yml` |
+| S2 | Checkout du job qui pousse : `ssh-key` = `${{ secrets.DATA_PUSH_KEY }}`, `persist-credentials: true` | `node --test .github/checks/` (test « checkout SSH ») |
+| S3 | `DATA_PUSH_KEY` référencé une seule fois, sous `with.ssh-key` | `grep -rn 'DATA_PUSH_KEY' .github/workflows/` → 1 ligne ; test « secret » |
+| S4 | Autres workflows inchangés | `git diff abc8ca2 --stat -- .github/workflows/ ':!.github/workflows/update-data.yml'` → vide |
+| S5 | Dans `update-data.yml`, seuls changent : `permissions.contents`, le `with` du step `Checkout`, et dans le step de commit la seule ligne `git commit` (= ancienne ligne + ` -m "[skip ci]"`) ; commentaires YAML libres | `node tasks/check-unchanged.mjs` (comparaison structurelle avec `git show abc8ca2:.github/workflows/update-data.yml`) → `OK` ; `git diff abc8ca2 -- .github/workflows/update-data.yml` relu |
+| S6 | Sujet du commit identique, `[skip ci]` dans le corps | test de simulation : `git log -1 --format=%s` sur le remote jetable correspond au motif, `%b` contient `[skip ci]` |
+| S7 | Course entre deux push conservée : 1er push rejeté → rebase → 2e push accepté, les deux commits sur le remote | test de simulation « push rejeté » |
+| S8 | Rien à committer → sortie 0, « No brand or history changes », aucun commit | test de simulation « rien à committer » |
+| S9 | Le test échoue sur la version de base (jeton) | `git show abc8ca2:.github/workflows/update-data.yml > "$TMPDIR/base.yml" && DATA_PUSH_WORKFLOW="$TMPDIR/base.yml" node --test .github/checks/` → code ≠ 0, échecs sur `ssh-key`, `persist-credentials`, `[skip ci]`, `contents` |
+| S10 | Aucune clé committée | `git grep -nE 'BEGIN OPENSSH PRIVATE KEY\|ssh-ed25519 AAAA'` → vide |
+| S11 | README : section présente avec pourquoi, où, remplacement | `grep -n 'DATA_PUSH_KEY' README.md` ≥ 2 lignes ; relecture de la section |
+| S12 | Aucune régression | `node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify` vert (test, lint, typecheck) |
 
-### R5 — Bonus
-- Fiche station : couleur de chaque carburant par rapport au **même carburant** des stations
-  voisines (≥ 2 références), sinon couleur neutre ; jamais entre carburants d'une station.
-- Date sans heure (`YYYY-MM-DD`) : « aujourd'hui », « hier » ou la date, jamais « il y a N h ».
-- Recherche : les communes dont le nom correspond exactement passent en tête, par population.
+**Après la fusion** (hors de cette branche, à faire par Angelo ou Hermes, consigné dans la PR) :
 
-## Hors périmètre / non corrigé
+| # | Critère | Vérification |
+|---|---|---|
+| P1 | Le push SSH fonctionne | `gh workflow run update-data.yml` puis `gh run view <id> --log` : step « Commit… » vert, ou « No brand or history changes » (dans ce cas attendre le run suivant qui commit) |
+| P2 | Pas de cascade | `gh run list --commit <sha du commit du robot>` → aucun run `Deploy to GitHub Pages` ni `CI (web)` |
+| P3 | La règle de branche n'arrête pas le robot | après la règle d'Hermes, un commit du robot apparaît sur `main` dans les 24 h (`git log origin/main --author=github-actions`) |
 
-- Stations portugaises absentes de la DGEG (bourg de Melgaço) : lacune de la source.
-- Fraîcheur des prix PT : la DGEG ne republie un prix que lorsqu'il change (1 416 lignes sur
-  2 774 datées du lundi 07/12) ; affiché tel quel.
-- Dédoublonnage dans le pipeline (`points.json`, tuiles) : non, l'app suffit et le contrat des
-  tuiles reste inchangé.
+## Décisions tranchées (mode headless)
 
-## Vérification
+- **D1 `[skip ci]` dans le corps du message, pas `paths-ignore`.** Garde la modification dans le
+  seul job qui pousse (la demande) et ne touche ni `deploy.yml` ni `ci.yml`. Un `paths-ignore`
+  sous `pull_request` aurait en plus bloqué indéfiniment une PR ne touchant que ces fichiers une
+  fois la CI rendue obligatoire. *Trade-off* : la doc ne dit pas explicitement que le corps du
+  message compte (« in the commit message ») ; vérifié seulement après fusion (P2). Repli si P2
+  échoue : passer `[skip ci]` en fin de sujet (une ligne).
+- **D2 `persist-credentials: true` explicite** (c'est la valeur par défaut) : la ligne documente
+  une dépendance du step de push et empêche un futur « durcissement » à `false` qui casserait le
+  push en silence (le step est `continue-on-error`).
+- **D3 `contents: read`.** Le jeton n'écrit plus rien dans ce workflow ; un push réussi prouve
+  qu'il est passé par la clé. *Trade-off* : si le secret est vide, le checkout retombe sur le
+  jeton, le push est refusé, l'avertissement s'affiche et la publication a déjà eu lieu ; même
+  résultat qu'avec la règle de branche en place.
+- **D4 Panne bruyante acceptée si la clé est invalide.** Avec `ssh-key` au checkout, une clé
+  révoquée fait échouer le **premier** step : rien n'est publié tant que la clé n'est pas
+  réparée (aujourd'hui, un push raté n'empêche pas la publication). Choisi parce que c'est le
+  mécanisme demandé et standard, et que la révocation est un acte volontaire couvert par la
+  procédure de remplacement sans coupure (R6). Alternative écartée : checkout au jeton et SSH
+  limité au step de push (agent SSH écrit à la main, plus de code à maintenir).
+- **D5 Test hors `apps/web`.** `.github/checks/` (près des workflows qu'il protège), lancé par
+  `node --test .github/checks/` et ajouté à la commande `test` de Kaizen. `js-yaml` 4.1.1 est
+  chargé depuis `apps/web/node_modules` (dépendance transitive d'eslint) via `createRequire` ;
+  absent → échec avec un message clair. *Dette* : dépendance transitive ; l'ajouter en
+  devDependency toucherait `apps/web/package.json` (hors périmètre ici).
+- **D6 Le test n'est pas branché dans `ci.yml`.** La demande ne change que le job qui pousse ;
+  le brancher est une suite naturelle (Différé).
+- **D7 Spec et plan du 13/12 archivés** sous `docs/specs/` et `docs/plans/` (numéro 008), comme
+  les cycles précédents ; la case non cochée du todo archivé reste telle quelle.
 
-`npm run lint` (0 erreur), `npm test`, `npm run build` verts ; tests unitaires pour R1, R2
-(cadrage), R3, R4 (paires réelles), R5.
+## Commandes
+
+```
+Tests du dépôt (Kaizen) : node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify
+Test de ce changement   : node --test .github/checks/
+Web                     : npm --prefix apps/web test | run lint | run build
+```
+
+## Structure touchée
+
+```
+.github/workflows/update-data.yml   permissions + step Checkout + ligne git commit
+.github/checks/data-push.test.mjs   nouveau : vérifications YAML + simulation du step de commit
+README.md                           section « Clé de déploiement du robot de données »
+.kaizen/config.json                 verify.test += node --test .github/checks/
+tasks/check-unchanged.mjs           vérification ponctuelle de R3 contre abc8ca2 (archivée avec le plan)
+```
+
+## Style
+
+Commentaires de workflow en anglais (convention des fichiers existants), README en français.
+Exemple attendu :
+
+```yaml
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # Deploy key (write) so the push below bypasses the branch rule on main.
+          ssh-key: ${{ secrets.DATA_PUSH_KEY }}
+          # Keeps core.sshCommand in the local git config: the commit step pushes with it.
+          persist-credentials: true
+```
+
+## Limites
+
+- **Toujours** : `kaizen verify` vert avant chaque commit ; test rouge avant vert ; diffs de
+  workflow relus ligne à ligne.
+- **Demander d'abord** (ici : différer) : toute modification d'un autre workflow, d'une
+  dépendance npm, de la configuration GitHub (règles, environnements, secrets).
+- **Jamais** : lire, afficher ou committer la valeur du secret ; pousser sur `main` ; `--force` ;
+  rendre la CI non bloquante ; affaiblir un test.
+
+## Hors périmètre
+
+- Site, données, scripts de données (`apps/web/**`) : aucune modification.
+- Pose de la règle de branche et de l'exemption : Hermes, après la fusion.
+- Nouveau service, nouveau jeton, PAT, GitHub App : non.
+
+## Différé (V2)
+
+- **Secret d'environnement restreint à `main`** *(risque principal, recommandé)*. Un secret
+  Actions de dépôt est lisible par tout workflow lancé depuis **n'importe quelle branche** du
+  dépôt (pas les forks). Quiconque peut pousser une branche (un agent compris) peut écrire un
+  workflow qui exfiltre `DATA_PUSH_KEY`, puis pousser sur `main` en contournant la règle. Parade :
+  déplacer le secret dans un environnement (`data-push`) dont les branches de déploiement sont
+  limitées à `main`, et ajouter `environment: data-push` au job. Différé : configuration GitHub
+  côté Hermes + changement du job, à décider par Angelo.
+- Brancher `node --test .github/checks/` dans `ci.yml` (garde permanente contre la perte de
+  `ssh-key`).
+- `js-yaml` en devDependency explicite de `apps/web`.
+
+## Questions ouvertes
+
+Aucune bloquante. À trancher par Angelo après lecture : le secret d'environnement (Différé n° 1).
