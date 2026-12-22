@@ -61,6 +61,11 @@ function strip(doc, label) {
   commit.run = null;
   return run;
 }
+// The Checkout `with` may only gain the two keys of R1 (no stray ref:, fetch-depth:…).
+const curCheckout = cur.jobs[JOB].steps.find((s) => s.name === 'Checkout');
+assert.deepEqual(Object.keys(curCheckout?.with ?? {}).sort(), ['persist-credentials', 'ssh-key'], 'S5 : clés du with du Checkout');
+assert.equal(base.jobs[JOB].steps.find((s) => s.name === 'Checkout')?.with, undefined, `S5 : Checkout de ${BASE} sans with`);
+
 const baseRun = strip(base, BASE);
 const curRun = strip(cur, 'courant');
 

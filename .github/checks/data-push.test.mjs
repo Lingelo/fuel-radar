@@ -58,10 +58,11 @@ const pushJob = dataDoc?.jobs?.[PUSH_JOB];
 function steps(job) {
   return Array.isArray(job?.steps) ? job.steps : [];
 }
+const isCheckout = (st) => typeof st.uses === 'string' && st.uses.startsWith('actions/checkout@');
 function checkoutStep() {
-  const s = steps(pushJob).find((st) => typeof st.uses === 'string' && st.uses.startsWith('actions/checkout@'));
-  assert.ok(s, `R1 : aucun step actions/checkout dans le job ${PUSH_JOB}`);
-  return s;
+  const all = steps(pushJob).filter(isCheckout);
+  assert.equal(all.length, 1, `R1 : un seul step actions/checkout attendu dans le job ${PUSH_JOB} (trouvé : ${all.length})`);
+  return all[0];
 }
 function commitStep() {
   const s = steps(pushJob).find((st) => st.name === COMMIT_STEP);
@@ -102,6 +103,15 @@ test('R1 persist-credentials : true écrit explicitement (le push final en dépe
   );
 });
 
+test('R1 transport : rien ne remplace le remote SSH entre le checkout et le push', () => {
+  const all = steps(pushJob);
+  const between = all.slice(all.indexOf(checkoutStep()) + 1, all.indexOf(commitStep()) + 1);
+  const rewrites = between
+    .filter((st) => typeof st.run === 'string' && /remote\s+set-url|url\.[^\s]*\.insteadOf|core\.sshCommand|GIT_SSH/i.test(st.run))
+    .map((st) => st.name);
+  assert.deepEqual(rewrites, [], 'R1 transport : un step réécrit le remote ou la commande SSH (le push retomberait sur le jeton)');
+});
+
 test('R5 secret 3a : DATA_PUSH_KEY référencé une seule fois, sous with.ssh-key', () => {
   const textHits = Object.entries(workflows).flatMap(([file, { text }]) =>
     text.split('\n').flatMap((line, i) => (line.includes(SECRET_NAME) ? [`${file}:${i + 1}`] : [])),
@@ -129,6 +139,14 @@ test('R4 contents : read ; pages, id-token et actions inchangés', () => {
   assert.equal(dataDoc.permissions.pages, 'write', 'R4 : permissions.pages');
   assert.equal(dataDoc.permissions['id-token'], 'write', 'R4 : permissions.id-token');
   assert.equal(dataDoc.permissions.actions, 'read', 'R4 : permissions.actions');
+  for (const [name, job] of Object.entries(dataDoc.jobs ?? {})) {
+    const p = job?.permissions;
+    const contents = typeof p === 'string' ? p : p?.contents;
+    assert.ok(
+      contents === undefined || contents === 'read' || contents === 'none',
+      `R4 contents : le job ${name} redonne contents: ${contents} au jeton`,
+    );
+  }
 });
 
 test('R2 [skip ci] : sujet du commit inchangé, [skip ci] dans le corps', () => {
@@ -204,7 +222,8 @@ function humanPushes(human, rel, content) {
 function runCommitStep({ dir, robot }) {
   const script = path.join(dir, 'commit-step.sh');
   writeFileSync(script, commitStep().run);
-  const r = spawnSync('bash', ['-e', script], { cwd: path.join(robot, 'apps/web'), env: ENV, encoding: 'utf8' });
+  const workdir = pushJob?.defaults?.run?.['working-directory'] ?? '.';
+  const r = spawnSync('bash', ['-e', script], { cwd: path.join(robot, workdir), env: ENV, encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 const remoteHead = (remote) => git(remote, 'rev-parse', 'main');

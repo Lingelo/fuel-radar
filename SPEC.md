@@ -166,7 +166,7 @@ Web                     : npm --prefix apps/web test | run lint | run build
 .github/workflows/update-data.yml   permissions + step Checkout + ligne git commit
 .github/checks/data-push.test.mjs   nouveau : vérifications YAML + simulation du step de commit
 README.md                           section « Clé de déploiement du robot de données »
-.kaizen/config.json                 verify.test += node --test .github/checks/
+.kaizen/config.json                 (prévu : verify.test += node --test .github/checks/ ; non fait, D8)
 tasks/check-unchanged.mjs           vérification ponctuelle de R3 contre abc8ca2 (archivée avec le plan)
 ```
 
@@ -212,6 +212,15 @@ Exemple attendu :
   déplacer le secret dans un environnement (`data-push`) dont les branches de déploiement sont
   limitées à `main`, et ajouter `environment: data-push` au job. Différé : configuration GitHub
   côté Hermes + changement du job, à décider par Angelo.
+- **Clé exposée au code tiers du job** *(constat de revue, à trancher par Angelo)*. Avec
+  `persist-credentials: true`, la clé privée reste sur le disque du runner pendant `npm ci`,
+  `npm test`, les scripts de données et `npm run build` : une dépendance npm compromise
+  (postinstall) pourrait l'exfiltrer. Avant, le même code voyait un `GITHUB_TOKEN` en écriture,
+  mais qui expire avec le job ; la clé, elle, n'expire pas et sera l'exemption de la règle.
+  Options : (a) accepter et garder tel quel ; (b) job séparé `needs: update-and-deploy` qui fait
+  seul le checkout `ssh-key` et le push, les 2 fichiers transmis par artefact (aucun npm à côté
+  de la clé, un job de plus, casse R3). Non fait ici : la demande fixe le mécanisme (checkout
+  `ssh-key` dans le job existant).
 - Brancher `node --test .github/checks/` dans `ci.yml` (garde permanente contre la perte de
   `ssh-key`).
 - `js-yaml` en devDependency explicite de `apps/web`.
