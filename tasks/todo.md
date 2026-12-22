@@ -67,13 +67,13 @@ step de commit ligne à ligne (seule la ligne `git commit` diffère et vaut l'an
 ` -m "[skip ci]"`), puis `assert.deepStrictEqual` sur tout le reste, et affiche `OK`.
 
 **Acceptance criteria:**
-- [ ] `OK` sur la branche
-- [ ] Échec si l'on modifie un cron à la main (essai local, annulé, non commité)
-- [ ] Les quatre autres workflows identiques à la base (S4)
+- [x] `OK` sur la branche
+- [x] Échec si l'on modifie un cron à la main (essai local, annulé, non commité)
+- [x] Les quatre autres workflows identiques à la base (S4)
 
 **Verification:**
-- [ ] Preuve R3 : `node tasks/check-unchanged.mjs`
-- [ ] Autres workflows : `git diff abc8ca2 --stat -- .github/workflows/ ':!.github/workflows/update-data.yml'`
+- [x] Preuve R3 : `node tasks/check-unchanged.mjs`
+- [x] Autres workflows : `git diff abc8ca2 --stat -- .github/workflows/ ':!.github/workflows/update-data.yml'`
 
 **Dependencies:** 2
 
