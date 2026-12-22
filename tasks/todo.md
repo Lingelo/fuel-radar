@@ -37,15 +37,15 @@ commentaire « After the deploy on purpose » est retouché, ne pas y écrire le
 `git push` (S1 compte les lignes par `grep`) : écrire « the push below ».
 
 **Acceptance criteria:**
-- [ ] `node --test .github/checks/` entièrement vert
-- [ ] S9 reste rouge pour les bonnes raisons (la base `abc8ca2` échoue sur les tests nommés)
-- [ ] S1, S3 et S10 vérifiés par leur `grep`
+- [x] `node --test .github/checks/` entièrement vert
+- [x] S9 reste rouge pour les bonnes raisons (la base `abc8ca2` échoue sur les tests nommés)
+- [x] S1, S3 et S10 vérifiés par leur `grep`
 
 **Verification:**
-- [ ] Tests verts : `node --test .github/checks/`
-- [ ] Rouge sur la base : `base=$(mktemp) && git show abc8ca2:.github/workflows/update-data.yml > "$base" && DATA_PUSH_WORKFLOW="$base" node --test .github/checks/`
-- [ ] Un seul push : `grep -rn 'git push' .github/workflows/`
-- [ ] Une seule référence au secret : `grep -rn 'DATA_PUSH_KEY' .github/workflows/`
+- [x] Tests verts : `node --test .github/checks/`
+- [x] Rouge sur la base : `base=$(mktemp) && git show abc8ca2:.github/workflows/update-data.yml > "$base" && DATA_PUSH_WORKFLOW="$base" node --test .github/checks/`
+- [x] Un seul push : `grep -rn 'git push' .github/workflows/`
+- [x] Une seule référence au secret : `grep -rn 'DATA_PUSH_KEY' .github/workflows/`
 
 **Dependencies:** 1
 
@@ -55,8 +55,8 @@ commentaire « After the deploy on purpose » est retouché, ne pas y écrire le
 **Estimated scope:** XS
 
 ## Checkpoint: Après les tâches 1-2
-- [ ] `node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify` vert (test, lint, typecheck)
-- [ ] S1, S2, S3, S6, S7, S8, S9, S10 vérifiés par leur commande
+- [x] `node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify` vert (test, lint, typecheck)
+- [x] S1, S2, S3, S6, S7, S8, S9, S10 vérifiés par leur commande
 
 ## Task 3: Preuve ponctuelle « rien d'autre ne change »
 
