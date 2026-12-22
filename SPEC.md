@@ -106,7 +106,7 @@ Commandes lancées depuis la racine du worktree.
 | S9 | Le test échoue sur la version de base (jeton), pour les bonnes raisons | `base=$(mktemp) && git show abc8ca2:.github/workflows/update-data.yml > "$base" && DATA_PUSH_WORKFLOW="$base" node --test .github/checks/` → code ≠ 0 **et** la sortie nomme les échecs attendus (`ssh-key`, `persist-credentials`, secret sous `with.ssh-key`, `[skip ci]`, `contents`) ; un code ≠ 0 sans ces noms ne compte pas |
 | S10 | Aucune clé committée | `git grep -nE 'BEGIN OPENSSH PRIVATE KEY\|ssh-ed25519 AAAA'` → vide |
 | S11 | README : section présente avec pourquoi, où, remplacement | `grep -n 'DATA_PUSH_KEY' README.md` ≥ 2 lignes ; relecture de la section |
-| S12 | Aucune régression | `node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify` vert (test, lint, typecheck) |
+| S12 | Aucune régression | `node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify` vert (test, lint, typecheck) et `node --test .github/checks/` vert (voir D8) |
 
 **Après la fusion** (hors de cette branche, à faire par Angelo ou Hermes, consigné dans la PR) :
 
@@ -144,6 +144,11 @@ Commandes lancées depuis la racine du worktree.
   devDependency toucherait `apps/web/package.json` (hors périmètre ici).
 - **D6 Le test n'est pas branché dans `ci.yml`.** La demande ne change que le job qui pousse ;
   le brancher est une suite naturelle (Différé).
+- **D8 `verify.test` de Kaizen inchangé (constat au build).** Le hook `contract-gate` refuse
+  toute modification de `verify.test`, même un ajout (`… && node --test .github/checks/`), qu'il
+  classe comme relâchement ; en mode headless il n'y a personne pour confirmer. Faux positif
+  signalé à Angelo ; d'ici là, `node --test .github/checks/` se lance à côté de `kaizen verify`
+  (S12). Suite naturelle : l'ajouter depuis un terminal, ou le brancher dans `ci.yml` (Différé).
 - **D7 Spec et plan du 13/12 archivés** sous `docs/specs/` et `docs/plans/` (numéro 008), comme
   les cycles précédents ; la case non cochée du todo archivé reste telle quelle.
 

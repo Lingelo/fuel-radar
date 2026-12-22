@@ -10,13 +10,14 @@ Spec : [`SPEC.md`](../SPEC.md) · Plan : [`plan.md`](plan.md)
 `DATA_PUSH_WORKFLOW` s'il est défini.
 
 **Acceptance criteria:**
-- [ ] Sur le workflow actuel, échouent : `ssh-key`, `persist-credentials`, secret 3a, `contents`, `[skip ci]` (statique et simulation cas 1), chacun avec un message qui nomme l'exigence
-- [ ] Passent déjà : S1 (un seul push), secret 3b, simulation cas 2 (course + autostash), 3 (conflit), 4 (rien à committer)
-- [ ] Le dossier jetable est supprimé même en échec ; aucune config git globale lue (`GIT_CONFIG_GLOBAL=/dev/null`)
+- [x] Sur le workflow actuel, échouent : `ssh-key`, `persist-credentials`, secret 3a, `contents`, `[skip ci]` (statique et simulation cas 1), chacun avec un message qui nomme l'exigence
+- [x] Passent déjà : S1 (un seul push), secret 3b, simulation cas 2 (course + autostash), 3 (conflit), 4 (rien à committer)
+- [x] Le dossier jetable est supprimé même en échec ; aucune config git globale lue (`GIT_CONFIG_GLOBAL=/dev/null`)
+- Ajout à `verify.test` refusé par le hook `contract-gate` (faux positif, SPEC D8) : config inchangée.
 
 **Verification:**
-- [ ] Tests rouges attendus : `node --test .github/checks/`
-- [ ] Suite existante intacte : `npm --prefix apps/web test`
+- [x] Tests rouges attendus : `node --test .github/checks/` (11 tests, 6 échecs attendus)
+- [x] Suite existante intacte : `npm --prefix apps/web test`
 
 **Dependencies:** None
 
