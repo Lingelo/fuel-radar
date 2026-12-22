@@ -26,3 +26,4 @@ apps/web/public/data/ev/
 *.njsproj
 *.sln
 *.sw?
+.kaizen/config.local.json

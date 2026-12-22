@@ -38,7 +38,9 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  # Read only: the commit step pushes with the deploy key (see Checkout below),
+  # never with this token.
+  contents: read
   pages: write
   id-token: write
   actions: read # last Pages artifact (charging layer carry-over)
@@ -90,6 +92,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # Deploy key (write) so the push below bypasses the branch rule on
+          # main (the default token cannot be exempted on a personal account).
+          # See README, "Clé de déploiement du robot de données".
+          ssh-key: ${{ secrets.DATA_PUSH_KEY }}
+          # Keeps the key in the local git config: the commit step pushes with it.
+          persist-credentials: true
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -206,6 +215,8 @@ jobs:
       # After the deploy on purpose: a push race with a human commit must not
       # block the publication. Rebase-and-retry once; a lost day point is
       # re-added by the next run (one point per calendar day).
+      # [skip ci] in the message body: unlike the default token, a deploy-key
+      # push is expected to trigger `on: push`; deploy.yml / ci.yml must not rerun.
       - name: Commit brands cache and country history if changed
         continue-on-error: true
         run: |
@@ -216,7 +227,7 @@ jobs:
             echo "No brand or history changes"
             exit 0
           fi
-          git commit -m "chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git commit -m "chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)" -m "[skip ci]"
           for attempt in 1 2 3; do
             if [ "$attempt" -gt 1 ]; then
               echo "Push rejected — rebasing on the remote branch (attempt $attempt)"
