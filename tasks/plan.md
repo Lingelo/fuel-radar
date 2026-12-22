@@ -94,6 +94,9 @@ T1 à T4 se font en séquence : T2 et T3 touchent tous deux à la chaîne ES et 
   - Il exporte `COUNTRY_STALE_MS`, `stationCountry`, `isCountryStale` et `staleCountries`.
   - Il exporte aussi `formatReading(iso, locale)`, qui donne la date et l'heure locales ; pas de
     texte traduit dans ce module.
+  - Il exporte enfin `stationReading`, `countryRows` et `bannerDismissKey`. Toute la décision
+    d'affichage de T6 à T8 est ainsi testée par `node --test` ; les composants ne font que rendre
+    le résultat.
   - Les offsets d'id sont recopiés de `iberia.mjs`. Un test vérifie l'égalité avec les constantes
     du script, pour éviter la dérive.
 - **T6.** Clés i18n, avec un test des 4 langues dans `freshness.test.mjs`, qui lit `messages.ts`

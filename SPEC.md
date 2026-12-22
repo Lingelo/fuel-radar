@@ -59,7 +59,11 @@ réécrire.
   (ES 5 000, PT 1 500, FR 5 000 stations), un ratio 0,8–1,2 par rapport à la publication
   précédente, des prix et une médiane plausibles. **Trou :** un flux qui perd des provinces entières
   mais garde plus de 80 % des stations passe. `swapCountryFiles` **supprime** alors les fichiers des
-  provinces absentes. C'est un jeu partiel publié.
+  provinces absentes. C'est un jeu partiel publié. Taille des clés dans les fichiers du checkout :
+  FR a 96 clés, la plus petite étant `90` avec 18 stations ; ES a 52 clés, les plus petites étant
+  `ES-51` avec 10 stations et `ES-52` avec 11 ; PT a 18 clés, la plus petite étant `PT-portalegre`
+  avec 53 stations. Aucune clé n'a moins de 10 stations. Une clé absente du flux national est donc
+  un trou de la source, pas une clé qui se vide normalement.
 - **Historique :** `generate-history-countries.mjs` saute les pays non `ok`. Aucun point figé n'est
   ajouté au graphique de tendance (rien à faire).
 - **Site, ce qui existe :**
@@ -154,7 +158,11 @@ réécrire.
     et ratio s'appliquent toujours.
   - `FUEL_ACCEPT_COUNT_CHANGE` (échappatoire existante, manuelle, par pays) lève aussi ce
     garde-fou.
-  - *Trade-off :* une province réellement supprimée par la source demande un run manuel.
+  - Le garde-fou vaut pour toutes les clés, sans seuil minimal : la plus petite clé compte
+    10 stations (mesure ci-dessus).
+  - *Trade-off :* une province réellement supprimée par la source demande un run manuel. Un trou
+    de la source sur une seule clé met tout le pays en `stale`, ce qui garde les données d'hier
+    complètes. Au-delà de 48 h, le rapport passe au rouge (D4).
 - **D8 — Plantage ES isolé.** Dans `process-data-iberia.mjs`, une exception inattendue côté Espagne
   n'empêche plus le Portugal de tourner. Le script sort quand même en 1 (bug à voir), comme
   aujourd'hui. *Trade-off accepté :* un **bug** (pas une panne de source) bloque encore le
@@ -167,7 +175,14 @@ réécrire.
   - `stationCountry(id)` → `'FR' | 'ES' | 'PT'` ;
   - `staleCountries(meta, now)` → liste ordonnée FR, ES, PT de `{ country, lastUpdate }` dont le
     relevé dépasse `COUNTRY_STALE_MS = 48 h`, selon D3 ;
-  - `isCountryStale(meta, country, now)`.
+  - `isCountryStale(meta, country, now)` ;
+  - `stationReading(meta, id, now)` → `null` ou `{ country, lastUpdate }` (R3) ;
+  - `countryRows(meta, now)` → trois lignes FR, ES et PT, de la forme
+    `{ country, lastUpdate | null, stale }` (R4) ;
+  - `bannerDismissKey(staleList)` → clé stable de la liste des pays anciens (R2).
+
+  Les composants ne font qu'afficher ce que ces fonctions décident. Toute la logique de R2 à R4
+  est donc testée par `node --test`.
 - **R2 (site, bandeau) :** sur la carte et la liste, `role="status"`, texte « Prix {pays} : relevé
   du {date heure} » par pays ancien, icône d'alerte, bouton « Masquer » (session ; réapparaît si la
   liste change). Il ne chevauche ni la feuille de stations ni les boutons existants, sur mobile
@@ -257,10 +272,10 @@ export function staleCountries(meta, now = new Date()) {
 | S5 | Ordre de la chaîne : energia → sedeaplicaciones → XLS → provinces → tiers ; `sum(budgetMs) < ES_DEADLINE_MS` | `node --test apps/web/scripts/test/iberia.test.mjs` |
 | S6 | Jamais vide ou partiel : un jeu vide, un jeu sous le plancher, ou un jeu sans une province publiée (même à plus de 80 % des stations) → refusé, fichiers précédents gardés ; clés précédentes inconnues → garde-fou sauté avec avertissement ; `FUEL_ACCEPT_COUNT_CHANGE=ES` le lève | `node --test apps/web/scripts/test/publish.test.mjs` |
 | S7 | Une exception inattendue côté ES n'empêche pas le Portugal de tourner | `node --test apps/web/scripts/test/publish.test.mjs` |
-| S8 | `freshness.ts` : seuil strict de 48 h, cas limites de D3, `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 | `node --test apps/web/scripts/test/freshness.test.mjs` |
+| S8 | `freshness.ts` : seuil strict de 48 h, cas limites de D3, `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 ; `stationReading` (station ES avec ES ancien → relevé ; station FR avec FR à jour → `null`) ; `countryRows` (toujours 3 lignes, `lastUpdate` absent → `null`, pas ancien) ; `bannerDismissKey` (même liste → même clé, liste changée → autre clé) | `node --test apps/web/scripts/test/freshness.test.mjs` |
 | S9 | Chaque nouvelle clé i18n existe dans les 4 langues | `node --test apps/web/scripts/test/freshness.test.mjs` |
 | S10 | Le bandeau, la carte de station, le popover, la fiche et les réglages compilent et passent le lint | `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build` |
-| S11 | Le workflow ne change que là où R11 l'autorise ; les tests du push existants passent | `node --test .github/checks/` et `git diff main -- .github/workflows/` |
+| S11 | Le workflow ne change que là où R11 l'autorise ; les autres workflows ne changent pas ; les tests du push existants passent | `git diff --quiet main -- .github/workflows/ci.yml .github/workflows/deploy.yml .github/workflows/update-ev.yml .github/workflows/android.yml && node --test .github/checks/` ; diff de `update-data.yml` relu en revue |
 | S12 | Suite complète verte | `npm --prefix apps/web test` |
 
 Après la fusion, pas vérifiable ici :

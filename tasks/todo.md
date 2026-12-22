@@ -86,8 +86,8 @@ Re-caler `ES_DEADLINE_MS` à 17 min (D6). Mettre à jour le commentaire du pire 
   verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
 - [ ] Les 52 codes viennent d'un export de `geoportal-xls.mjs`, sans copie
   verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] Workflow : seuls changent la liste d'URL `diagnose_es` et le commentaire du pire cas (R11, S11)
-  verify: `node --test .github/checks/`
+- [ ] Workflow : seuls changent la liste d'URL `diagnose_es` et le commentaire du pire cas de `update-data.yml` ; les autres workflows ne bougent pas (R11, S11)
+  verify: `git diff --quiet main -- .github/workflows/ci.yml .github/workflows/deploy.yml .github/workflows/update-ev.yml .github/workflows/android.yml && node --test .github/checks/`
 
 **Verification:**
 - [ ] Tests : `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
@@ -144,9 +144,14 @@ Re-caler `ES_DEADLINE_MS` à 17 min (D6). Mettre à jour le commentaire du pire 
 - `stationCountry(id)` ;
 - `isCountryStale(meta, country, now)` ;
 - `staleCountries(meta, now)` ;
-- `formatReading(iso, localeTag)`, qui donne la date et l'heure locales.
+- `formatReading(iso, localeTag)`, qui donne la date et l'heure locales ;
+- `stationReading(meta, id, now)` → `null` ou `{ country, lastUpdate }`, pour T8 ;
+- `countryRows(meta, now)` → trois lignes FR, ES et PT, de la forme
+  `{ country, lastUpdate | null, stale }`, pour T6 ;
+- `bannerDismissKey(staleList)`, pour T7.
 
-Il suit les cas limites de D3.
+Il suit les cas limites de D3. Les composants de T6 à T8 ne font qu'afficher ce que ces fonctions
+décident.
 
 **Acceptance criteria:**
 - [ ] 47 h 59 → pas ancien ; 48 h pile → pas ancien ; 48 h 01 → ancien ; date absente, illisible ou future → pas ancien ; pays absent ou `countries` absent → pas ancien (S8)
@@ -154,6 +159,12 @@ Il suit les cas limites de D3.
 - [ ] `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 ; offsets égaux à `ES_ID_OFFSET` et `PT_ID_OFFSET` de `iberia.mjs` (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
 - [ ] `staleCountries` dans l'ordre FR, ES, PT
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
+- [ ] `stationReading` : station ES avec ES ancien → `{ country: 'ES', lastUpdate }` ; station FR avec FR à jour → `null` ; `meta` nul → `null` (S8)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
+- [ ] `countryRows` : toujours 3 lignes FR, ES et PT ; `lastUpdate` absent → `null`, `stale: false` (S8)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
+- [ ] `bannerDismissKey` : même liste → même clé ; liste vide → clé vide ; liste changée → autre clé (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
 
 **Verification:**
@@ -178,10 +189,10 @@ date et l'heure du relevé, `timeAgo` et une icône si le pays est ancien (R4). 
 **Acceptance criteria:**
 - [ ] Chaque nouvelle clé existe dans les 4 langues ; les libellés à 72 h existants ne changent pas (S9)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] Réglages : les 3 pays toujours visibles ; un pays sans date affiche « — », sans icône
-  verify: `cd apps/web && npx tsc -b && npm run lint`
+- [ ] Réglages : les 3 pays toujours visibles ; un pays sans date affiche « — », sans icône (rendu de `countryRows`, testé en T5)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint`
 - [ ] `settings.countryLagging` affiché seulement si un pays est ancien ou non `ok`
-  verify: `cd apps/web && npx tsc -b && npm run lint`
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint`
 
 **Verification:**
 - [ ] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
@@ -205,10 +216,10 @@ bouton « Masquer ». Le masquage est gardé dans `sessionStorage`, sous la clé
 anciens.
 
 **Acceptance criteria:**
-- [ ] Aucun pays ancien → rien n'est rendu ; un ou plusieurs → une ligne par pays, dans l'ordre FR, ES, PT
-  verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [ ] Masqué → reste masqué pendant la session ; réapparaît si la liste des pays anciens change
-  verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
+- [ ] Aucun pays ancien → rien n'est rendu ; un ou plusieurs → une ligne par pays, dans l'ordre FR, ES, PT (rendu de `staleCountries`)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
+- [ ] Masqué → reste masqué pendant la session ; réapparaît si la liste des pays anciens change (`bannerDismissKey`)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
 - [ ] Ne chevauche ni la barre de recherche, ni la feuille de stations, ni les toasts existants, à 390 px comme sur bureau ; contraste AA (classes `error-container` existantes)
 
 **Verification:**
@@ -230,10 +241,10 @@ du {date heure} », en plus de l'horodatage existant (R3). Les Favoris sont couv
 `StationCard`.
 
 **Acceptance criteria:**
-- [ ] Une station espagnole avec ES ancien affiche l'indicateur ; une station française avec FR à jour ne l'affiche pas
-  verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
+- [ ] Une station espagnole avec ES ancien affiche l'indicateur ; une station française avec FR à jour ne l'affiche pas (rendu de `stationReading`, testé en T5)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
 - [ ] L'indicateur ne dépend pas de `showStaleWarning` ; l'icône 72 h par station garde son comportement
-  verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
 - [ ] Pas de nouvelle requête réseau par station : `meta` vient de `useMeta()`
   verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
 
