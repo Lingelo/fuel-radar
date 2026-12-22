@@ -105,11 +105,19 @@ test('R1 persist-credentials : true écrit explicitement (le push final en dépe
 
 test('R1 transport : rien ne remplace le remote SSH entre le checkout et le push', () => {
   const all = steps(pushJob);
-  const between = all.slice(all.indexOf(checkoutStep()) + 1, all.indexOf(commitStep()) + 1);
+  const [from, to] = [all.indexOf(checkoutStep()), all.indexOf(commitStep())];
+  assert.ok(from < to, 'R1 transport : le checkout doit précéder le step de commit');
+  const between = all.slice(from + 1, to + 1);
   const rewrites = between
     .filter((st) => typeof st.run === 'string' && /remote\s+set-url|url\.[^\s]*\.insteadOf|core\.sshCommand|GIT_SSH/i.test(st.run))
     .map((st) => st.name);
   assert.deepEqual(rewrites, [], 'R1 transport : un step réécrit le remote ou la commande SSH (le push retomberait sur le jeton)');
+  // GIT_SSH_COMMAND & co. override core.sshCommand written by checkout.
+  const envs = [['workflow', dataDoc.env], ['job', pushJob.env], ...between.map((st) => [st.name, st.env])];
+  const gitEnv = envs.flatMap(([where, env]) =>
+    Object.keys(env ?? {}).filter((k) => /^GIT_(SSH|CONFIG_)/i.test(k)).map((k) => `${where}: ${k}`),
+  );
+  assert.deepEqual(gitEnv, [], 'R1 transport : une variable env remplace la configuration SSH du checkout');
 });
 
 test('R5 secret 3a : DATA_PUSH_KEY référencé une seule fois, sous with.ssh-key', () => {
@@ -222,7 +230,12 @@ function humanPushes(human, rel, content) {
 function runCommitStep({ dir, robot }) {
   const script = path.join(dir, 'commit-step.sh');
   writeFileSync(script, commitStep().run);
-  const workdir = pushJob?.defaults?.run?.['working-directory'] ?? '.';
+  // Most specific wins, as on GitHub: step, then job defaults, then workflow defaults.
+  const workdir =
+    commitStep()['working-directory'] ??
+    pushJob?.defaults?.run?.['working-directory'] ??
+    dataDoc?.defaults?.run?.['working-directory'] ??
+    '.';
   const r = spawnSync('bash', ['-e', script], { cwd: path.join(robot, workdir), env: ENV, encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
