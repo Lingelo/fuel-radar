@@ -97,13 +97,13 @@ Commandes lancées depuis la racine du worktree.
 |---|---|---|
 | S1 | Un seul `git push` dans les workflows, toujours dans `update-and-deploy` | `grep -rn 'git push' .github/workflows/` → 1 ligne, `update-data.yml` |
 | S2 | Checkout du job qui pousse : `ssh-key` = `${{ secrets.DATA_PUSH_KEY }}`, `persist-credentials: true` | `node --test .github/checks/` (test « checkout SSH ») |
-| S3 | `DATA_PUSH_KEY` référencé une seule fois, sous `with.ssh-key` | `grep -rn 'DATA_PUSH_KEY' .github/workflows/` → 1 ligne ; test « secret » |
+| S3 | `DATA_PUSH_KEY` référencé exactement une fois, sous `with.ssh-key` (3a), et jamais dans un `run` ni un `env` (3b) | `grep -rn 'DATA_PUSH_KEY' .github/workflows/` → 1 ligne ; tests « secret 3a » et « secret 3b » |
 | S4 | Autres workflows inchangés | `git diff abc8ca2 --stat -- .github/workflows/ ':!.github/workflows/update-data.yml'` → vide |
 | S5 | Dans `update-data.yml`, seuls changent : `permissions.contents`, le `with` du step `Checkout`, et dans le step de commit la seule ligne `git commit` (= ancienne ligne + ` -m "[skip ci]"`) ; commentaires YAML libres | `node tasks/check-unchanged.mjs` (comparaison structurelle avec `git show abc8ca2:.github/workflows/update-data.yml`) → `OK` ; `git diff abc8ca2 -- .github/workflows/update-data.yml` relu |
 | S6 | Sujet du commit identique, `[skip ci]` dans le corps | test de simulation : `git log -1 --format=%s` sur le remote jetable correspond au motif, `%b` contient `[skip ci]` |
 | S7 | Course entre deux push conservée : 1er push rejeté → rebase → 2e push accepté, les deux commits sur le remote | test de simulation « push rejeté » |
 | S8 | Rien à committer → sortie 0, « No brand or history changes », aucun commit | test de simulation « rien à committer » |
-| S9 | Le test échoue sur la version de base (jeton) | `git show abc8ca2:.github/workflows/update-data.yml > "$TMPDIR/base.yml" && DATA_PUSH_WORKFLOW="$TMPDIR/base.yml" node --test .github/checks/` → code ≠ 0, échecs sur `ssh-key`, `persist-credentials`, `[skip ci]`, `contents` |
+| S9 | Le test échoue sur la version de base (jeton), pour les bonnes raisons | `base=$(mktemp) && git show abc8ca2:.github/workflows/update-data.yml > "$base" && DATA_PUSH_WORKFLOW="$base" node --test .github/checks/` → code ≠ 0 **et** la sortie nomme les échecs attendus (`ssh-key`, `persist-credentials`, secret sous `with.ssh-key`, `[skip ci]`, `contents`) ; un code ≠ 0 sans ces noms ne compte pas |
 | S10 | Aucune clé committée | `git grep -nE 'BEGIN OPENSSH PRIVATE KEY\|ssh-ed25519 AAAA'` → vide |
 | S11 | README : section présente avec pourquoi, où, remplacement | `grep -n 'DATA_PUSH_KEY' README.md` ≥ 2 lignes ; relecture de la section |
 | S12 | Aucune régression | `node /opt/data/projects/dojo/plugins/kaizen/scripts/kaizen.mjs verify` vert (test, lint, typecheck) |
@@ -192,7 +192,10 @@ Exemple attendu :
 ## Hors périmètre
 
 - Site, données, scripts de données (`apps/web/**`) : aucune modification.
-- Pose de la règle de branche et de l'exemption : Hermes, après la fusion.
+- Pose de la règle de branche et de l'exemption : Hermes, après la fusion. Conséquence à
+  connaître (déduite de la fréquence des commits du robot, non mesurée) : si la règle exige des
+  branches à jour avant fusion, chaque commit du robot (1 à 2 par jour) rendra les PR ouvertes
+  obsolètes et relancera leur CI après mise à jour.
 - Nouveau service, nouveau jeton, PAT, GitHub App : non.
 
 ## Différé (V2)

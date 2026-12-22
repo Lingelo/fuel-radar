@@ -40,8 +40,9 @@ T1 test rouge (.github/checks)  ──►  T2 workflow (vert)  ──►  T3 che
      `update-data.yml` › `update-and-deploy` (S1) ;
   2. le step `actions/checkout` de ce job a `with['ssh-key'] === '${{ secrets.DATA_PUSH_KEY }}'`
      et `with['persist-credentials'] === true` (S2) ;
-  3. `DATA_PUSH_KEY` apparaît une seule fois dans le texte de `.github/workflows/**`, et jamais
-     dans un `run` ni un `env` (S3, R5) ;
+  3. deux tests distincts (S3, R5) : **3a** `DATA_PUSH_KEY` apparaît exactement une fois dans le
+     texte de `.github/workflows/**`, comme valeur de `with['ssh-key']` (rouge sur la base : 0
+     occurrence) ; **3b** jamais dans un `run` ni un `env` (vert sur la base) ;
   4. `permissions.contents === 'read'`, `pages`/`id-token` `write`, `actions` `read` (R4) ;
   5. la ligne `git commit` du step de commit garde le sujet
      `chore: update brands cache & country history $(date -u +%Y-%m-%dT%H:%M:%SZ)` et ajoute

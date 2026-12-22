@@ -9,15 +9,16 @@ Spec : [`SPEC.md`](../SPEC.md) · Plan : [`plan.md`](plan.md)
     plan) ; `.kaizen/config.json` → `verify.test` =
     `npm --prefix apps/web test && node --test .github/checks/`.
   - Acceptation : sur le workflow actuel, les tests `ssh-key`, `persist-credentials`,
-    `contents`, `[skip ci]` (statique et simulation cas 1) échouent ; S1, S3 et les cas de
-    simulation 2-4 passent déjà (comportement existant conservé).
+    secret 3a, `contents`, `[skip ci]` (statique et simulation cas 1) échouent ; S1, secret 3b
+    et les cas de simulation 2-4 passent déjà (comportement existant conservé).
   - Vérifier : `node --test .github/checks/` → échecs attendus, nommés.
   - Fichiers : `.github/checks/data-push.test.mjs`, `.kaizen/config.json`.
 - [ ] **T2 Workflow : clé SSH, `[skip ci]`, `contents: read`** (XS)
   - Faire : dans `update-data.yml`, `permissions.contents: read` ; `with:` du checkout de
     `update-and-deploy` (`ssh-key`, `persist-credentials: true`, commentaires) ; `-m "[skip ci]"`
     sur la ligne `git commit` ; mettre à jour le commentaire « After the deploy on purpose » si
-    besoin pour mentionner la clé. Relire la doc de `actions/checkout@v5` (`ssh-key`,
+    besoin pour mentionner la clé, sans écrire le texte littéral `git push` dans un commentaire
+    (S1 compte les lignes par `grep` : écrire « the push below »). Relire la doc de `actions/checkout@v5` (`ssh-key`,
     `persist-credentials`) avant d'écrire.
   - Acceptation : `node --test .github/checks/` vert ; S9 (base `abc8ca2` rouge) toujours rouge.
   - Vérifier : `node --test .github/checks/` ; commande S9 de la spec.
