@@ -100,12 +100,12 @@ sans coupure, dans cet ordre :
 Ne pas réécrire la phrase existante sur la CI « sur chaque PR » : c'est hors périmètre.
 
 **Acceptance criteria:**
-- [ ] Les trois éléments (pourquoi, où, remplacement sans coupure) sont présents (S11)
-- [ ] Aucune valeur de clé ; aucune affirmation non vérifiée sur la façon dont GitHub cible l'exemption
+- [x] Les trois éléments (pourquoi, où, remplacement sans coupure) sont présents (S11)
+- [x] Aucune valeur de clé ; aucune affirmation non vérifiée sur la façon dont GitHub cible l'exemption
 
 **Verification:**
-- [ ] Mentions du secret : `grep -n 'DATA_PUSH_KEY' README.md`
-- [ ] Aucune clé committée : `git grep -nE 'BEGIN OPENSSH PRIVATE KEY|ssh-ed25519 AAAA'`
+- [x] Mentions du secret : `grep -n 'DATA_PUSH_KEY' README.md`
+- [x] Aucune clé committée : `git grep -nE 'BEGIN OPENSSH PRIVATE KEY|ssh-ed25519 AAAA'`
 
 **Dependencies:** 2
 
