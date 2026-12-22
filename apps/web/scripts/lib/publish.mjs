@@ -142,16 +142,34 @@ export function swapCountryFiles(cfg, country, groups, bboxOverride) {
   }
 }
 
+async function fetchLiveBbox(cfg, http) {
+  if (!cfg.liveBaseUrl) throw new Error('live site disabled (FUEL_LIVE_BASE_URL empty)');
+  const bbox = await fetchJson(`${cfg.liveBaseUrl}dept-bbox.json`, http);
+  if (!bbox || typeof bbox !== 'object' || Array.isArray(bbox)) throw new Error('live dept-bbox.json is not an object');
+  return bbox;
+}
+
+/**
+ * Department/province keys of `country` in the last publication (the live
+ * dept-bbox.json: one small request). Empty when the country was never
+ * published. Throws when the live site is disabled or unreachable — the
+ * caller then cannot tell which keys a new feed lost.
+ * @returns {Promise<string[]>}
+ */
+export async function fetchLiveKeys(cfg, country, { fetchImpl = fetch, log = console, sleep } = {}) {
+  const bbox = await fetchLiveBbox(cfg, { fetchImpl, log, sleep, attempts: 2, baseDelayMs: 3000, timeoutMs: 30_000 });
+  return Object.keys(bbox).filter((k) => countryOfKey(k) === country);
+}
+
 /**
  * Fetch every department file of `country` from the live site, all or nothing.
  * `signal` (optional) bounds the whole fetch (a caller's deadline).
  * @returns {Promise<{ groups: Record<string, object[]>, bbox: Record<string, number[]> }>}
  */
 export async function fetchLiveCountry(cfg, country, { fetchImpl = fetch, log = console, sleep, signal } = {}) {
-  if (!cfg.liveBaseUrl) throw new Error('live site disabled (FUEL_LIVE_BASE_URL empty)');
   const http = { fetchImpl, log, sleep, signal, attempts: 3, baseDelayMs: 3000, timeoutMs: 60_000 };
-  const liveBbox = await fetchJson(`${cfg.liveBaseUrl}dept-bbox.json`, http);
-  const keys = Object.keys(liveBbox ?? {}).filter((k) => countryOfKey(k) === country);
+  const liveBbox = await fetchLiveBbox(cfg, http);
+  const keys = Object.keys(liveBbox).filter((k) => countryOfKey(k) === country);
   if (keys.length === 0) throw new Error(`live dept-bbox.json lists no ${country} department`);
   const lists = await mapLimit(keys, 8, async (key) => {
     const list = await fetchJson(`${cfg.liveBaseUrl}departments/${encodeURIComponent(key)}.json`, http);
@@ -214,6 +232,12 @@ export function annotate(level, message, log = console) {
 export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log = console, now = new Date(), sleep, deadlineMs = 12 * 60_000 } = {}) {
   const { meta: previousMeta } = await fetchPreviousMeta(cfg, { fetchImpl, log, sleep });
   const previous = previousCountryInfo(previousMeta, country);
+  let previousKeys = null;
+  try {
+    previousKeys = await fetchLiveKeys(cfg, country, { fetchImpl, log, sleep });
+  } catch (err) {
+    annotate('warning', `${country}: published departments unknown (${err.message}) — missing-department check skipped (floor and ratio still apply)`, log);
+  }
 
   let status;
   const deadline = AbortSignal.timeout(deadlineMs);
@@ -222,8 +246,8 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
     // an optional step it absorbed (e.g. Overpass → cached brands).
     const { groups, stats = {}, feed = null, snapshotAt } = await produce({ signal: deadline, previous });
     const acceptCountChange = acceptedCountChanges().has(country);
-    if (acceptCountChange) annotate('warning', `${country}: station-count ratio check skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
-    const verdict = validateCountry(country, groups, { previousStations: previous.stations, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
+    if (acceptCountChange) annotate('warning', `${country}: station-count ratio and missing-department checks skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
+    const verdict = validateCountry(country, groups, { previousStations: previous.stations, previousKeys, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
     if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
     swapCountryFiles(cfg, country, groups);
     // A source that states when its snapshot was taken (daily file) is dated

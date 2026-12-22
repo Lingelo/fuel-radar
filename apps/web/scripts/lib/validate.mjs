@@ -26,7 +26,8 @@ export const MAX_REJECTED_PRICE_RATIO = 0.02;
  * coverage, new fuel): without it the ±20 % guard would reject that country
  * on every run, since the baseline is the last published count. Set
  * FUEL_ACCEPT_COUNT_CHANGE=PT (comma-separated) for ONE manual run; it skips
- * the ratio check only — floor, prices, median and duplicates still apply.
+ * the ratio check and the missing-department check (a province really
+ * removed upstream) — floor, prices, median and duplicates still apply.
  */
 export function acceptedCountChanges(env = process.env) {
   const known = new Set(Object.keys(MIN_STATIONS));
@@ -73,10 +74,15 @@ export function summarizeGroups(groups) {
  * Decide whether a freshly parsed country may replace the published one.
  * @param {'FR'|'ES'|'PT'} country
  * @param {Record<string, object[]>} groups
- * @param {{ previousStations?: number|null, rejectedPrices?: number, acceptCountChange?: boolean }} context
+ * `previousKeys`: department/province keys of the last publication (null =
+ * unknown, check skipped). A key missing — or empty — in the new set is a
+ * hole in the feed, not a normal change (the smallest key holds 10 stations,
+ * measured 23/12/2026): publishing would DELETE that key's files, i.e. a
+ * partial country, even when the station count stays within the ratio.
+ * @param {{ previousStations?: number|null, previousKeys?: string[]|null, rejectedPrices?: number, acceptCountChange?: boolean }} context
  * @returns {{ ok: boolean, reasons: string[], summary: ReturnType<typeof summarizeGroups> }}
  */
-export function validateCountry(country, groups, { previousStations = null, rejectedPrices = 0, acceptCountChange = false } = {}) {
+export function validateCountry(country, groups, { previousStations = null, previousKeys = null, rejectedPrices = 0, acceptCountChange = false } = {}) {
   const summary = summarizeGroups(groups);
   const reasons = [];
   const floor = MIN_STATIONS[country] ?? 1;
@@ -88,6 +94,13 @@ export function validateCountry(country, groups, { previousStations = null, reje
     const ratio = summary.stations / previousStations;
     if (ratio < COUNT_RATIO.min || ratio > COUNT_RATIO.max) {
       reasons.push(`${summary.stations} stations vs ${previousStations} previously (×${ratio.toFixed(2)}, allowed ${COUNT_RATIO.min}–${COUNT_RATIO.max})`);
+    }
+  }
+  if (!acceptCountChange && Array.isArray(previousKeys)) {
+    const missing = previousKeys.filter((k) => !Array.isArray(groups[k]) || groups[k].length === 0).sort();
+    if (missing.length > 0) {
+      const more = missing.length > 5 ? ` +${missing.length - 5}` : '';
+      reasons.push(`missing departments vs the last publication: ${missing.slice(0, 5).join(', ')}${more}`);
     }
   }
   const totalPriceLines = summary.priceCount + summary.invalidPrices + rejectedPrices;

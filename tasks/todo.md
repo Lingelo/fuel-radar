@@ -43,18 +43,18 @@ clés viennent de `dept-bbox.json` en ligne, via `fetchLiveKeys`, extrait de `fe
 sont passées par `runCountry`.
 
 **Acceptance criteria:**
-- [ ] Un jeu qui garde 90 % des stations mais perd une province est refusé ; les fichiers précédents sont gardés et la raison liste au plus 5 clés, puis « +N » (S6)
+- [x] Un jeu qui garde 90 % des stations mais perd une province est refusé ; les fichiers précédents sont gardés et la raison liste au plus 5 clés, puis « +N » (S6)
   verify: `node --test apps/web/scripts/test/publish.test.mjs`
-- [ ] Un jeu vide ou sous le plancher est toujours refusé (non-régression, S6)
+- [x] Un jeu vide ou sous le plancher est toujours refusé (non-régression, S6)
   verify: `node --test apps/web/scripts/test/publish.test.mjs`
-- [ ] Clés précédentes injoignables → garde-fou sauté, avertissement ; le plancher et le ratio s'appliquent toujours
+- [x] Clés précédentes injoignables → garde-fou sauté, avertissement ; le plancher et le ratio s'appliquent toujours
   verify: `node --test apps/web/scripts/test/publish.test.mjs`
-- [ ] `FUEL_ACCEPT_COUNT_CHANGE=ES` lève aussi ce garde-fou pour ES seulement
+- [x] `FUEL_ACCEPT_COUNT_CHANGE=ES` lève aussi ce garde-fou pour ES seulement
   verify: `node --test apps/web/scripts/test/publish.test.mjs`
 
 **Verification:**
-- [ ] Tests rouges, puis verts : `node --test apps/web/scripts/test/publish.test.mjs`
-- [ ] Suite complète : `npm --prefix apps/web test`
+- [x] Tests rouges, puis verts : `node --test apps/web/scripts/test/publish.test.mjs`
+- [x] Suite complète : `npm --prefix apps/web test`
 
 **Dependencies:** None (après T1 pour éviter les conflits de session)
 
