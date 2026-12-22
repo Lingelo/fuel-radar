@@ -14,18 +14,18 @@ La fonction produit aussi une section du résumé « Pays non mis à jour ». Le
 les annotations, le résumé et le code de sortie.
 
 **Acceptance criteria:**
-- [ ] `stale` à 47 h → 1 warning, 0 error ; à 49 h → 1 error ; pays sans statut → error ; tout `ok` → ni warning ni error (S2)
+- [x] `stale` à 47 h → 1 warning, 0 error ; à 49 h → 1 error ; pays sans statut → error ; tout `ok` → ni warning ni error (S2)
   verify: `node --test apps/web/scripts/test/meta.test.mjs`
-- [ ] Le résumé nomme le pays, chaque source et sa raison (`status.error`), la date des données gardées et l'âge en heures
+- [x] Le résumé nomme le pays, chaque source et sa raison (`status.error`), la date des données gardées et l'âge en heures
   verify: `node --test apps/web/scripts/test/meta.test.mjs`
-- [ ] Le CLI sort en 0 dans le cas « warning » et en 1 dans le cas « error » : sous-processus, dossiers `FUEL_PIPELINE_DIR` et `FUEL_DATA_DIR` jetables, `FUEL_LIVE_BASE_URL=''` (S3)
+- [x] Le CLI sort en 0 dans le cas « warning » et en 1 dans le cas « error » : sous-processus, dossiers `FUEL_PIPELINE_DIR` et `FUEL_DATA_DIR` jetables, `FUEL_LIVE_BASE_URL=''` (S3)
   verify: `node --test apps/web/scripts/test/meta.test.mjs`
-- [ ] Les avertissements existants sont gardés tels quels : brands et history non à jour, source non officielle
+- [x] Les avertissements existants sont gardés tels quels : brands et history non à jour, source non officielle
   verify: `node --test apps/web/scripts/test/meta.test.mjs`
 
 **Verification:**
-- [ ] Test rouge d'abord sur le code actuel, puis vert : `node --test apps/web/scripts/test/meta.test.mjs`
-- [ ] Suite complète : `npm --prefix apps/web test`
+- [x] Test rouge d'abord sur le code actuel, puis vert : `node --test apps/web/scripts/test/meta.test.mjs`
+- [x] Suite complète : `npm --prefix apps/web test`
 
 **Dependencies:** None
 

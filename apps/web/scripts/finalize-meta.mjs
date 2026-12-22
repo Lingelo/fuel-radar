@@ -10,15 +10,17 @@
  *     the previous site stays online.
  *
  *   node scripts/finalize-meta.mjs --check-sources
- *     Run AFTER the deploy. Exit 1 when a country's prices were not updated,
- *     so the run is red even though the other countries were published.
+ *     Run AFTER the deploy (it blocks nothing). A country whose prices were
+ *     not updated is a warning plus a « Pays non mis à jour » section in the
+ *     job summary; exit 1 only when a country's published data is older than
+ *     48 h, or has no status or no date (see sourceReport in lib/meta.mjs).
  *     Optional sources (brands, history) only produce warnings.
  */
 
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COUNTRIES, pipelineConfig } from './lib/config.mjs';
-import { buildMeta, checkPublication, runBlockers } from './lib/meta.mjs';
+import { buildMeta, checkPublication, runBlockers, sourceReport } from './lib/meta.mjs';
 import { annotate, fetchPreviousMeta, readStatuses, writeJsonAtomic } from './lib/publish.mjs';
 
 const cfg = pipelineConfig();
@@ -55,26 +57,12 @@ async function finalize() {
 }
 
 function checkSources() {
-  const statuses = readStatuses(cfg);
-  for (const optional of ['brands', 'history']) {
-    if (statuses[optional] && statuses[optional].status !== 'ok') {
-      annotate('warning', `${optional}: ${statuses[optional].error ?? 'not updated'} (previous data kept)`);
-    }
-  }
-  for (const c of COUNTRIES) {
-    const feed = statuses[c]?.status === 'ok' ? statuses[c].feed : null;
-    if (feed && feed.official === false) annotate('warning', `${c}: published from the NON-OFFICIAL source ${feed.id} (official sources unavailable)`);
-  }
-  const failed = COUNTRIES.filter((c) => statuses[c]?.status !== 'ok');
-  if (failed.length === 0) {
-    console.log('All country sources updated.');
-    return;
-  }
-  for (const c of failed) {
-    const st = statuses[c];
-    annotate('error', `${c}: prices not updated this run (${st ? `${st.error}; kept ${st.source} files from ${st.lastUpdate}` : 'no status — script did not run'})`);
-  }
-  process.exit(1);
+  const { warnings, errors, summary: section } = sourceReport(readStatuses(cfg));
+  for (const w of warnings) annotate('warning', w);
+  for (const e of errors) annotate('error', e);
+  if (section.length > 0) summary(section);
+  if (errors.length > 0) process.exit(1);
+  console.log(warnings.length > 0 ? 'Source report: warnings only (see above).' : 'All country sources updated.');
 }
 
 if (process.argv.includes('--check-sources')) {

@@ -199,7 +199,8 @@ export function annotate(level, message, log = console) {
 /**
  * Produce → validate → publish one country; on failure, restore its last
  * published files. Never throws for a source failure: the status file records
- * it and finalize-meta.mjs --check-sources turns it into a red run after deploy.
+ * it and finalize-meta.mjs --check-sources reports it after the deploy (a
+ * warning, red only once the published data is older than 48 h).
  *
  * @param {'FR'|'ES'|'PT'} country
  * @param {(ctx: { signal: AbortSignal, previous: ReturnType<typeof previousCountryInfo> }) => Promise<{ groups: Record<string, object[]>, stats?: { rejectedPrices?: number }, feed?: { id: string, official: boolean } }>} produce
