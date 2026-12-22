@@ -15,7 +15,7 @@ import {
 import { fetchBuffer } from '../lib/http.mjs';
 import { ES_ID_OFFSET, buildSpainGroups, spainSnapshotTime } from '../lib/iberia.mjs';
 import { buildMeta } from '../lib/meta.mjs';
-import { fetchSpain, loadSpainReference, spainSources } from '../lib/spain-sources.mjs';
+import { ES_DEADLINE_MS, fetchSpain, loadSpainReference, spainSources } from '../lib/spain-sources.mjs';
 
 // Extrait réel du fichier du 02/09/2026 (voir scripts/test/tools/make-es-geoportal-fixture.mjs).
 const xls = () => readFileSync(new URL('./fixtures/es-geoportal.xls', import.meta.url));
@@ -228,11 +228,11 @@ function chain(routes, { env = {}, now = XLS_NOW, loadReference = async () => ({
   return { run, calls: f.calls };
 }
 
-test('chaîne ES : ordre energia → sedeaplicaciones → XLS Géoportail → CSV tiers', () => {
-  assert.deepEqual(spainSources({}).map((s) => s.id), [ENERGIA, LEGACY, GEOPORTAL, TIERS]);
-  assert.deepEqual(spainSources({}).map((s) => s.official), [true, true, true, false]);
+test('chaîne ES : ordre energia → sedeaplicaciones → XLS Géoportail → provinces → CSV tiers', () => {
+  assert.deepEqual(spainSources({}).map((s) => s.id), [ENERGIA, LEGACY, GEOPORTAL, `${ENERGIA} (FiltroProvincia)`, TIERS]);
+  assert.deepEqual(spainSources({}).map((s) => s.official), [true, true, true, true, false]);
   const budget = spainSources({}).reduce((n, s) => n + s.budgetMs, 0);
-  assert.ok(budget <= 13 * 60_000, `somme des budgets ${budget / 60_000} min < échéance ES de 14 min`);
+  assert.ok(budget < ES_DEADLINE_MS, `somme des budgets ${budget / 60_000} min < échéance ES de ${ES_DEADLINE_MS / 60_000} min`);
 });
 
 test('chaîne ES : API officielle en panne → XLS officiel publié, feed officiel, daté par Fecha, CSV jamais appelé', async () => {

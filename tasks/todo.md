@@ -78,21 +78,21 @@ Re-caler `ES_DEADLINE_MS` à 17 min (D6). Mettre à jour le commentaire du pire 
 `update-data.yml` et ajouter `FiltroProvincia/28` au diagnostic manuel.
 
 **Acceptance criteria:**
-- [ ] 52/52 → acceptée, `feed.id` = `energia.serviciosmin.gob.es (FiltroProvincia)`, `official: true` ; 51/52, une liste vide ou une réponse illisible → refusée, avec une raison qui nomme la province (S4)
+- [x] 52/52 → acceptée, `feed.id` = `energia.serviciosmin.gob.es (FiltroProvincia)`, `official: true` ; 51/52, une liste vide ou une réponse illisible → refusée, avec une raison qui nomme la province (S4)
   verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] Ordre : energia → sedeaplicaciones → XLS → provinces → tiers ; `sum(budgetMs) < ES_DEADLINE_MS` (S5)
+- [x] Ordre : energia → sedeaplicaciones → XLS → provinces → tiers ; `sum(budgetMs) < ES_DEADLINE_MS` (S5)
   verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] Budget dépassé → source suivante, raison « time budget » (S4)
+- [x] Budget dépassé → source suivante, raison « time budget » (S4)
   verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] Les 52 codes viennent d'un export de `geoportal-xls.mjs`, sans copie
+- [x] Les 52 codes viennent d'un export de `geoportal-xls.mjs`, sans copie
   verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] Workflow : seuls changent la liste d'URL `diagnose_es` et le commentaire du pire cas de `update-data.yml` ; les autres workflows ne bougent pas (R11, S11)
+- [x] Workflow : seuls changent la liste d'URL `diagnose_es` et le commentaire du pire cas de `update-data.yml` ; les autres workflows ne bougent pas (R11, S11)
   verify: `git diff --quiet main -- .github/workflows/ci.yml .github/workflows/deploy.yml .github/workflows/update-ev.yml .github/workflows/android.yml && node --test .github/checks/`
 
 **Verification:**
-- [ ] Tests : `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] Push intact : `node --test .github/checks/`
-- [ ] Diff du workflow relu : `git diff main -- .github/workflows/`
+- [x] Tests : `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
+- [x] Push intact : `node --test .github/checks/`
+- [x] Diff du workflow relu : `git diff main -- .github/workflows/`
 
 **Dependencies:** Task 2
 

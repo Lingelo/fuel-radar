@@ -4,8 +4,9 @@
  * Spain and Portugal: same per-"department" JSON files as the French pipeline,
  * so the app serves all three countries through a single code path.
  *
- * Spain    — MITECO REST API, then the MITECO Geoportal XLS, through a chain of
- *            sources (lib/spain-sources.mjs), grouped by province → departments/ES-{IDProvincia}.json
+ * Spain    — MITECO REST API, then the MITECO Geoportal XLS, then the REST API
+ *            province by province, through a chain of sources
+ *            (lib/spain-sources.mjs), grouped by province → departments/ES-{IDProvincia}.json
  * Portugal — DGEG API, one request per fuel, grouped by district → departments/PT-{slug}.json
  *
  * Each country is published independently through lib/publish.mjs: a failure
@@ -17,14 +18,14 @@ import { pipelineConfig } from './lib/config.mjs';
 import { fetchJson } from './lib/http.mjs';
 import { PT_FUELS, buildPortugalGroups, ptFuelUrl } from './lib/iberia.mjs';
 import { runCountry } from './lib/publish.mjs';
-import { fetchSpain, loadSpainReference } from './lib/spain-sources.mjs';
+import { ES_DEADLINE_MS, fetchSpain, loadSpainReference } from './lib/spain-sources.mjs';
 
 const cfg = pipelineConfig();
 // Per request; each country is also bounded as a whole by runCountry's
 // deadline, so a source that hangs cannot eat the job timeout. Spain gets
-// 14 min: it may walk a chain of sources, each with its own budget (≤ 13 min).
+// ES_DEADLINE_MS (17 min): it may walk a chain of five sources, each with its
+// own budget (≤ 16 min in total, see lib/spain-sources.mjs).
 const HTTP = { timeoutMs: 120_000, attempts: 3, baseDelayMs: 10_000 };
-const ES_DEADLINE_MS = 14 * 60_000;
 const PT_DEADLINE_MS = 10 * 60_000;
 const PT_FEED = Object.freeze({ id: 'precoscombustiveis.dgeg.gov.pt', official: true });
 

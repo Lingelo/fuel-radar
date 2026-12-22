@@ -6,7 +6,9 @@
  *   3. geoportalgasolineras.es XLS      official MITECO hourly Excel file; no station
  *                                       id, so ids come from the last publication
  *                                       (lib/geoportal-xls.mjs)
- *   4. preciosgasolina.es CSV           third party, CC BY 4.0 — OFF unless FUEL_ES_THIRD_PARTY=1
+ *   4. energia.serviciosmin.gob.es      same API queried province by province
+ *      (FiltroProvincia)                 (52 small answers instead of one large), all or nothing
+ *   5. preciosgasolina.es CSV           third party, CC BY 4.0 — OFF unless FUEL_ES_THIRD_PARTY=1
  *
  * A source is rejected — and the next one tried — on any HTTP/network error,
  * its own time budget, an unparsable or empty payload, fewer stations than the
@@ -18,10 +20,10 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { countryOfKey } from './config.mjs';
-import { GEOPORTAL_XLS_URL, checkIdCoverage, geoportalRowsToMinetur, parseGeoportalXls } from './geoportal-xls.mjs';
+import { ES_PROVINCE_CODES, GEOPORTAL_XLS_URL, checkIdCoverage, geoportalRowsToMinetur, parseGeoportalXls } from './geoportal-xls.mjs';
 import { fetchBuffer, fetchJson, fetchText } from './http.mjs';
 import { ES_LEGACY_URL, ES_THIRD_PARTY_CSV_URL, ES_URL, buildSpainGroups, spainSnapshotTime, thirdPartyCsvToMinetur } from './iberia.mjs';
-import { annotate, fetchLiveCountry, readJsonFile } from './publish.mjs';
+import { annotate, fetchLiveCountry, mapLimit, readJsonFile } from './publish.mjs';
 import { MIN_STATIONS } from './validate.mjs';
 
 /**
@@ -33,9 +35,12 @@ export const OFFICIAL_MAX_AGE_MS = 6 * 3600_000;
 export const THIRD_PARTY_MAX_AGE_MS = 36 * 3600_000;
 
 /**
- * Budgets fit inside the ES deadline of process-data-iberia.mjs (14 min):
- * 5 + 3 + 3 + 2 = 13 min even if every source hangs until its budget.
+ * Deadline of the whole Spanish chain (runCountry in process-data-iberia.mjs).
+ * The source budgets below fit inside it: 5 + 3 + 3 + 3 + 2 = 16 min even if
+ * every source hangs until its budget.
  */
+export const ES_DEADLINE_MS = 17 * 60_000;
+
 export const ES_SOURCES = Object.freeze([
   {
     id: 'energia.serviciosmin.gob.es',
@@ -65,6 +70,19 @@ export const ES_SOURCES = Object.freeze([
     maxAgeMs: OFFICIAL_MAX_AGE_MS,
     budgetMs: 3 * 60_000,
     http: { timeoutMs: 90_000, attempts: 2, baseDelayMs: 10_000 },
+  },
+  {
+    // Same API, one small request per province (EstacionesTerrestres/
+    // FiltroProvincia/{IDProvincia}, listed on the service's public help page).
+    // SAME HOST as source 1: only helps when the full ~10 MB answer is what
+    // times out, not when the host is down. All 52 provinces or nothing.
+    id: 'energia.serviciosmin.gob.es (FiltroProvincia)',
+    official: true,
+    format: 'minetur-provinces',
+    url: `${ES_URL}FiltroProvincia/`,
+    maxAgeMs: OFFICIAL_MAX_AGE_MS,
+    budgetMs: 3 * 60_000,
+    http: { timeoutMs: 30_000, attempts: 2, baseDelayMs: 5_000 },
   },
   {
     id: 'preciosgasolina.es',
@@ -109,7 +127,65 @@ export async function loadSpainReference(cfg, { signal, fetchImpl, log = console
   }
 }
 
+/** Requests in flight for the per-province source. */
+export const PROVINCE_CONCURRENCY = 6;
+
+/**
+ * The MITECO API province by province (`${baseUrl}${code}` for the 52 codes),
+ * merged into ONE MINETUR-shaped payload — all or nothing:
+ *  - any province failing (HTTP/network error, invalid JSON, empty list, no
+ *    readable Fecha) rejects the whole source, naming that province; no new
+ *    province is requested after the first failure;
+ *  - rows are de-duplicated by IDEESS (a station is never listed twice);
+ *  - the payload's Fecha is the OLDEST of the answers: the country is never
+ *    announced fresher than its most lagging province.
+ * @returns {Promise<{ Fecha: string, ListaEESSPrecio: object[] }>}
+ */
+export async function fetchSpainProvinces(baseUrl, http, { codes = ES_PROVINCE_CODES, concurrency = PROVINCE_CONCURRENCY } = {}) {
+  const stop = new AbortController();
+  const signal = http.signal ? AbortSignal.any([http.signal, stop.signal]) : stop.signal;
+  let failure = null;
+  const answers = await mapLimit(codes, concurrency, async (code) => {
+    if (failure) return null;
+    try {
+      const payload = await fetchJson(`${baseUrl}${code}`, { ...http, signal });
+      const list = payload?.ListaEESSPrecio;
+      if (!Array.isArray(list) || list.length === 0) throw new Error('empty or missing ListaEESSPrecio');
+      const snapshot = spainSnapshotTime(payload);
+      if (!Number.isFinite(snapshot)) throw new Error('no snapshot date (Fecha)');
+      return { code, list, snapshot, fecha: payload.Fecha };
+    } catch (err) {
+      if (!failure) {
+        const detail = err.cause?.code ? `${err.message} (${err.cause.code})` : err.message;
+        failure = new Error(`province ${code}: ${detail}`, { cause: err });
+        stop.abort(failure); // the other in-flight provinces stop too
+      }
+      return null;
+    }
+  });
+  if (failure) throw failure;
+
+  const oldest = answers.reduce((a, b) => (b.snapshot < a.snapshot ? b : a));
+  const seen = new Set();
+  const rows = [];
+  for (const { code, list } of answers) {
+    for (const row of list) {
+      const id = String(row?.IDEESS ?? '').trim();
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      // The answer is for one province: fill IDProvincia if a row omits it.
+      rows.push(row?.IDProvincia ? row : { ...row, IDProvincia: code });
+    }
+  }
+  return { Fecha: oldest.fecha, ListaEESSPrecio: rows };
+}
+
 async function loadPayload(source, http, { loadReference, log }) {
+  if (source.format === 'minetur-provinces') {
+    const payload = await fetchSpainProvinces(source.url, http);
+    log.log(`  ${source.id}: ${payload.ListaEESSPrecio.length} rows from ${ES_PROVINCE_CODES.length} provinces, oldest Fecha ${payload.Fecha}`);
+    return { payload };
+  }
   if (source.format === 'third-party-csv') {
     return { payload: thirdPartyCsvToMinetur(await fetchText(source.url, { ...http, headers: { Accept: 'text/csv' } })) };
   }

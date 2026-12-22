@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ES_ID_OFFSET,
+  ES_URL,
   PT_FUELS,
   PT_ID_OFFSET,
   buildPortugalGroups,
@@ -310,8 +311,8 @@ test('chaîne ES : tiers activé explicitement → dernier recours, marqué non 
   assert.deepEqual(r.feed, { id: TIERS, official: false });
   assert.equal(r.snapshotAt, '2026-12-09T07:10:00.000Z', 'daté par « Actualizado: », pas par l’heure du run');
   assert.ok(warnings.some((w) => /NON-OFFICIAL/.test(w) && w.includes(`${LEGACY}: HTTP 503`)), warnings.join('\n'));
-  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'yes' }).map((s) => Boolean(s.disabled)), [false, false, false, true], 'seuls 1/true activent');
-  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'TRUE' }).map((s) => Boolean(s.disabled)), [false, false, false, false]);
+  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'yes' }).map((s) => Boolean(s.disabled)), [false, false, false, false, true], 'seuls 1/true activent');
+  assert.deepEqual(spainSources({ FUEL_ES_THIRD_PARTY: 'TRUE' }).map((s) => Boolean(s.disabled)), [false, false, false, false, false]);
 });
 
 test('chaîne ES : une source qui ne répond jamais est coupée par son budget, la suivante est essayée', async () => {
@@ -343,4 +344,110 @@ test('chaîne ES : échéance du pays atteinte pendant une requête → coupe la
   assert.ok(!calls.includes(LEGACY));
   assert.doesNotMatch(err.message, /time budget/);
   assert.match(err.message, new RegExp(`${LEGACY}: not tried \\(country deadline reached\\)`));
+});
+
+// ─── 4ᵉ source officielle : l'API par province (D5, S4, S5) ──
+
+const PROVINCES_ID = 'energia.serviciosmin.gob.es (FiltroProvincia)';
+const XLS_HOST = 'geoportalgasolineras.es';
+const esc = (s) => s.replace(/[.()]/g, '\\$&');
+
+/** Réponse FiltroProvincia synthétique : 1 station propre à la province (IDEESS 9000+code). */
+function provincePayload(code, { fecha = '30/11/2026 1:14:59', extraRows = [] } = {}) {
+  const row = { ...fixture('es-minetur.json').ListaEESSPrecio[0], IDEESS: String(9000 + Number(code)), IDProvincia: code };
+  return { Fecha: fecha, ListaEESSPrecio: [row, ...extraRows], ResultadoConsulta: 'OK' };
+}
+
+/** Hôte energia : flux complet en 503, FiltroProvincia/NN servi par `perProvince(code, init)`. */
+function energiaRoute(perProvince) {
+  return (url, init) => {
+    const m = /\/EstacionesTerrestres\/FiltroProvincia\/(\d{2})$/.exec(url);
+    return m ? perProvince(m[1], init) : new Response('Service Unavailable', { status: 503 });
+  };
+}
+const json = (value) => new Response(JSON.stringify(value), { status: 200 });
+// 22/12 : energia (flux complet) KO, sedeaplicaciones 503, XLS 503.
+const downExceptProvinces = (perProvince) => ({ [ENERGIA]: energiaRoute(perProvince), [LEGACY]: httpStatus(503), [XLS_HOST]: httpStatus(503) });
+
+test('ES_PROVINCE_CODES : les 52 codes INE 01 à 52, tirés de geoportal-xls.mjs', async () => {
+  const { ES_PROVINCE_CODES } = await import('../lib/geoportal-xls.mjs');
+  assert.equal(ES_PROVINCE_CODES.length, 52);
+  assert.deepEqual([...ES_PROVINCE_CODES], Array.from({ length: 52 }, (_, i) => String(i + 1).padStart(2, '0')));
+});
+
+test('chaîne ES : ordre energia → sedeaplicaciones → XLS → provinces → tiers ; budgets sous l’échéance ES', async () => {
+  const { ES_DEADLINE_MS } = await import('../lib/spain-sources.mjs');
+  const sources = spainSources({});
+  assert.deepEqual(sources.map((s) => s.id), [ENERGIA, LEGACY, XLS_HOST, PROVINCES_ID, TIERS]);
+  assert.deepEqual(sources.map((s) => s.official), [true, true, true, true, false]);
+  const provinces = sources[3];
+  assert.equal(provinces.format, 'minetur-provinces');
+  assert.equal(provinces.url, `${ES_URL}FiltroProvincia/`);
+  assert.equal(provinces.maxAgeMs, 6 * 3600_000);
+  assert.equal(provinces.budgetMs, 3 * 60_000);
+  assert.deepEqual(provinces.http, { timeoutMs: 30_000, attempts: 2, baseDelayMs: 5_000 });
+  assert.equal(ES_DEADLINE_MS, 17 * 60_000);
+  const budget = sources.reduce((n, s) => n + s.budgetMs, 0);
+  assert.equal(budget, 16 * 60_000);
+  assert.ok(budget < ES_DEADLINE_MS);
+});
+
+test('source par province : 52/52 → acceptée, officielle, Fecha la plus ancienne, doublons IDEESS retirés', async () => {
+  const dup = { ...fixture('es-minetur.json').ListaEESSPrecio[0], IDEESS: '9001', IDProvincia: '01' };
+  const requested = [];
+  const { run, calls } = chain(downExceptProvinces((code) => {
+    requested.push(code);
+    if (code === '07') return json(provincePayload(code, { fecha: '30/11/2026 0:45:00' }));
+    if (code === '02') return json(provincePayload(code, { extraRows: [dup] }));
+    return json(provincePayload(code));
+  }));
+  const r = await run;
+  assert.deepEqual(r.feed, { id: PROVINCES_ID, official: true });
+  assert.equal(r.snapshotAt, '2026-11-29T23:45:00.000Z', 'la province la plus en retard date le tout');
+  assert.equal(requested.length, 52);
+  const all = Object.values(r.groups).flat();
+  assert.equal(all.length, 52, 'IDEESS 9001 en double (ES-01 et ES-02) compté une fois');
+  assert.equal(new Set(all.map((s) => s.id)).size, 52);
+  assert.equal(Object.keys(r.groups).length, 52);
+  assert.ok(!calls.includes(TIERS));
+});
+
+test('source par province : 51/52, liste vide, réponse illisible ou sans Fecha → refusée, la raison nomme la province', async () => {
+  const cases = [
+    ['37', () => httpStatus(503)(), /province 37: HTTP 503/],
+    ['12', (code) => json({ ...provincePayload(code), ListaEESSPrecio: [] }), /province 12: empty or missing ListaEESSPrecio/],
+    ['05', () => new Response('<html>Mantenimiento</html>', { status: 200 }), /province 05: /],
+    ['44', (code) => json({ ListaEESSPrecio: provincePayload(code).ListaEESSPrecio }), /province 44: no snapshot date \(Fecha\)/],
+  ];
+  for (const [bad, respond, reason] of cases) {
+    const err = await chain(downExceptProvinces((code) => (code === bad ? respond(code) : json(provincePayload(code))))).run.catch((e) => e);
+    assert.match(err.message, /^no usable Spanish source — /);
+    assert.match(err.message, new RegExp(`${esc(PROVINCES_ID)}: ${reason.source}`), err.message);
+  }
+});
+
+test('source par province : au premier refus, les requêtes en vol sont coupées et aucune autre province n’est demandée', async () => {
+  const requested = [];
+  // 02–06 ne répondent qu'à l'abandon : seule la coupure de la source peut les terminer.
+  const hangUntilAbort = (init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  const t0 = Date.now();
+  const err = await chain(downExceptProvinces((code, init) => {
+    requested.push(code);
+    return code === '01' ? httpStatus(503)() : hangUntilAbort(init);
+  })).run.catch((e) => e);
+  assert.ok(Date.now() - t0 < 2000);
+  assert.match(err.message, /\(FiltroProvincia\): province 01: HTTP 503/);
+  assert.deepEqual(requested.sort(), ['01', '01', '02', '03', '04', '05', '06'], '6 en vol + la reprise de 01, rien après');
+});
+
+test('source par province : budget dépassé → raison « time budget », la source suivante est essayée', async () => {
+  const hang = (code, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  const sources = spainSources({ FUEL_ES_THIRD_PARTY: '1' }).map((s) => (s.id === PROVINCES_ID ? { ...s, budgetMs: 30 } : s));
+  const warnings = [];
+  const log = { ...quiet, warn: (m) => warnings.push(m) };
+  const t0 = Date.now();
+  const r = await chain({ ...downExceptProvinces(hang), [TIERS]: () => new Response(csvText()) }, { sources, log, now: new Date('2026-12-09T20:00:00Z') }).run;
+  assert.ok(Date.now() - t0 < 2000);
+  assert.equal(r.feed.id, TIERS);
+  assert.ok(warnings.some((w) => w.includes(`${PROVINCES_ID} not used: time budget of 0 s exceeded`)), warnings.join('\n'));
 });

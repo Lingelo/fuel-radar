@@ -78,9 +78,9 @@ jobs:
     concurrency:
       group: pages
       cancel-in-progress: false
-    # Worst case with every source hanging: FR 15 + ES 14 + PT 10 min (script
+    # Worst case with every source hanging: FR 15 + ES 17 + PT 10 min (script
     # deadlines) + ES diagnostic ≤ 4 (manual runs only) + history ≤ 25 min +
-    # install/build/deploy ≈ 78 min.
+    # install/build/deploy ≈ 81 min.
     timeout-minutes: 90
     # Web moved under apps/web/ (monorepo). working-directory covers every
     # `run:` step — including the data scripts and the git add/commit/push,
@@ -146,6 +146,7 @@ jobs:
           for url in \
             'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/' \
             'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/' \
+            'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/28' \
             'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/' \
             'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls' \
             'https://preciosgasolina.es/datos/gasolineras-hoy.csv'
