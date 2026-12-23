@@ -1,6 +1,6 @@
 import type { Station } from '../types';
 import { formatDistance } from '../lib/distance';
-import { formatPrice } from '../lib/format';
+import { formatPricePerLitre } from '../lib/format';
 import type { PriceAgeView } from '../lib/priceAge';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
@@ -79,7 +79,7 @@ export function StationListItem({
           <span className="shrink-0">{formatDistance(distanceKm)}</span>
           <span aria-hidden="true">•</span>
           <span className="font-semibold tabular-nums shrink-0" style={{ color: priceColor }}>
-            {formatPrice(price)} €
+            {formatPricePerLitre(price)}
           </span>
           {station.h24 && (
             <span className="shrink-0 text-[10px] font-bold tracking-wider text-on-surface-variant border border-outline-variant px-1.5 py-px rounded-full">

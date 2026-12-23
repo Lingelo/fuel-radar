@@ -174,13 +174,13 @@ avec la mention non officielle, sans hôte ni date du fichier national ; elle pe
 Les épingles ne changent pas.
 
 **Acceptance criteria:**
-- [ ] S7 : chaque montant de la bulle porte « €/L », l'organisme source est écrit, aucun « fichier national »
+- [x] S7 : chaque montant de la bulle porte « €/L », l'organisme source est écrit, aucun « fichier national »
   verify: `node --test apps/web/scripts/test/render-reading.test.mjs apps/web/scripts/test/source.test.mjs`
-- [ ] Épingles inchangées : `MapScreen.tsx` n'utilise pas `formatPricePerLitre`
+- [x] Épingles inchangées : `MapScreen.tsx` n'utilise pas `formatPricePerLitre`
   verify: `! grep -q formatPricePerLitre apps/web/src/screens/MapScreen.tsx && git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/evPin.ts`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 6
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // TS modules with type-only imports, loaded through Node's type stripping.
-import { detailHeaderView, sourceLineView, sourceName, sourceOf, sourceText } from '../../src/lib/source.ts';
+import { detailHeaderView, publisherText, sourceLineView, sourceName, sourceOf, sourceText } from '../../src/lib/source.ts';
 import { MESSAGES } from '../../src/i18n/messages.ts';
 
 const fr = MESSAGES.fr;
@@ -185,6 +185,13 @@ test('en-tête ES : jamais « par la station », dans les 4 langues ; les 4 lang
 test('en-tête aux Canaries, vu d’un téléphone à l’heure de Paris', () => {
   const h = header({ ...BURGOS, lat: 28.12, lng: -15.43 }, metaAt('ES', 1), { device: 'Europe/Paris' });
   assert.equal(h.lead.text, 'Prix relevés à 11:40 (heure locale) · il y a 1 h');
+});
+
+test('bulle : l’organisme sans l’hôte ; la source non officielle est signalée (A6)', () => {
+  assert.equal(publisherText(sourceOf(metaAt('PT', 1), 'PT'), fr), 'Source : Direção-Geral de Energia e Geologia (DGEG)');
+  assert.equal(publisherText(sourceOf(metaAt('ES', 1), 'ES'), fr), 'Source : Ministère espagnol de la Transition écologique (MITECO)');
+  assert.equal(publisherText(sourceOf(null, 'FR'), fr), 'Source : prix-carburants.gouv.fr');
+  assert.equal(publisherText(sourceOf(meta('ES', { id: 'preciosgasolina.es', official: false }), 'ES'), fr), 'Source : preciosgasolina.es (source non officielle)');
 });
 
 test('en-tête sans meta, sans prix ou à date illisible : rien d’inventé', () => {

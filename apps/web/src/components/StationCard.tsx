@@ -1,6 +1,6 @@
 import { FUEL_LABELS, type FuelType, type Station } from '../types';
 import { formatDistance } from '../lib/distance';
-import { formatPrice } from '../lib/format';
+import { formatPrice, formatPricePerLitre } from '../lib/format';
 import { usePriceAgeView } from '../hooks/usePriceAgeView';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
@@ -85,7 +85,7 @@ export function StationCard({
                   key={f}
                   className="px-2 py-1 rounded-lg bg-surface-container-high text-on-surface-variant text-label-caps font-bold tracking-wider"
                 >
-                  {FUEL_LABELS[f]}: {formatPrice(station.fuels[f]!.p)} €
+                  {FUEL_LABELS[f]}: {formatPricePerLitre(station.fuels[f]!.p)}
                 </span>
               ))}
             </div>
@@ -103,7 +103,7 @@ export function StationCard({
               style={{ color: priceColor ?? (isCheapest ? 'var(--color-primary)' : 'var(--color-on-surface)') }}
             >
               {formatPrice(main.p)}
-              <span className="text-headline-md font-semibold ml-0.5">€</span>
+              <span className="text-headline-md font-semibold ml-0.5">€/L</span>
             </div>
           ) : (
             <div className="text-body-sm text-on-surface-variant mt-1">

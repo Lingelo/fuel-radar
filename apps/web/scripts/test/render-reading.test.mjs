@@ -151,3 +151,69 @@ test('en-tête espagnol : relevé national nommé, puis sa note, puis la source 
   assert.match(text, /Prix relevés à 13:00 · il y a 1 h.*Relevé national : la date de chaque tarif n'est pas publiée\..*Source : .*MITECO/);
   assert.doesNotMatch(text, /mis à jour par la station|fichier national/);
 });
+
+// ─── « €/L » et source dès la bulle (A5, A6, S7) ────────
+
+/** The real providers a map component needs, without the map. */
+async function withProviders(element) {
+  const { I18nProvider } = await load('/src/i18n/index.tsx');
+  const { SettingsProvider } = await load('/src/state/SettingsContext.tsx');
+  return textOf(renderToString(createElement(I18nProvider, null, createElement(SettingsProvider, null, element))));
+}
+
+/** Every price of the text, with what follows it. */
+const amounts = (text) => (text.match(/\d,\d{3}\s*\S+/g) ?? []).map((s) => s.replace(/\s+/g, ' '));
+const troisCarburants = {
+  ...melgaco,
+  addr: 'Avenida 1',
+  cp: '4960',
+  city: 'Melgaço',
+  brand: 'Beq',
+  fuels: { Gazole: { p: 1.689, d: '2026-12-14' }, SP95: { p: 1.799, d: '2026-12-14' }, SP98: { p: 1.899, d: '2026-12-14' } },
+};
+
+test('bulle : « €/L » sur chaque montant, organisme source, pas de date du fichier national', async () => {
+  const { StationPopover } = await load('/src/components/StationPopover.tsx');
+  const text = await withProviders(
+    createElement(StationPopover, {
+      station: troisCarburants,
+      distanceKm: 1,
+      selectedFuel: 'Gazole',
+      isFavorite: false,
+      onToggleFavorite: noop,
+      onOpenDetails: noop,
+      onRoute: noop,
+      onClose: noop,
+    }),
+  );
+  assert.deepEqual(amounts(text), ['1,689 €/L', '1,799 €/L', '1,899 €/L']);
+  assert.match(text, /Source : Direção-Geral de Energia e Geologia \(DGEG\)/);
+  assert.doesNotMatch(text, /fichier national|dgeg\.gov\.pt/);
+});
+
+test('liste : « €/L » sur le prix', async () => {
+  const { StationListItem } = await load('/src/components/StationListItem.tsx');
+  const text = await withProviders(
+    createElement(StationListItem, {
+      station: troisCarburants,
+      price: 1.689,
+      distanceKm: 1,
+      priceColor: '#fff',
+      selected: false,
+      cheapest: false,
+      isFavorite: false,
+      age: { label: 'hier', sentence: 'hier', title: '', warn: null, reason: null },
+      onSelect: noop,
+      onToggleFavorite: noop,
+      onLocate: noop,
+    }),
+  );
+  assert.deepEqual(amounts(text), ['1,689 €/L']);
+});
+
+test('carte des favoris : « €/L » sur chaque prix, l’écart reste en « € »', async () => {
+  const { StationCard } = await load('/src/components/StationCard.tsx');
+  const text = await withProviders(createElement(StationCard, { station: troisCarburants, selectedFuel: 'Gazole', distanceKm: 1, savings: -0.05 }));
+  assert.deepEqual(amounts(text), ['1,799 €/L', '1,899 €/L', '1,689 €/L']);
+  assert.match(text, /-0,05 €(?!\/L)/);
+});

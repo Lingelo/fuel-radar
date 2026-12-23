@@ -65,9 +65,22 @@ export function sourceName(source: PriceSource, messages: Record<MessageKey, str
 
 /** « Source : MITECO · energia.serviciosmin.gob.es », « Source : preciosgasolina.es (source non officielle) ». */
 export function sourceText(source: PriceSource, messages: Record<MessageKey, string>): string {
+  return labelled(source, messages, true);
+}
+
+/**
+ * The popover's line (A6): the publisher and the « non officielle » mention,
+ * without the host. No file date either: next to a price, it would pass for
+ * the price's own.
+ */
+export function publisherText(source: PriceSource, messages: Record<MessageKey, string>): string {
+  return labelled(source, messages, false);
+}
+
+function labelled(source: PriceSource, messages: Record<MessageKey, string>, withHost: boolean): string {
   const name = sourceName(source, messages);
   let text = format(messages['source.label'], { name });
-  if (source.host && source.host !== name) text += ` · ${source.host}`;
+  if (withHost && source.host && source.host !== name) text += ` · ${source.host}`;
   if (!source.official) text += ` (${messages['source.unofficial']})`;
   return text;
 }

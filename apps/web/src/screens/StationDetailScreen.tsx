@@ -21,7 +21,7 @@ import { PriceAgeText } from '../components/PriceAgeText';
 import { PriceSourceLine } from '../components/PriceSourceLine';
 import { StationHistoryChart } from '../components/StationHistoryChart';
 import { historyChartView, priceVariation, readingSeries, variationView } from '../lib/stationHistory';
-import { formatPrice } from '../lib/format';
+import { formatPricePerLitre } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
 import { fuelPriceColor, fuelReferencePrices } from '../lib/stationList';
 import { getServiceIcon } from '../lib/services';
@@ -330,7 +330,7 @@ export function StationDetailScreen({ stationId }: Props) {
                         className="text-headline-lg font-bold whitespace-nowrap"
                         style={{ color: priceColor }}
                       >
-                        {formatPrice(fp.p)} €
+                        {formatPricePerLitre(fp.p)}
                       </div>
                       {variation && (
                         <div
