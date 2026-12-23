@@ -110,6 +110,8 @@ test('borne vue depuis un téléphone à l’heure du Portugal : heure de la bor
   const render = await evCard();
   const text = onDevice('Europe/Lisbon', () => render(borne('2026-12-23T12:40:00Z')));
   assert.match(text, /Relevé à 13:40 \(heure locale\) · il y a 25 min/);
+  const old = onDevice('Europe/Lisbon', () => render(borne('2026-12-23T07:10:00Z')));
+  assert.match(old, /Disponibilité relevée à 08:10 \(heure locale, il y a 5 h\), peut avoir changé/);
 });
 
 test('i18n borne : mêmes paramètres dans les 4 langues, plus de durée seule', async () => {

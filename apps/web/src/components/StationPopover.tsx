@@ -54,7 +54,7 @@ export function StationPopover({
   // station's other fuels — neutral without references (SPEC R5).
   const mainColor = main ? fuelPriceColor(main.p, referencePrices ?? []) ?? undefined : undefined;
   // StaleReading below carries the country indicator: the chip only warns about the price's own age (SPEC A4).
-  const age = ageOf(station.id, main);
+  const age = ageOf(station, main);
   const stale = age.warn !== null;
 
   const chipClass =
@@ -128,7 +128,7 @@ export function StationPopover({
           </span>
         )}
       </div>
-      <StaleReading stationId={station.id} className="mt-2" />
+      <StaleReading station={station} className="mt-2" />
 
       {/* Other fuels */}
       {otherFuels.length > 0 && (

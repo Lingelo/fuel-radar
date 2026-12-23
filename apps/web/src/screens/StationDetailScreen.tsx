@@ -354,7 +354,7 @@ export function StationDetailScreen({ stationId }: Props) {
                       )}
                       {/* Always the age, also next to a variation (SPEC C5 of #55). */}
                       <div className="text-body-sm text-on-surface-variant flex justify-end">
-                        <PriceAgeText view={ageOf(station.id, fp)} />
+                        <PriceAgeText view={ageOf(station, fp)} />
                       </div>
                     </div>
                   </div>

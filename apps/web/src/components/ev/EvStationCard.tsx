@@ -4,7 +4,7 @@ import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, evAvailabilityFreshness, evCount
 import { evTariffOf, tariffLines } from '../../lib/evTariff';
 import { EvAvatar } from './EvAvatar';
 import { evNetworkOf, evNetworkOfStation } from '../../lib/evNetworks';
-import { deviceTimeZone, instantLabels, stationTimeZone } from '../../lib/readingTime';
+import { agoInBrackets, deviceTimeZone, instantLabels, stationTimeZone, type ReadingContext } from '../../lib/readingTime';
 import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
 
@@ -38,15 +38,9 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
   const av = freshness !== 'none' ? s.av : undefined;
   // The exact time the source publishes, on the station's clock. It is the
   // OLDEST reading of its points: never fresher than the truth.
-  const reading = av
-    ? instantLabels(Date.parse(av.t), {
-        now,
-        tr: t,
-        localeTag,
-        timeZone: stationTimeZone(evCountryOf(s), s.lat, s.lng),
-        deviceTimeZone: deviceTimeZone(),
-      })
-    : null;
+  const readAt = av ? Date.parse(av.t) : NaN;
+  const clock: ReadingContext = { now, tr: t, localeTag, timeZone: stationTimeZone(evCountryOf(s), s.lat, s.lng) };
+  const awayClock: ReadingContext = { ...clock, deviceTimeZone: deviceTimeZone() };
   const counts = av
     ? [
         t('ev.free', { n: av.f }),
@@ -127,7 +121,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
 
       <section className="mt-3 rounded-xl bg-surface-container-high/60 px-3 py-2.5" aria-label={t('ev.availability')}>
         <h3 className="text-[11px] uppercase tracking-wider text-on-surface-variant font-semibold mb-1">{t('ev.availability')}</h3>
-        {av && reading && freshness === 'fresh' ? (
+        {av && freshness === 'fresh' ? (
           <>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm font-semibold">
               <Count color="#22c55e" label={t('ev.free', { n: av.f })} />
@@ -137,16 +131,16 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
             </div>
             <p className="text-[12px] mt-1 flex items-center gap-1 text-on-surface-variant">
               <Icon name="schedule" size={13} />
-              {t('ev.readingAt', { reading: reading.sentence })}
+              {t('ev.readingAt', { reading: instantLabels(readAt, awayClock).sentence })}
               {published < s.n && ` · ${t('ev.partialReading', { n: published, total: s.n })}`}
             </p>
           </>
-        ) : av && reading ? (
+        ) : av ? (
           // Older than the shared bound: what was published, never as « now ».
           <>
             <p className="text-body-sm font-semibold text-error flex items-center gap-1">
               <Icon name="warning" size={15} />
-              {t('ev.availabilityOld', { when: reading.whenInSentence, ago: reading.ago ?? '' })}
+              {t('ev.availabilityOld', { when: instantLabels(readAt, clock).whenInSentence, ago: agoInBrackets(readAt, awayClock) ?? '' })}
             </p>
             <p className="text-[12px] mt-1 text-on-surface-variant">
               {t('ev.availabilityThen', { counts })}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // TS modules with type-only imports, loaded through Node's type stripping.
-import { absoluteReading, countryTimeZone, dayLabels, daysBetween, instantLabels, stationTimeZone } from '../../src/lib/readingTime.ts';
+import { absoluteReading, agoInBrackets, countryTimeZone, dayLabels, daysBetween, instantLabels, stationTimeZone } from '../../src/lib/readingTime.ts';
 import { format } from '../../src/i18n/format.ts';
 import { LOCALE_TAGS, MESSAGES } from '../../src/i18n/messages.ts';
 
@@ -179,6 +179,15 @@ test('date absolue (infobulle, bandeau) : même fuseau, même mention', () => {
   assert.equal(absoluteReading(NaN, ctx(NOW)), '—');
 });
 
+test('entre parenthèses : la durée, précédée de « heure locale » s’il le faut ; null sans horloge', () => {
+  const t = at('2026-07-14T12:40:00Z');
+  const now = '2026-07-14T13:05:00Z';
+  assert.equal(agoInBrackets(t, ctx(now, { timeZone: LISBON })), 'il y a 25 min');
+  assert.equal(agoInBrackets(t, ctx(now, { timeZone: LISBON, deviceTimeZone: PARIS })), 'heure locale, il y a 25 min');
+  assert.equal(agoInBrackets(t, ctx(0, { timeZone: LISBON, deviceTimeZone: PARIS })), null);
+  assert.equal(agoInBrackets(NaN, ctx(now)), null);
+});
+
 // ─── Les 4 langues ──────────────────────────────────────
 
 test('4 langues : heure sur deux chiffres, 24 h', () => {
@@ -214,6 +223,7 @@ const NEW_KEYS = {
   'time.onDate': ['date'],
   'time.withAge': ['ago', 'when'],
   'time.localTime': ['time'],
+  'time.localTimeAgo': ['ago'],
 };
 /** Distinct placeholders: a « singular|plural » form repeats them. */
 const placeholders = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();

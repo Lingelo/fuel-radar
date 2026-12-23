@@ -270,6 +270,20 @@ test('D1 bandeau : nomme l’Espagne, la date et l’heure du relevé, et « il 
   }
 });
 
+test('relevé portugais d’été : 13:40 au Portugal, sans dépendre de la machine ; « heure locale » vu de Paris, dans la même parenthèse', () => {
+  const now = Date.parse('2026-07-15T13:40:00Z');
+  const reading = { country: 'PT', lastUpdate: '2026-07-14T12:40:00Z' };
+  const lead = 'Prix Portugal non rafraîchis : relevé du 14/07/2026 13:40';
+  assert.equal(staleCountryText('stale.banner', reading, fr, 'fr-FR', now), `${lead} (il y a 25 h)`);
+  assert.equal(staleCountryText('stale.reading', reading, fr, 'fr-FR', now, undefined, 'Europe/Paris'), `${lead} (heure locale, il y a 25 h)`);
+  assert.equal(staleCountryText('stale.reading', reading, fr, 'fr-FR', now, 'Atlantic/Azores'), 'Prix Portugal non rafraîchis : relevé du 14/07/2026 12:40 (il y a 25 h)');
+});
+
+test('panne de plus d’une semaine : une durée, pas la date répétée', () => {
+  const reading = { country: 'ES', lastUpdate: '2026-12-13T12:00:00Z' };
+  assert.equal(staleCountryText('stale.banner', reading, fr, 'fr-FR', NOW), 'Prix Espagne non rafraîchis : relevé du 13/12/2026 13:00 (il y a 9 j)');
+});
+
 test('stale.* : plus aucune mention de « 48 » (le seuil n’est plus 48 h), dans les 4 langues', () => {
   for (const [locale, messages] of Object.entries(MESSAGES)) {
     for (const key of ['stale.banner', 'stale.reading', 'stale.country', 'stale.when']) {

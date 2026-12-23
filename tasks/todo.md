@@ -91,13 +91,13 @@ la station et affiche l'heure de celle-ci. Dans `StationCard`, « Mis à jour {t
 « dans une phrase » (« Mis à jour le 14 déc. · il y a 9 j »).
 
 **Acceptance criteria:**
-- [ ] Plus aucun appel `ageOf(station.id` ; `StaleReading` ne formate plus dans le fuseau de l'appareil
+- [x] Plus aucun appel `ageOf(station.id` ; `StaleReading` ne formate plus dans le fuseau de l'appareil
   verify: `! grep -rnE "ageOf\((p\.)?station\.id" apps/web/src && (cd apps/web && npx tsc -b)`
-- [ ] Suite et lint verts
+- [x] Suite et lint verts
   verify: `npm --prefix apps/web test && npm --prefix apps/web run lint`
 
 **Verification:**
-- [ ] Build : `npm --prefix apps/web run build`
+- [x] Build : `npm --prefix apps/web run build`
 
 **Dependencies:** Task 3
 

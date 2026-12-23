@@ -73,6 +73,7 @@ const fr = {
   'time.onDate': 'le {date}',
   'time.withAge': '{when} · {ago}',
   'time.localTime': '{time} (heure locale)',
+  'time.localTimeAgo': 'heure locale, {ago}',
 
   'station.fallbackName': 'Station',
   'station.fallbackNameId': 'Station {id}',
@@ -381,6 +382,7 @@ const es: Messages = {
   'time.onDate': 'el {date}',
   'time.withAge': '{when} · {ago}',
   'time.localTime': '{time} (hora local)',
+  'time.localTimeAgo': 'hora local, {ago}',
 
   'station.fallbackName': 'Estación',
   'station.fallbackNameId': 'Estación {id}',
@@ -683,6 +685,7 @@ const pt: Messages = {
   'time.onDate': 'a {date}',
   'time.withAge': '{when} · {ago}',
   'time.localTime': '{time} (hora local)',
+  'time.localTimeAgo': 'hora local, {ago}',
 
   'station.fallbackName': 'Posto',
   'station.fallbackNameId': 'Posto {id}',
@@ -986,6 +989,7 @@ const en: Messages = {
   'time.onDate': 'on {date}',
   'time.withAge': '{when} · {ago}',
   'time.localTime': '{time} (local time)',
+  'time.localTimeAgo': 'local time, {ago}',
 
   'station.fallbackName': 'Station',
   'station.fallbackNameId': 'Station {id}',

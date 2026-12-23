@@ -3,6 +3,8 @@ import { useI18n } from '../i18n';
 import { MESSAGES } from '../i18n/messages';
 import { stationReading } from '../lib/freshness';
 import { staleCountryText } from '../lib/priceAge';
+import { deviceTimeZone, stationTimeZone } from '../lib/readingTime';
+import type { Station } from '../types';
 import { Icon } from './Icon';
 
 /**
@@ -12,20 +14,21 @@ import { Icon } from './Icon';
  * timestamp, and whatever showStaleWarning says (it is about the source, not a
  * preference). Nothing otherwise. It is the country indicator of the station
  * card and the popover (SPEC A4). meta.json comes from the shared useMeta(): no
- * request per station.
+ * request per station. The time is the station's (SPEC A2), like its price's.
  */
-export function StaleReading({ stationId, className = '' }: { stationId: number; className?: string }) {
+export function StaleReading({ station, className = '' }: { station: Station; className?: string }) {
   const { t, locale, localeTag } = useI18n();
   const { meta, at } = useMeta();
-  const reading = stationReading(meta, stationId, at);
+  const reading = stationReading(meta, station.id, at);
   if (!reading) return null;
+  const timeZone = stationTimeZone(reading.country, station.lat, station.lng);
   return (
     <p className={`text-body-sm text-error flex items-start gap-1 ${className}`} title={t('stale.country')}>
       <span aria-hidden="true" className="shrink-0 inline-flex mt-0.5">
         <Icon name="warning" size={14} filled />
       </span>
       <span>
-        {staleCountryText('stale.reading', reading, MESSAGES[locale], localeTag, at)}
+        {staleCountryText('stale.reading', reading, MESSAGES[locale], localeTag, at, timeZone, deviceTimeZone())}
         <span className="sr-only"> — {t('stale.country')}</span>
       </span>
     </p>

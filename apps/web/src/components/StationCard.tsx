@@ -37,7 +37,7 @@ export function StationCard({
   const ageOf = usePriceAgeView({ countryShownElsewhere: true });
   const { t } = useI18n();
   const main = station.fuels[selectedFuel];
-  const age = ageOf(station.id, main);
+  const age = ageOf(station, main);
   const otherFuels = (Object.keys(station.fuels) as FuelType[]).filter((f) => f !== selectedFuel);
   const display = station.brand ?? t('station.fallbackName');
 
@@ -112,10 +112,10 @@ export function StationCard({
           )}
         </div>
       </div>
-      <StaleReading stationId={station.id} className="mt-sm" />
+      <StaleReading station={station} className="mt-sm" />
       <div className="mt-md pt-sm border-t border-outline-variant flex justify-between items-center">
         <p className="text-body-sm text-on-surface-variant flex min-w-0">
-          {main ? <PriceAgeText view={{ ...age, label: t('time.updated', { time: age.label }) }} iconSize={14} /> : '—'}
+          {main ? <PriceAgeText view={{ ...age, label: t('time.updated', { time: age.sentence }) }} iconSize={14} /> : '—'}
         </p>
         <div className="flex items-center gap-1">
           {onToggleFavorite && (

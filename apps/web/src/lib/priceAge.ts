@@ -18,7 +18,7 @@ import type { MessageKey } from '../i18n/messages.ts';
 import { format, type Params } from '../i18n/format.ts';
 import { isDateOnly, localDay } from './dayLabel.ts';
 import { formatReading, isCountryLate, stationCountry, type CountryReading } from './freshness.ts';
-import { HOURS_MAX_MS, absoluteReading, countryTimeZone, dayIn, dayLabels, instantLabels, longDay, type ReadingContext } from './readingTime.ts';
+import { HOURS_MAX_MS, absoluteReading, agoInBrackets, countryTimeZone, dayIn, dayLabels, instantLabels, longDay, type ReadingContext } from './readingTime.ts';
 
 /** The per-price 72 h alert (setting showStaleWarning); replaces isStale, formerly in data.ts. */
 export const PRICE_OLD_MS = 72 * 3600_000;
@@ -165,12 +165,19 @@ export function formatPriceAge(age: PriceAge, messages: Messages, localeTag: str
   return { label, title };
 }
 
+/** « 21/12/2026 13:00 (il y a 32 h) »; the date alone without a clock. */
+function readingWithAge(t: number, ctx: ReadingContext): string {
+  const ago = agoInBrackets(t, ctx);
+  return ago === null ? absoluteReading(t, ctx) : ctx.tr('stale.when', { date: formatReading(new Date(t).toISOString(), ctx.localeTag, ctx.timeZone), ago });
+}
+
 const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
 
 /**
  * « Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h) »,
  * the banner's line and StaleReading's (SPEC R6). `{date}` receives
  * `stale.when` (date + age), so the templates keep their two placeholders.
+ * `timeZone`: the station's, by default its country's.
  */
 export function staleCountryText(
   key: 'stale.banner' | 'stale.reading',
@@ -178,13 +185,11 @@ export function staleCountryText(
   messages: Messages,
   localeTag: string,
   now: number,
-  timeZone?: string,
+  timeZone: string = countryTimeZone(reading.country),
+  deviceTimeZone?: string,
 ): string {
   const tr = translator(messages);
-  const abs = formatReading(reading.lastUpdate, localeTag, timeZone);
-  const t = Date.parse(reading.lastUpdate);
-  const date = now > 0 && Number.isFinite(t) ? tr('stale.when', { date: abs, ago: formatInstantAge(now - t, t, tr, localeTag, timeZone) }) : abs;
-  return tr(key, { country: tr(COUNTRY_KEYS[reading.country]), date });
+  return tr(key, { country: tr(COUNTRY_KEYS[reading.country]), date: readingWithAge(Date.parse(reading.lastUpdate), { now, tr, localeTag, timeZone, deviceTimeZone }) });
 }
 
 /**

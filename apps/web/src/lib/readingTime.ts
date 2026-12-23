@@ -129,12 +129,17 @@ function shortDate(ymd: string, { now, localeTag, timeZone }: ReadingContext): s
   return new Intl.DateTimeFormat(localeTag, options).format(utcOfDay(ymd)!);
 }
 
-/** Adds « (heure locale) » when the device's clock shows something else at `t`. */
-function markLocalTime(text: string, t: number, { tr, timeZone, deviceTimeZone: device }: ReadingContext): string {
-  if (!device) return text;
+/** The device's clock shows something else than the station's at `t`. */
+function clocksDiffer(t: number, { timeZone, deviceTimeZone: device }: ReadingContext): boolean {
+  if (!device) return false;
   const here = clockAt(t, device);
   const there = clockAt(t, timeZone);
-  return here.time === there.time && here.day === there.day ? text : tr('time.localTime', { time: text });
+  return here.time !== there.time || here.day !== there.day;
+}
+
+/** Adds « (heure locale) » when it is not the device's time. */
+function markLocalTime(text: string, t: number, ctx: ReadingContext): string {
+  return clocksDiffer(t, ctx) ? ctx.tr('time.localTime', { time: text }) : text;
 }
 
 // ─── Labels ─────────────────────────────────────────────
@@ -182,6 +187,17 @@ export function instantLabels(t: number, ctx: ReadingContext): ReadingLabels {
     ago,
     ctx,
   );
+}
+
+/**
+ * What goes in brackets after a time written without its mark: « il y a 5 h »,
+ * or « heure locale, il y a 5 h » (never two brackets in a row). Null without
+ * a readable date or an elapsed time.
+ */
+export function agoInBrackets(t: number, ctx: ReadingContext): string | null {
+  const { ago } = instantLabels(t, ctx);
+  if (ago === null) return null;
+  return clocksDiffer(t, ctx) ? ctx.tr('time.localTimeAgo', { ago }) : ago;
 }
 
 /** A reading of which only the day is published: that day, never an hour. */
