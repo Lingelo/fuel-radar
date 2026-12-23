@@ -75,7 +75,6 @@ export async function fetchEvAround(lat: number, lng: number, radiusKm: number):
 export {
   EV_AVAILABILITY_FRESH_MS,
   EV_FREE_NOW_MAX_AGE_MS,
-  evAvailabilityAgeHours,
   evAvailabilityFreshness,
   isFreeNow,
   evFreeNowState,

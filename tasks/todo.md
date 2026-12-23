@@ -39,13 +39,13 @@ jour `ev.readingAt` et `ev.availabilityOld` dans les 4 langues. Test SSR sur le 
 `render-age.test.mjs`.
 
 **Acceptance criteria:**
-- [ ] S3 : « Relevé à 13:40 · il y a 25 min » ; « Disponibilité relevée à 08:10 (il y a 5 h), peut avoir changé » ; « hier à … » si le relevé est de la veille ; sans disponibilité, texte actuel inchangé
+- [x] S3 : « Relevé à 13:40 · il y a 25 min » ; « Disponibilité relevée à 08:10 (il y a 5 h), peut avoir changé » ; « hier à … » si le relevé est de la veille ; sans disponibilité, texte actuel inchangé
   verify: `node --test apps/web/scripts/test/render-reading.test.mjs && ! grep -q agoLabel apps/web/src/components/ev/EvStationCard.tsx`
-- [ ] La règle des 4 h et ses tests ne changent pas
+- [x] La règle des 4 h et ses tests ne changent pas
   verify: `node --test apps/web/scripts/test/ev-free-now.test.mjs && git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/evFreeNow.ts apps/web/scripts/test/ev-free-now.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 1
 
@@ -57,7 +57,7 @@ jour `ev.readingAt` et `ev.availabilityOld` dans les 4 langues. Test SSR sur le 
 **Estimated scope:** S
 
 ## Checkpoint: format et bornes (après T1-T2)
-- [ ] Suite complète, types, lint : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] Suite complète, types, lint : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 ## Task 3: L'âge d'un prix donne l'heure quand elle existe (R3)
 
