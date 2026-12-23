@@ -6,6 +6,7 @@ import { useSettings } from '../state/SettingsContext';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
 import { Icon } from './Icon';
+import { StaleReading } from './StaleReading';
 
 interface Props {
   station: Station;
@@ -110,6 +111,7 @@ export function StationCard({
           )}
         </div>
       </div>
+      <StaleReading stationId={station.id} className="mt-sm" />
       <div className="mt-md pt-sm border-t border-outline-variant flex justify-between items-center">
         <p className={`text-body-sm flex items-center gap-1 ${stale ? 'text-error' : 'text-on-surface-variant'}`}>
           {stale && <Icon name="warning" size={14} />}

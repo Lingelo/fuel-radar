@@ -241,15 +241,15 @@ du {date heure} », en plus de l'horodatage existant (R3). Les Favoris sont couv
 `StationCard`.
 
 **Acceptance criteria:**
-- [ ] Une station espagnole avec ES ancien affiche l'indicateur ; une station française avec FR à jour ne l'affiche pas (rendu de `stationReading`, testé en T5)
+- [x] Une station espagnole avec ES ancien affiche l'indicateur ; une station française avec FR à jour ne l'affiche pas (rendu de `stationReading`, testé en T5)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [ ] L'indicateur ne dépend pas de `showStaleWarning` ; l'icône 72 h par station garde son comportement
+- [x] L'indicateur ne dépend pas de `showStaleWarning` ; l'icône 72 h par station garde son comportement
   verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [ ] Pas de nouvelle requête réseau par station : `meta` vient de `useMeta()`
+- [x] Pas de nouvelle requête réseau par station : `meta` vient de `useMeta()`
   verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
 
 **Verification:**
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 - [ ] Contrôle visuel en revue : popover et carte d'une station ES, avec le même `meta.json` local
 
 **Dependencies:** Task 6
@@ -262,9 +262,9 @@ du {date heure} », en plus de l'horodatage existant (R3). Les Favoris sont couv
 **Estimated scope:** M
 
 ## Checkpoint B: site (après T5-T8)
-- [ ] `npm --prefix apps/web test` vert
-- [ ] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
-- [ ] S8-S10 cochés
+- [x] `npm --prefix apps/web test` vert
+- [x] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
+- [x] S8-S10 cochés
 
 ## Task 9: README et vérification finale
 

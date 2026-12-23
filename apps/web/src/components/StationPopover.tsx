@@ -8,6 +8,7 @@ import { useSettings } from '../state/SettingsContext';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
 import { Icon } from './Icon';
+import { StaleReading } from './StaleReading';
 
 interface Props {
   station: Station;
@@ -125,6 +126,7 @@ export function StationPopover({
           </span>
         )}
       </div>
+      <StaleReading stationId={station.id} className="mt-2" />
 
       {/* Other fuels */}
       {otherFuels.length > 0 && (

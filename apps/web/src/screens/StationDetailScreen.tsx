@@ -11,6 +11,7 @@ import { useI18n } from '../i18n';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
 import { Icon } from '../components/Icon';
 import { BrandAvatar } from '../components/BrandAvatar';
+import { StaleReading } from '../components/StaleReading';
 import { PriceTrendBars } from '../components/PriceTrendBars';
 import { formatPrice, formatPriceDelta } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
@@ -254,6 +255,7 @@ export function StationDetailScreen({ stationId }: Props) {
                     {distance !== null && ` • ${formatDistance(distance)}`}
                   </span>
                 </p>
+                <StaleReading stationId={station.id} className="mt-1" />
               </div>
             </div>
             <a
