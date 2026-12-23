@@ -1,80 +1,83 @@
-# Plan : l'âge réel et la source de chaque prix
+# Plan : un historique sans point inventé, une carte qui se recharge
 
 Source spec : [`SPEC.md`](../SPEC.md) (portes SPEC et PLAN validées d'avance, 23/12/2026).
-Plan précédent archivé (lot #54, fusionné) :
-[`docs/plans/2026-12-23-010-prix-espagnols-figes-plan.md`](../docs/plans/2026-12-23-010-prix-espagnols-figes-plan.md).
-Sa seule case non cochée, le contrôle visuel du bandeau, y reste. Elle est reprise ici dans la
-revue visuelle finale (T8).
+Plan précédent archivé (lot #55, fusionné, toutes cases cochées) :
+[`docs/plans/2026-12-23-011-age-reel-source-prix-plan.md`](../docs/plans/2026-12-23-011-age-reel-source-prix-plan.md).
 
 ## Vue d'ensemble
 
-Le chantier ne touche que le site (`apps/web/src/`). Aucune donnée, aucun pipeline et aucun workflow
-ne change (R8).
+Deux tranches indépendantes, plus un socle de test :
 
-Les décisions sont prises dans trois modules purs, testés par `node --test` :
+- **Graphique (D1)** : un module pur `stationHistory.ts` décide de la série, de la fenêtre, de la
+  variation et de la vue du graphique ; un composant mince `StationHistoryChart` l'affiche ; la fiche
+  les branche et `PriceTrendBars` disparaît.
+- **Carte (D2)** : un module pur `viewportStations.ts` décide des fichiers à charger, des échecs, des
+  épingles hors rayon et de la puce d'état ; un hook `useViewportStations` orchestre (délai, séquence,
+  garde des épingles) ; `MapScreen` le branche sans toucher à R1 (liste sur le rayon).
+- **Socle e2e** : Playwright + job CI, posé en premier parce que c'est le risque principal
+  (téléchargement du navigateur, stabilité du glisser sur Leaflet).
 
-- `freshness.ts` (A1) : quand un pays est « non rafraîchi » ;
-- `priceAge.ts` (A2 à A4) : l'âge de chaque prix, son libellé et son alerte ;
-- `source.ts` (A5) : la source à afficher.
-
-Les composants se contentent d'afficher ce que ces modules renvoient. Deux petits composants
-nouveaux (`PriceAgeText`, `PriceSourceLine`) sont rendus en SSR par Vite dans un test.
+Aucun fichier du pipeline, aucun workflow de données, rien d'Android (R8).
 
 ## Dépendances
 
 ```
- T1 isCountryLate (A1)          T3 sourceOf (A5)
-        │                              │
-        ▼                              │
- T2 priceAge + libellés (A2-A4) ──┐    │
-        │                         ▼    ▼
-        │                 T4 PriceAgeText + PriceSourceLine
-        │                    + harnais SSR (A7)   ◄── risque principal, tôt
-        │                         │
-        ├──────────────┬──────────┴──────────┐
-        ▼              ▼                     ▼
- T7 bandeau +    T5 liste (MapScreen    T6 popover, carte, fiche
-    StaleReading    + StationListItem)      (âge toujours + source)
-        └──────────────┴──────────┬──────────┘
-                                  ▼
-                      T8 vérification finale S1-S11
+ T1 socle Playwright + CI  ◄── risque principal, en premier
+        │
+        │      T2 série + variation (pur)          T5 plan de vue, échecs,
+        │             │                               épingles, puce (pur)
+        │             ▼                                     │
+        │      T3 vue du graphique + composant              ▼
+        │         + rendu SSR + i18n               T6 fetch qui rend compte
+        │             │                               + useViewportStations
+        │             ▼                                     │
+        │      T4 fiche branchée,                           ▼
+        │         PriceTrendBars supprimé          T7 MapScreen branché
+        │             │                               (watcher, épingles, puce)
+        │             │                                     │
+        └─────────────┴──────────────┬──────────────────────┘
+                                     ▼
+                       T8 scénarios e2e de la carte (S8)
+                                     ▼
+                       T9 vérification finale S1-S13
 ```
 
-T1 et T3 sont indépendants l'un de l'autre. T5, T6 et T7 sont indépendants entre eux, mais tous
-touchent `messages.ts`. Ils sont donc à faire en séquence dans une même session pour éviter les
-conflits.
+T2→T4 et T5→T7 sont parallélisables (fichiers disjoints, sauf `messages.ts` : T3 et T7 y ajoutent
+des clés dans des blocs différents ; le second à passer rebase).
 
-## Choix d'implémentation
+## Décisions d'implémentation (complètent la spec, sans la changer)
 
-- **`priceAge` reçoit `now` et `meta` en paramètres**, et ne lit jamais `Date.now()` en rendu. Les
-  composants passent le `at` de `useMeta()`, comme le font déjà `StaleReading` et le bandeau.
-- **Jour de Madrid** (garde ES d'A2) : on l'obtient par
-  `Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' })`, qui donne `YYYY-MM-DD`. Cette API
-  est disponible dans Node 26 (ICU complet) et dans les navigateurs ciblés. Aucune dépendance.
-- **`formatPriceAge` prend un dictionnaire** (`MESSAGES[locale]`) et une fonction d'interpolation
-  minimale. Le test l'appelle avec `MESSAGES.fr`, et le site avec le `t` actif, via un petit
-  adaptateur dans le composant.
-- **`timeAgo`** garde sa signature. Pour un instant, il délègue à `formatInstantAge(ms, translate)`.
-  Le seuil des heures passe de 24 h à 48 h (A3).
-- **Harnais SSR** : `createServer({ configFile: false, root: apps/web, server: { middlewareMode:
-  true }, appType: 'custom', esbuild: { jsx: 'automatic' } })`, puis `ssrLoadModule`.
-  - Le serveur est fermé dans `after()`.
-  - Les composants testés n'utilisent ni Leaflet ni `fetch`. `StationListItem` utilise `useI18n`,
-    donc le test l'enveloppe dans le provider i18n.
-  - S'il faut un contournement qui demande une dépendance : arrêt, signalement, repli d'A7.
+- **Glisser la carte en e2e.** `page.mouse` (down, move en plusieurs pas, up) sur le conteneur
+  Leaflet, après attente de la fin du cadrage (`FitToNearest`/`flyTo`). Repli si le glisser est
+  instable : déplacer par `map.panBy` via une poignée de test **n'est pas** retenu (ça ne prouverait
+  pas le geste). On garde le geste souris, et on attend les requêtes par `page.waitForRequest`.
+- **Identifier une station espagnole.** L'e2e lit `public/data/departments/ES-20.json` (Node) pour
+  connaître les ids possibles, puis cherche un `[data-station-id]` de cette liste dans la vue.
+- **Les tests e2e ne sont pas dans la porte Kaizen** (`npm test`) : navigateur et durée. Ils sont
+  dans la CI (job `e2e` bloquant) et lancés à la main dans la session de build.
+- **`StationPopover`/`StationCard`** acceptent `distanceKm: number | null` (épingle hors rayon sans
+  position) ; `null` → pas de distance affichée.
 
 ## Risques et parades
 
 | Risque | Impact | Parade |
 |---|---|---|
-| En SSR sous Node, `detectLocale` (`i18n/index.tsx`) lit `localStorage` et `navigator` : la locale devient `en`, ou un avertissement apparaît | Moyen : chaînes inattendues dans le test de rendu | R5 bis : `PriceAgeText` et `PriceSourceLine` reçoivent des chaînes déjà traduites, sans `useI18n` ; pour `StationListItem`, le test n'asserte que l'âge, venu des props |
-| Le harnais SSR Vite ne charge pas un composant (CSS importé, `import.meta.env`, plugin PWA) | Moyen : S7 n'est pas prouvé par un test | T4 passe tôt ; `configFile: false` écarte les plugins ; les composants testés sont choisis sans CSS ni Leaflet ; sinon repli d'A7 (contrôle visuel), signalé |
-| Fuseau du runner CI (UTC) ≠ Paris : « aujourd'hui » et « hier » changent | Moyen : test instable | `NOW = 2026-12-22T20:00:00Z`, hors minuit dans les deux fuseaux ; l'absolu est formaté avec `timeZone` explicite dans le test |
-| `meta.json` et fichiers de département de dates différentes (cache du service worker) | Faible : heure fausse affichée | Garde « jour de Madrid = `d` » (A2), testée |
-| Le libellé plus long (« 14 déc. · il y a 8 j ») est tronqué dans la liste à 390 px | Faible : lecture | La ligne est déjà en `truncate` ; le `title` porte l'absolu ; contrôle visuel en T8 |
-| La source affichée est fausse pour un `feed.id` futur | Faible | Un id inconnu affiche l'hôte brut, jamais un organisme deviné (A5) |
-| Changer le texte de `stale.*` casse un test existant | Faible | Les tests existants ne vérifient que l'existence des clés (`freshness.test.mjs`) ; aucun test n'est modifié pour passer |
+| Chromium non téléchargeable dans la session de build (sandbox, pas de `sudo`) | Haut : S8 non prouvé localement | T1 le teste en premier ; si échec, la session le dit, n'affirme rien, et le job CI fait foi |
+| Le jeton de push de l'usine n'a pas le droit de modifier `.github/workflows/` | Moyen : PR refusée | Le job CI est dans un commit séparé (T1b), retirable sans toucher au reste |
+| Glisser Leaflet instable en headless | Moyen : e2e flaky | Attendre la fin des animations, plusieurs pas de souris, assertions par `waitForRequest` + `expect.poll`, pas de délais fixes |
+| Reconstruction de toutes les épingles à chaque changement de fichiers (C11) | Moyen : saccade | Ensemble d'épingles mémoïsé sur la liste triée des fichiers + filtres ; mesure du nombre de reconstructions dans T7 (compteur en dev) |
+| Deux échelles de couleur au bord du cercle (A6) | Bas | Écrit dans la spec ; à juger en revue visuelle |
+| Les données du dépôt changent (robot) | Bas : e2e cassé | Aucune assertion sur un nombre exact ; ids lus dans le fichier au moment du test |
+| `messages.ts` modifié par deux tâches | Bas | Blocs de clés séparés (`station.*`, `map.*`) |
+
+## Points de contrôle
+
+- **Après T1** : `npm run test:e2e` lance un vrai navigateur sur l'app (ou l'impossibilité est
+  documentée).
+- **Après T4** : S1 à S5 et S10 verts ; fiche FR et ES vérifiées à l'œil.
+- **Après T7** : S6, S7 verts ; déplacement Bayonne → Espagne vérifié à la main dans `vite`.
+- **Après T9** : S1 à S13 ; prêt pour la revue (`/kaizen:review`, lancée par l'usine).
 
 ## Questions ouvertes
 
-Aucune qui bloque. En revue : le seuil de 6 h et le libellé de l'organisme FR (voir la spec).
+Aucune qui bloque (voir la spec, § Questions ouvertes).

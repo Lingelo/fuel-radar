@@ -1,272 +1,249 @@
-# Todo : l'âge réel et la source de chaque prix
+# Todo : un historique sans point inventé, une carte qui se recharge
 
 Spec : [`SPEC.md`](../SPEC.md) · Plan : [`plan.md`](plan.md)
 
-## Task 1: Un pays « non rafraîchi » dès 6 h de panne (A1)
+## Task 1: Socle Playwright et job CI (A12)
 
-**Description:** Dans `freshness.ts`, ajouter `COUNTRY_LATE_STALE_MS` (6 h) et
-`isCountryLate(meta, country, now)` : vrai si `status === 'stale'` et relevé de plus de 6 h, ou si
-le relevé a plus de 48 h. `staleCountries` et `stationReading` passent sur `isCountryLate`.
-`isCountryStale`, `countryRows` et leurs tests ne changent pas.
+**Description:** Ajouter `@playwright/test` (1.66.x) en devDependency de `apps/web`, un
+`playwright.config.ts` (Chromium seul, projets 1280×800 et 390×844, `webServer` = `vite` en dev sur un
+port fixe, `serviceWorkers: 'block'`), le script `test:e2e`, et un premier test fumée
+`e2e/map-viewport.spec.ts` : stubs de photon, api-adresse (Bayonne), tuiles (PNG 1×1) et OSRM
+(refusé) ; recherche « Bayonne » → au moins une épingle. Ce test passe sur le code actuel. Le job CI
+`e2e` (bloquant) est ajouté dans **un commit séparé** (T1b), pour pouvoir le retirer si le jeton de
+push refuse les modifications de `.github/workflows/`.
 
 **Acceptance criteria:**
-- [x] `stale` à 5 h 59 → faux ; à 6 h 01 → vrai ; `ok` à 47 h → faux ; à 48 h 01 → vrai ; `unknown` ou statut absent à 30 h → faux ; date absente, illisible ou future → faux (S3)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `staleCountries` contient ES pour ES `stale` à 32 h (cas Burgos) ; `stationReading` renvoie le relevé ES pour une station ES
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] Les tests existants de `freshness.test.mjs` passent sans aucune modification de leurs assertions
-  verify: `git diff $(git merge-base main HEAD) -- apps/web/scripts/test/freshness.test.mjs | grep -c '^-[^-]' | grep -qx 0`
+- [ ] `npm --prefix apps/web run test:e2e` lance Chromium et le test fumée passe dans les 2 tailles — ou, si le navigateur ne peut pas être installé, la tâche l'écrit ici avec le message d'erreur exact, sans cocher
+  verify: `cd apps/web && npx playwright install chromium && npm run test:e2e`
+- [ ] `npm test` ne ramasse pas `e2e/` (glob inchangé) et reste vert
+  verify: `npm --prefix apps/web test`
+- [ ] T1b : job `e2e` dans `ci.yml`, sans `continue-on-error` (S9)
+  verify: `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml`
 
 **Verification:**
-- [x] Test rouge d'abord, puis vert : `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] Types : `cd apps/web && npx tsc -b`
+- [ ] Lint et types : `npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `apps/web/src/lib/freshness.ts`
-- `apps/web/scripts/test/freshness.test.mjs`
-
-**Estimated scope:** XS
-
-## Task 2: L'âge de chaque prix, à l'heure près quand on la connaît (A2, A3, A4)
-
-**Description:** Créer le module pur `src/lib/priceAge.ts`, qui contient :
-
-- `priceAge(stationId, fuelPrice, meta, now)` → `{ precision, at, day, ageMs, old, countryLate }`.
-  L'instant ES vient de `meta.countries.ES.lastUpdate`, seulement si son jour à Madrid est égal à
-  `d` ;
-- `formatInstantAge(ms, tr)` : « il y a N h » jusqu'à 48 h ;
-- `formatPriceAge(age, messages, localeTag, timeZone?)` ;
-- `priceAgeView(age, { showStaleWarning, countryShownElsewhere }, messages, localeTag)` →
-  `{ label, title, warn, reason }`, avec la raison déjà traduite (R5 bis) ;
-- l'interpolation, y compris « singulier|pluriel », vient de `format` extraite de
-  `i18n/index.tsx` vers un module pur (R5 ter).
-
-Ajouter les clés i18n (`time.dayAgo`, raisons d'alerte) dans les 4 langues. `timeAgo`
-(`lib/data.ts`) délègue ses instants à `formatInstantAge`. Écrire `price-age.test.mjs`, qui rejoue
-D1 et D2 avec les fixtures Burgos et Melgaço (`NOW = 2026-12-22T20:00:00Z`).
-
-**Acceptance criteria:**
-- [x] **D1** : la station de Burgos (ES `stale`, relevé à NOW − 32 h, `d = 2026-12-21`) → libellé fr exact « il y a 32 h » (jamais « hier »), titre = date et heure absolues, `warn = 'countryLate'` (S1)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] **D2** : 2 PT avec `d = 2026-12-14` → « 14 déc. · il y a 8 j », `warn = 'old'` ; 4 ES → « il y a 32 h », `warn = 'countryLate'` ; 1 PT avec `d = 2026-12-22` → « aujourd'hui », `warn = null` ; exactement 1 sur 7 sans alerte (S2)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] Précision à l'instant pour ES seulement, avec garde du jour de Madrid (y compris un `lastUpdate` à 23:30Z le 20/12, soit le 21/12 à Madrid) ; FR, PT et `meta` nul → précision au jour (S4)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] `formatInstantAge` : 59 s, 59 min, 47 h, 49 h, 8 j (S5) ; `showStaleWarning: false` coupe `old` mais pas `countryLate` (A4)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] Chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes placeholders (S8)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-
-**Verification:**
-- [x] Tests rouges, puis verts : `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] Suite complète : `npm --prefix apps/web test`
-- [x] Types et lint : `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
-
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `apps/web/src/lib/priceAge.ts` (nouveau)
-- `apps/web/src/lib/data.ts`
-- `apps/web/src/i18n/messages.ts`
-- `apps/web/scripts/test/price-age.test.mjs` (nouveau)
+- `apps/web/package.json`, `apps/web/package-lock.json`
+- `apps/web/playwright.config.ts`, `apps/web/e2e/map-viewport.spec.ts`
+- `apps/web/eslint.config.js` ou `tsconfig.node.json` (seulement si `e2e/` doit y être déclaré)
+- `.github/workflows/ci.yml` (T1b)
 
 **Estimated scope:** M
 
-## Task 3: La source de chaque pays, nommée (A5)
+## Task 2: Série de relevés réels et variation datée (A1, A2, A4)
 
-**Description:** Créer le module pur `src/lib/source.ts`, avec `sourceOf(meta, country)` →
-`{ nameKey | name, host | null, official }`, selon le tableau d'A5. Ajouter les noms d'organismes
-dans les 4 langues (`source.name.FR|ES|PT`, `source.label`, `source.unofficial`).
+**Description:** Créer le module pur `src/lib/stationHistory.ts` : `readingSeries(history, current)`
+(un relevé par jour, le courant l'emporte le même jour, invalides ignorés, jamais `now`),
+`historyWindow(series, now)` (30 jours), `priceVariation(series, now)` (dernier relevé de la fenêtre
+contre le dernier relevé daté d'au moins 7 jours avant, `null` sinon, `round3`). Tests rouges d'abord.
 
 **Acceptance criteria:**
-- [x] Chaque ligne du tableau d'A5 ; `energia.serviciosmin.gob.es (FiltroProvincia)` → MITECO, avec l'hôte `energia.serviciosmin.gob.es` ; `preciosgasolina.es` → `official: false` ; id inconnu → hôte brut et nom brut ; `feed` absent ou `meta` nul → organisme par défaut du pays, avec `host: null` (S6)
-  verify: `node --test apps/web/scripts/test/source.test.mjs`
-- [x] Les nouvelles clés existent dans les 4 langues (S8)
-  verify: `node --test apps/web/scripts/test/source.test.mjs`
+- [ ] S1 : relevé placé à son jour ; courant plus récent / même jour / plus ancien que l'historique ; doublons d'epoch ; prix ≤ 0 ou non fini et `d` illisible ignorés ; fiche ES/PT (historique vide) → 1 relevé daté de `d` ; aucun point à `NOW`
+  verify: `node --test apps/web/scripts/test/station-history.test.mjs`
+- [ ] S3 : exemple chiffré exact ; 1 relevé → `null` ; tous à < 7 j → `null` ; `delta = 0` conservé (stable) ; `from` hors fenêtre ignoré
+  verify: `node --test apps/web/scripts/test/station-history.test.mjs`
 
 **Verification:**
-- [x] Tests rouges, puis verts : `node --test apps/web/scripts/test/source.test.mjs`
-- [x] Types : `cd apps/web && npx tsc -b`
+- [ ] Test rouge puis vert : `node --test apps/web/scripts/test/station-history.test.mjs`
+- [ ] Types : `cd apps/web && npx tsc -b`
 
-**Dependencies:** None (après T2 en séquence, à cause de `messages.ts`)
+**Dependencies:** None
 
 **Files likely touched:**
-- `apps/web/src/lib/source.ts` (nouveau)
-- `apps/web/src/i18n/messages.ts`
-- `apps/web/scripts/test/source.test.mjs` (nouveau)
+- `apps/web/src/lib/stationHistory.ts`
+- `apps/web/scripts/test/station-history.test.mjs`
 
 **Estimated scope:** S
 
-## Checkpoint A: logique (après T1-T3)
-- [x] `npm --prefix apps/web test` vert
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint` propre
-- [x] S1-S6 et S8 prouvés en logique pure
+## Task 3: Vue du graphique, composant et textes (A2, A3, A5, R6)
 
-## Task 4: `PriceAgeText`, `PriceSourceLine` et le harnais de rendu SSR (A7)
-
-**Description:** Créer deux composants minces :
-
-- `PriceAgeText` affiche un `PriceAgeView` : le libellé, `title` = l'absolu, et, si `warn`, une
-  icône d'alerte, `text-error` et une raison en `sr-only` ;
-- `PriceSourceLine` affiche « Source : {organisme} · {hôte} », la mention « source non officielle »
-  si besoin, puis « relevé du {date heure} ({âge}) », avec l'alerte si le pays est en retard.
-
-Écrire `render-age.test.mjs` : Vite `createServer({ configFile: false, … })` + `ssrLoadModule`,
-puis `renderToString` avec les fixtures de T2. **Si le harnais demande une nouvelle dépendance :
-arrêter, le noter dans `tasks/todo.md`, et appliquer le repli d'A7.**
+**Description:** Ajouter `historyChartView(series, now, localeTag, messages)` dans
+`stationHistory.ts` : points (x, y, date et prix formatés), bornes de l'axe (J−30 et aujourd'hui,
+dates réelles, `timeZone: 'UTC'`), prix du premier et du dernier point, résumé `sr-only`, états vides
+d'A3, et le libellé de variation (« {delta} du {from} au {to} » / « Stable du … au … »). Créer
+`StationHistoryChart.tsx` (SVG, sans `useI18n`, un `<circle>` par relevé avec `<title>`). Ajouter les
+clés de R6 dans les 4 langues. Test SSR sur le harnais de `render-age.test.mjs`.
 
 **Acceptance criteria:**
-- [x] `PriceAgeText` (Burgos) contient « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la PT du jour n'a pas d'icône (S7)
-  verify: `node --test apps/web/scripts/test/render-age.test.mjs`
-- [x] `PriceSourceLine` : ES `stale` → « MITECO », `energia.serviciosmin.gob.es` et « il y a 32 h » ; PT → « DGEG » ; `preciosgasolina.es` → « source non officielle » (S7)
-  verify: `node --test apps/web/scripts/test/render-age.test.mjs`
-- [x] Aucune dépendance ajoutée
-  verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/package.json apps/web/package-lock.json`
+- [ ] S2 (rejeu D1) : dernier relevé du 15/12, `NOW` = 23/12 → dernier point au 15/12, bornes « 23 nov. » et « 23 déc. », aucune étiquette `time.today` ; 40 j sans relevé → « Aucun relevé sur 30 jours (dernier : …) »
+  verify: `node --test apps/web/scripts/test/station-history.test.mjs`
+- [ ] S4 : un cercle par relevé, aucun « Aujourd'hui/Today/Hoy/Hoje », résumé `sr-only`, états vides
+  verify: `node --test apps/web/scripts/test/render-history.test.mjs`
+- [ ] S10 (partie ajout) : chaque nouvelle clé dans fr, es, pt, en avec les mêmes placeholders
+  verify: `node --test apps/web/scripts/test/station-history.test.mjs`
 
 **Verification:**
-- [x] `node --test apps/web/scripts/test/render-age.test.mjs`
-- [x] Le test ferme le serveur Vite : la suite complète se termine sans pendre (`npm --prefix apps/web test`)
-
-**Dependencies:** Tasks 2, 3
-
-**Files likely touched:**
-- `apps/web/src/components/PriceAgeText.tsx` (nouveau)
-- `apps/web/src/components/PriceSourceLine.tsx` (nouveau)
-- `apps/web/scripts/test/render-age.test.mjs` (nouveau)
-
-**Estimated scope:** M
-
-## Task 5: La liste de la carte signale les prix anciens et les pays non rafraîchis
-
-**Description:** `StationListItem` reçoit `age: PriceAgeView` à la place de `freshness: string`, et
-l'affiche avec `PriceAgeText`. `MapScreen` calcule cette valeur avec `useMeta()` (`meta`, `at`) et
-`settings.showStaleWarning`. Aucune requête n'est faite par station.
-
-**Acceptance criteria:**
-- [x] Rendu SSR de `StationListItem` avec la station de Burgos : « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la station fraîche n'a pas d'icône (S7)
-  verify: `node --test apps/web/scripts/test/render-age.test.mjs`
-- [x] Plus aucun appel `timeAgo(` dans `MapScreen.tsx` pour l'âge d'un prix
-  verify: `! grep -n "timeAgo(p.station" apps/web/src/screens/MapScreen.tsx`
-- [x] Types, lint et build propres (S9)
-  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-
-**Verification:**
-- [x] `node --test apps/web/scripts/test/render-age.test.mjs`
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-
-**Dependencies:** Task 4
-
-**Files likely touched:**
-- `apps/web/src/components/StationListItem.tsx`
-- `apps/web/src/screens/MapScreen.tsx`
-- `apps/web/scripts/test/render-age.test.mjs`
-
-**Estimated scope:** S
-
-## Task 6: Popover, carte de station et fiche : l'âge toujours, la source sur la fiche
-
-**Description:** `StationPopover` et `StationCard` remplacent `timeAgo(main.d)` et la logique
-`isStale` locale par `priceAgeView` + `PriceAgeText`. Dans `StationDetailScreen`, chaque carburant
-affiche son âge **en plus** de la variation hebdomadaire (C5). `PriceSourceLine` est ajoutée en tête
-du bloc des prix, avec le pays de `stationCountry(station.id)`, et **remplace** `StaleReading` sur la
-fiche. Règle d'A4 : un seul indicateur pays par vue. La carte et le popover gardent `StaleReading`
-et passent `countryShownElsewhere: true`.
-
-**Acceptance criteria:**
-- [x] Un seul indicateur pays par vue (S7 bis) : Burgos avec `countryShownElsewhere: true` → `warn = null` ; la fiche n'utilise plus `StaleReading`
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -q "StaleReading" apps/web/src/screens/StationDetailScreen.tsx && grep -q "countryShownElsewhere" apps/web/src/components/StationCard.tsx apps/web/src/components/StationPopover.tsx`
-- [x] La fiche affiche l'âge de chaque carburant même quand `delta ≠ 0` : la branche `delta !== null && delta !== 0 ? … : timeAgo` n'existe plus
-  verify: `! grep -n "timeAgo(fp.d)" apps/web/src/screens/StationDetailScreen.tsx && grep -q "PriceSourceLine" apps/web/src/screens/StationDetailScreen.tsx`
-- [x] Popover et carte : l'icône 72 h garde son comportement (`showStaleWarning`) ; l'alerte « non rafraîchi » n'en dépend pas (logique testée en T2)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -n "isStale(main.d)" apps/web/src/components/StationPopover.tsx apps/web/src/components/StationCard.tsx`
-- [x] Types, lint et build propres (S9)
-  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-
-**Verification:**
-- [x] `npm --prefix apps/web test`
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-
-**Dependencies:** Task 4
-
-**Files likely touched:**
-- `apps/web/src/components/StationPopover.tsx`
-- `apps/web/src/components/StationCard.tsx`
-- `apps/web/src/screens/StationDetailScreen.tsx`
-
-**Estimated scope:** M
-
-## Task 7: Bandeau et `StaleReading` : « non rafraîchis », avec l'âge
-
-**Description:** Nouveaux textes pour `stale.banner` et `stale.reading` : « Prix {pays} non
-rafraîchis : relevé du {date heure} ({âge}) ». On retire la mention « 48 h » de `stale.country`,
-dans les 4 langues. Le bandeau et `StaleReading` passent l'âge via `formatInstantAge`. La mécanique
-de masquage ne change pas.
-
-**Acceptance criteria:**
-- [x] Texte fr du bandeau pour Burgos : il nomme l'Espagne, la date et l'heure absolues, et « il y a 32 h » (S1)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] Aucune chaîne `stale.*` ne mentionne « 48 » ; mêmes placeholders dans les 4 langues (S8)
-  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [x] Types, lint et build propres (S9)
-  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-
-**Verification:**
-- [x] `node --test apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/freshness.test.mjs`
+- [ ] Types et lint : `(cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
-- `apps/web/src/components/StaleDataBanner.tsx`
-- `apps/web/src/components/StaleReading.tsx`
+- `apps/web/src/lib/stationHistory.ts`
+- `apps/web/src/components/StationHistoryChart.tsx`
 - `apps/web/src/i18n/messages.ts`
-- `apps/web/scripts/test/price-age.test.mjs`
+- `apps/web/scripts/test/station-history.test.mjs`, `apps/web/scripts/test/render-history.test.mjs`
+
+**Estimated scope:** M
+
+## Task 4: La fiche branchée, l'ancien graphique supprimé (R2)
+
+**Description:** Dans `StationDetailScreen.tsx`, construire la série par carburant avec
+`readingSeries(history[fuel], station.fuels[fuel])` ; afficher `StationHistoryChart` sous le titre
+`station.trend30d` ; remplacer `trendDelta` par `priceVariation` (libellé daté, icône `trending_flat`
+si stable), l'âge du prix restant affiché. Supprimer `sevenDayPoints`, `trendDelta`,
+`PriceTrendBars.tsx`, et les clés `station.trend7d` / `station.perWeek` des 4 langues.
+
+**Acceptance criteria:**
+- [ ] S5 : plus de `PriceTrendBars`, `sevenDayPoints`, `trendDelta` ni `time.today` dans la fiche
+  verify: `test ! -e apps/web/src/components/PriceTrendBars.tsx && ! grep -q -e sevenDayPoints -e trendDelta -e 'time\.today' apps/web/src/screens/StationDetailScreen.tsx`
+- [ ] S10 (partie retrait) : `station.trend7d` et `station.perWeek` absentes, aucune référence restante
+  verify: `! grep -rq -e "station.trend7d" -e "station.perWeek" apps/web/src`
+- [ ] Contrôle à l'œil dans `npm --prefix apps/web run dev` : fiche FR au relevé ancien (vide à droite, variation datée), fiche ES (point seul, « Un seul relevé sur 30 jours »)
+
+**Verification:**
+- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+
+**Dependencies:** Task 3
+
+**Files likely touched:**
+- `apps/web/src/screens/StationDetailScreen.tsx`
+- `apps/web/src/components/PriceTrendBars.tsx` (supprimé)
+- `apps/web/src/i18n/messages.ts`
 
 **Estimated scope:** S
 
-## Checkpoint B: site (après T4-T7)
-- [x] `npm --prefix apps/web test` vert
-- [x] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
-- [x] S1-S9 cochés
+## Checkpoint: graphique (après T2-T4)
+- [ ] S1 à S5 et S10 verts : `node --test apps/web/scripts/test/station-history.test.mjs apps/web/scripts/test/render-history.test.mjs`
+- [ ] Suite complète, types, lint : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
-## Task 8: Vérification finale S1-S11
+## Task 5: Plan de vue, échecs, épingles hors rayon et puce d'état (A6, A8-A10)
 
-**Description:** Lancer chaque commande S1-S11 de la spec et noter le résultat ici. Vérifier ensuite
-que le pipeline, les workflows et Android sont intacts. La revue visuelle reste à faire par la
-revue : `meta.json` local avec ES `stale` à J−32 h, liste, popover, fiche et bandeau, à 390 px et à
-1280 px.
+**Description:** Créer le module pur `src/lib/viewportStations.ts` : `viewportPlan(index, bounds)`
+(fichiers recoupés, `tooWide` au-delà de 12), `loadFiles(keys, fetchOne)` → `{ stations, failed }`
+(échec = erreur sans cache ; 404 ≠ échec), `viewportPins(...)` (stations des fichiers hors rayon,
+filtres carburant/marques/24 h, couleurs sur l'ensemble de la vue, distance depuis la position ou
+`null`), `mapStatus(...)` (priorité d'A10). Tests rouges d'abord, dont un sur le `dept-bbox.json` du
+dépôt.
 
 **Acceptance criteria:**
-- [x] Pipeline, workflows et Android intacts (S10)
-  verify: `git diff --quiet $(git merge-base main HEAD) -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs`
-- [x] Suite complète et tests du push verts (S11)
-  verify: `npm --prefix apps/web test && node --test .github/checks/`
-- [x] Types, lint et build propres (S9)
-  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [ ] S6 : vue de Bayonne → contient `64` ; vue sur Saint-Sébastien → contient `ES-20` ; France entière → `tooWide`
+  verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
+- [ ] S7 : `loadFiles` (succès, 404, erreur sans cache, erreur avec cache) ; `viewportPins` sans doublon avec le rayon, filtres appliqués, distance `null` sans position ; `mapStatus` dans l'ordre échec > chargement > `tooWide` > messages existants
+  verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
 
 **Verification:**
-- [x] Les commandes S1-S11 sont toutes lancées, et leur résultat est noté sous cette tâche
+- [ ] Types : `cd apps/web && npx tsc -b`
 
-**Résultats (23/12/2026, sur le commit de T7) :**
-- S1-S5, S7 bis, S8 : `price-age.test.mjs` + `freshness.test.mjs` → 42/42 verts. S6 : `source.test.mjs` → 10/10.
-  S7 : `render-age.test.mjs` → 9/9 (`PriceAgeText`, `PriceSourceLine`, `StationListItem` rendus en SSR par Vite,
-  sans dépendance ajoutée). Les 4 fichiers ensemble : 61/61.
-- S7 bis (grep) : `StaleReading` absent de `StationDetailScreen.tsx` ; `countryShownElsewhere` présent dans
-  `StationCard.tsx` et `StationPopover.tsx`.
-- S9 : `tsc -b` propre ; lint 0 erreur, 15 avertissements, tous dans des fichiers existants (dette notée dans
-  `eslint.config.js`), aucun dans le code de ce lot ; `vite build` OK.
-- S10 : diff vide contre la base réelle de la branche, `origin/main` = `a9d38d3`. **Écart :** la ref locale
-  `main` de ce dépôt est en retard (`d4869e1`, avant #53 et #54). `git merge-base main HEAD` renvoie donc ce
-  vieux commit, et la commande telle qu'écrite verrait les changements de #53/#54 (7 fichiers dans `.github` et
-  `scripts/lib`), pas ceux de ce lot. Avec `main` à jour, elle passe. La ref n'a pas été touchée (partagée avec les
-  autres worktrees).
-- S11 : `npm --prefix apps/web test` → 320/320 ; `node --test .github/checks/` → 12/12.
-- Reste à la revue : le contrôle visuel (390 px et 1280 px, `meta.json` local avec ES `stale` à J−32 h).
-
-**Dependencies:** Tasks 1-7
+**Dependencies:** None
 
 **Files likely touched:**
-- `tasks/todo.md`
+- `apps/web/src/lib/viewportStations.ts`
+- `apps/web/scripts/test/viewport-stations.test.mjs`
+
+**Estimated scope:** S
+
+## Task 6: Chargement qui rend compte de l'échec, hook de vue (A8, A9, R4)
+
+**Description:** Dans `data.ts`, exposer une lecture d'un fichier de stations qui distingue
+« absent » (404), « chargé » et « échec sans cache », **sans changer** le contrat de
+`fetchDepartment` pour ses appelants actuels. Créer `useViewportStations(bounds, enabled)` :
+`viewportPlan` puis `loadFiles`, délai de 350 ms après la dernière vue, numéro de séquence (réponse
+obsolète ignorée), épingles gardées pendant le chargement et en cas d'échec, `retry()`, rien quand
+`enabled` est faux (mode Bornes). Index indisponible → `error`.
+
+**Acceptance criteria:**
+- [ ] `fetchDepartment` garde son comportement (mêmes retours sur succès, 404, erreur avec/sans cache) — relu en revue, `data.ts` important React
+- [ ] Le hook ne fait aucune requête quand `enabled` est faux et ignore une réponse dont la séquence est dépassée (relu en revue ; prouvé par l'e2e de T8)
+- [ ] Suite, types et lint verts
+  verify: `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+
+**Verification:**
+- [ ] `npm --prefix apps/web test`
+
+**Dependencies:** Task 5
+
+**Files likely touched:**
+- `apps/web/src/lib/data.ts`
+- `apps/web/src/hooks/useViewportStations.ts`
+
+**Estimated scope:** S
+
+## Task 7: La carte se recharge au déplacement (R5, A6, A7, A10)
+
+**Description:** Dans `MapScreen.tsx` : `ViewportWatcher` (`useMapEvents` `moveend`/`zoomend` + vue
+initiale) qui alimente `useViewportStations` (mode Carburants seulement) ; épingles = rayon (R1,
+inchangé) ∪ `viewportPins`, mémoïsées sur la liste des fichiers et les filtres ; popover ouvrable sur
+une épingle hors rayon (distance `null` acceptée par `StationPopover` et `StationCard`) ; une seule
+puce d'état choisie par `mapStatus`, avec « Réessayer » ; `data-station-id` sur chaque épingle. Jamais
+de `setUserLocation` au déplacement. Clés `map.viewportTooWide`, `map.viewportError`, `map.retry`
+dans les 4 langues.
+
+**Acceptance criteria:**
+- [ ] Liste, « Moins cher » et « N km » inchangés (R1) ; `setUserLocation` n'est appelé ni dans `ViewportWatcher` ni dans le hook
+  verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/scripts/test/station-list.test.mjs && ! grep -q setUserLocation apps/web/src/hooks/useViewportStations.ts`
+- [ ] Contrôle à la main dans `npm --prefix apps/web run dev` : Bayonne → glisser vers l'Espagne → épingles ES ; dézoomer → « Zoomez pour afficher les stations » ; DevTools hors ligne → message d'échec puis « Réessayer »
+- [ ] Suite, types, lint, build verts
+  verify: `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+
+**Verification:**
+- [ ] S10 : `node --test apps/web/scripts/test/station-history.test.mjs` (contrôle des placeholders, étendu aux clés `map.*`)
+
+**Dependencies:** Task 6
+
+**Files likely touched:**
+- `apps/web/src/screens/MapScreen.tsx`
+- `apps/web/src/components/StationPopover.tsx`, `apps/web/src/components/StationCard.tsx`
+- `apps/web/src/i18n/messages.ts`
+
+**Estimated scope:** M
+
+## Task 8: Scénarios de bout en bout de la carte (S8)
+
+**Description:** Compléter `e2e/map-viewport.spec.ts` avec les scénarios 2 à 5 de la spec, dans les
+deux tailles : glisser Bayonne → Espagne (requête `departments/ES-*.json` + épingle d'un id lu dans
+`ES-20.json`) ; réponse ES retardée de 1,5 s (indicateur visible puis caché) ; échec réseau ES
+(message + « Réessayer », puis rétablissement → épingles) ; dézoom jusqu'à `tooWide` puis rezoom.
+Aucune attente fixe : `waitForRequest`, `expect(...).toBeVisible()`, `expect.poll`.
+
+**Acceptance criteria:**
+- [ ] S8 : les 5 scénarios passent en 1280×800 et 390×844, 3 fois de suite sans échec
+  verify: `npm --prefix apps/web run test:e2e -- --repeat-each=3`
+- [ ] Le scénario 2 échoue si l'on neutralise `ViewportWatcher` (preuve que le test teste ; vérifié une fois à la main, non commité)
+
+**Verification:**
+- [ ] `npm --prefix apps/web run test:e2e`
+
+**Dependencies:** Task 1, Task 7
+
+**Files likely touched:**
+- `apps/web/e2e/map-viewport.spec.ts`
+
+**Estimated scope:** S
+
+## Task 9: Vérification finale
+
+**Description:** Passer tous les critères S1 à S13 et la revue visuelle de la spec.
+
+**Acceptance criteria:**
+- [ ] S1-S7, S10 : tests unitaires et SSR du lot verts
+  verify: `node --test apps/web/scripts/test/station-history.test.mjs apps/web/scripts/test/render-history.test.mjs apps/web/scripts/test/viewport-stations.test.mjs`
+- [ ] S8 : scénarios de bout en bout verts
+  verify: `npm --prefix apps/web run test:e2e`
+- [ ] S9 : job `e2e` bloquant dans la CI
+  verify: `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml`
+- [ ] S11 : R1 et périmètre intacts
+  verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/src/components/PriceChart.tsx apps/web/src/screens/TrendsScreen.tsx apps/web/scripts/test/station-list.test.mjs apps/web/scripts/lib 'apps/web/scripts/*.mjs' .github/workflows/update-data.yml .github/workflows/update-ev.yml .github/workflows/deploy.yml apps/android`
+- [ ] S12 : types, lint et build propres
+  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [ ] S13 : suite complète et tests du push verts
+  verify: `npm --prefix apps/web test && node --test .github/checks/`
+- [ ] Revue visuelle à 390 px et 1280 px : fiche FR ancienne, fiche ES, puce d'état de la carte sans recouvrement
+
+**Dependencies:** Tasks 1-8
+
+**Files likely touched:** aucun (corrections éventuelles dans les fichiers des tâches précédentes)
 
 **Estimated scope:** XS
