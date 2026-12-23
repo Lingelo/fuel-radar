@@ -1,6 +1,7 @@
 import { FUEL_LABELS, type FuelType, type Station } from '../types';
 import { formatDistance } from '../lib/distance';
 import { formatPrice, formatPricePerLitre } from '../lib/format';
+import { stationCountry } from '../lib/freshness';
 import { usePriceAgeView } from '../hooks/usePriceAgeView';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
@@ -38,6 +39,9 @@ export function StationCard({
   const { t } = useI18n();
   const main = station.fuels[selectedFuel];
   const age = ageOf(station, main);
+  // Spain publishes no date per station: its reading is not an update by the station (as in detailHeaderView).
+  const dated =
+    stationCountry(station.id) === 'ES' ? t('source.snapshotLead', { when: age.sentence }) : t('time.updated', { time: age.sentence });
   const otherFuels = (Object.keys(station.fuels) as FuelType[]).filter((f) => f !== selectedFuel);
   const display = station.brand ?? t('station.fallbackName');
 
@@ -116,7 +120,7 @@ export function StationCard({
       <StaleReading station={station} className="mt-sm" />
       <div className="mt-md pt-sm border-t border-outline-variant flex justify-between items-center">
         <p className="text-body-sm text-on-surface-variant flex min-w-0">
-          {main ? <PriceAgeText view={{ ...age, label: t('time.updated', { time: age.sentence }) }} iconSize={14} wrap /> : '—'}
+          {main ? <PriceAgeText view={{ ...age, label: dated }} iconSize={14} wrap /> : '—'}
         </p>
         <div className="flex items-center gap-1">
           {onToggleFavorite && (

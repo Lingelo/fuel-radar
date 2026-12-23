@@ -211,6 +211,15 @@ test('liste : « €/L » sur le prix', async () => {
   assert.deepEqual(amounts(text), ['1,689 €/L']);
 });
 
+test('carte des favoris : « Mis à jour » au Portugal ; en Espagne « Prix relevés », la date du tarif n’étant pas publiée', async () => {
+  const { StationCard } = await load('/src/components/StationCard.tsx');
+  const card = (station) => withProviders(createElement(StationCard, { station, selectedFuel: 'Gazole', distanceKm: 1 }));
+  assert.match(await card(troisCarburants), /Mis à jour le 14 déc\./);
+  const es = await card({ ...troisCarburants, id: 100_000_001 });
+  assert.match(es, /Prix relevés le 14 déc\./);
+  assert.doesNotMatch(es, /Mis à jour/);
+});
+
 test('carte des favoris : « €/L » sur chaque prix, l’écart reste en « € »', async () => {
   const { StationCard } = await load('/src/components/StationCard.tsx');
   const text = await withProviders(createElement(StationCard, { station: troisCarburants, selectedFuel: 'Gazole', distanceKm: 1, savings: -0.05 }));

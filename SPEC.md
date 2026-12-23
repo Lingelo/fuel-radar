@@ -308,6 +308,9 @@ espagnol, une ligne de liste espagnole, l'en-tête d'une fiche portugaise ancien
   instant. Quand le jour de la station et celui du fichier diffèrent, les deux dates sont écrites.
 - **B5 — Largeur à 390 px** : dans la liste, la ligne de prix est resserrée et passe à la ligne au lieu de
   couper « 24h/24 » ; dans les favoris, la date du relevé passe à la ligne et « /L » est en petit.
+- **B6 — Favoris espagnols : « Prix relevés à 13:00 » et non « Mis à jour à 13:00 »**. L'heure est celle du
+  relevé national (C2) : la carte des favoris ne doit pas dire le contraire de la fiche (A4). La France et le
+  Portugal, qui publient une date par tarif, gardent « Mis à jour ».
 
 ## Questions ouvertes
 

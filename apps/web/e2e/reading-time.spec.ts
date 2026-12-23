@@ -129,7 +129,7 @@ test('5. favoris : la date du tarif et sa durée sont entières', async ({ page 
     await rowOf(id).getByRole('button', { name: 'Ajouter aux favoris' }).click();
   }
   await page.getByRole('button', { name: 'Favoris', exact: true }).filter({ visible: true }).first().click();
-  for (const text of ['Mis à jour à 13:00 · il y a 2 h', 'Mis à jour le 5 juil. · il y a 9 j']) {
+  for (const text of ['Prix relevés à 13:00 · il y a 2 h', 'Mis à jour le 5 juil. · il y a 9 j']) {
     const label = page.getByText(text, { exact: true });
     await expectWhole(label, page.locator('article').filter({ has: label }));
   }
