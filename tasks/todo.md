@@ -135,13 +135,13 @@ filtres carburant/marques/24 h, couleurs sur l'ensemble de la vue, distance depu
 fichier, ou `null`). Tests rouges d'abord, dont un sur le `dept-bbox.json` du dépôt.
 
 **Acceptance criteria:**
-- [ ] S6 : vue de Bayonne → contient `64` ; vue sur Saint-Sébastien → contient `ES-20` ; France entière → `tooWide`
+- [x] S6 : vue de Bayonne → contient `64` ; vue sur Saint-Sébastien → contient `ES-20` ; France entière → `tooWide`
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] S7 : `loadFiles` (succès, 404, erreur sans cache, erreur avec cache) ; `viewportPins` sans doublon avec le rayon, filtres appliqués, distance `null` sans position ; `mapStatus` dans l'ordre échec > chargement > bienvenue sans position > `tooWide` > messages existants ; `findLoadedStation` trouve une station ES et sa clé, `null` si absente
+- [x] S7 : `loadFiles` (succès, 404, erreur sans cache, erreur avec cache) ; `viewportPins` sans doublon avec le rayon, filtres appliqués, distance `null` sans position ; `mapStatus` dans l'ordre échec > chargement > bienvenue sans position > `tooWide` > messages existants ; `findLoadedStation` trouve une station ES et sa clé, `null` si absente
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
 
 **Verification:**
-- [ ] Types : `cd apps/web && npx tsc -b`
+- [x] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None
 
