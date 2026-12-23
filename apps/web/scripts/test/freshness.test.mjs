@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // TS module with type-only imports, loaded through Node's type stripping.
 import {
+  COUNTRY_LATE_STALE_MS,
   COUNTRY_STALE_MS,
   ES_ID_OFFSET,
   PT_ID_OFFSET,
@@ -9,6 +10,7 @@ import {
   countryRows,
   formatReading,
   isBannerVisible,
+  isCountryLate,
   isCountryStale,
   stationCountry,
   stationReading,
@@ -148,4 +150,45 @@ test('formatReading : date et heure locales, fuseau explicite ; valeur illisible
   assert.equal(formatReading('2026-12-21T01:30:00Z', 'en-GB', 'Europe/Lisbon'), '21/12/2026, 01:30');
   assert.equal(formatReading('hier', 'fr-FR', 'Europe/Paris'), '—');
   assert.equal(formatReading(null, 'fr-FR', 'Europe/Paris'), '—');
+});
+
+// ─── isCountryLate : « non rafraîchi » dès 6 h de panne prouvée (lot âge et source, A1, S3) ──
+
+const M = 60_000;
+
+test('isCountryLate : seuil de 6 h, trois fois la cadence du robot', () => {
+  assert.equal(COUNTRY_LATE_STALE_MS, 6 * H);
+});
+
+test('isCountryLate : stale à 5 h 59 non, 6 h pile non, 6 h 01 oui', () => {
+  assert.equal(isCountryLate(meta({ ES: country(ago(6 * H - M), 'stale') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: country(ago(6 * H), 'stale') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: country(ago(6 * H + M), 'stale') }), 'ES', NOW), true);
+});
+
+test('isCountryLate : ok à 47 h non, 48 h 01 oui (filet si le robot s’arrête)', () => {
+  assert.equal(isCountryLate(meta({ ES: country(ago(47 * H), 'ok') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: country(ago(48 * H + M), 'ok') }), 'ES', NOW), true);
+});
+
+test('isCountryLate : unknown ou statut absent à 30 h → pas de preuve, pas d’indicateur', () => {
+  assert.equal(isCountryLate(meta({ ES: country(ago(30 * H), 'unknown') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: { lastUpdate: ago(30 * H), stations: 1 } }), 'ES', NOW), false);
+});
+
+test('isCountryLate : date absente, illisible ou future → faux, même en stale', () => {
+  assert.equal(isCountryLate(meta({ ES: country(null, 'stale') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: { stations: 1, status: 'stale' } }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: country('hier', 'stale') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(meta({ ES: country(new Date(NOW + 72 * H).toISOString(), 'stale') }), 'ES', NOW), false);
+  assert.equal(isCountryLate(null, 'ES', NOW), false);
+});
+
+test('Burgos (D1) : ES stale à 32 h → staleCountries contient ES, stationReading donne le relevé ES', () => {
+  const m = meta({ FR: country(ago(1 * H)), ES: country(ago(32 * H), 'stale'), PT: country(ago(2 * H)) });
+  assert.equal(isCountryStale(m, 'ES', NOW), false, 'le seuil de 48 h, lui, ne bouge pas');
+  assert.deepEqual(staleCountries(m, NOW), [{ country: 'ES', lastUpdate: ago(32 * H) }]);
+  assert.deepEqual(stationReading(m, 100_009_001, NOW), { country: 'ES', lastUpdate: ago(32 * H) });
+  assert.equal(stationReading(m, 200_000_001, NOW), null);
+  assert.deepEqual(countryRows(m, NOW).map((r) => r.stale), [false, false, false], 'Réglages : icône rouge toujours à 48 h');
 });

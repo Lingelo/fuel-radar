@@ -10,16 +10,16 @@ le relevé a plus de 48 h. `staleCountries` et `stationReading` passent sur `isC
 `isCountryStale`, `countryRows` et leurs tests ne changent pas.
 
 **Acceptance criteria:**
-- [ ] `stale` à 5 h 59 → faux ; à 6 h 01 → vrai ; `ok` à 47 h → faux ; à 48 h 01 → vrai ; `unknown` ou statut absent à 30 h → faux ; date absente, illisible ou future → faux (S3)
+- [x] `stale` à 5 h 59 → faux ; à 6 h 01 → vrai ; `ok` à 47 h → faux ; à 48 h 01 → vrai ; `unknown` ou statut absent à 30 h → faux ; date absente, illisible ou future → faux (S3)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `staleCountries` contient ES pour ES `stale` à 32 h (cas Burgos) ; `stationReading` renvoie le relevé ES pour une station ES
+- [x] `staleCountries` contient ES pour ES `stale` à 32 h (cas Burgos) ; `stationReading` renvoie le relevé ES pour une station ES
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] Les tests existants de `freshness.test.mjs` passent sans aucune modification de leurs assertions
+- [x] Les tests existants de `freshness.test.mjs` passent sans aucune modification de leurs assertions
   verify: `git diff $(git merge-base main HEAD) -- apps/web/scripts/test/freshness.test.mjs | grep -c '^-[^-]' | grep -qx 0`
 
 **Verification:**
-- [ ] Test rouge d'abord, puis vert : `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] Types : `cd apps/web && npx tsc -b`
+- [x] Test rouge d'abord, puis vert : `node --test apps/web/scripts/test/freshness.test.mjs`
+- [x] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None
 
