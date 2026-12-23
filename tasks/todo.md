@@ -118,16 +118,16 @@ puis `renderToString` avec les fixtures de T2. **Si le harnais demande une nouve
 arrêter, le noter dans `tasks/todo.md`, et appliquer le repli d'A7.**
 
 **Acceptance criteria:**
-- [ ] `PriceAgeText` (Burgos) contient « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la PT du jour n'a pas d'icône (S7)
+- [x] `PriceAgeText` (Burgos) contient « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la PT du jour n'a pas d'icône (S7)
   verify: `node --test apps/web/scripts/test/render-age.test.mjs`
-- [ ] `PriceSourceLine` : ES `stale` → « MITECO », `energia.serviciosmin.gob.es` et « il y a 32 h » ; PT → « DGEG » ; `preciosgasolina.es` → « source non officielle » (S7)
+- [x] `PriceSourceLine` : ES `stale` → « MITECO », `energia.serviciosmin.gob.es` et « il y a 32 h » ; PT → « DGEG » ; `preciosgasolina.es` → « source non officielle » (S7)
   verify: `node --test apps/web/scripts/test/render-age.test.mjs`
-- [ ] Aucune dépendance ajoutée
+- [x] Aucune dépendance ajoutée
   verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/package.json apps/web/package-lock.json`
 
 **Verification:**
-- [ ] `node --test apps/web/scripts/test/render-age.test.mjs`
-- [ ] Le test ferme le serveur Vite : la suite complète se termine sans pendre (`npm --prefix apps/web test`)
+- [x] `node --test apps/web/scripts/test/render-age.test.mjs`
+- [x] Le test ferme le serveur Vite : la suite complète se termine sans pendre (`npm --prefix apps/web test`)
 
 **Dependencies:** Tasks 2, 3
 

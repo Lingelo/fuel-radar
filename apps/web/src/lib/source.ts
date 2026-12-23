@@ -11,6 +11,8 @@
 import type { CountryCode, MetaData } from '../types';
 import type { MessageKey } from '../i18n/messages.ts';
 import { format } from '../i18n/format.ts';
+import { formatReading, isCountryLate } from './freshness.ts';
+import { formatInstantAge, translator } from './priceAge.ts';
 
 export type SourceNameKey = 'source.name.FR' | 'source.name.ES' | 'source.name.PT';
 
@@ -66,4 +68,40 @@ export function sourceText(source: PriceSource, messages: Record<MessageKey, str
   if (source.host && source.host !== name) text += ` · ${source.host}`;
   if (!source.official) text += ` (${messages['source.unofficial']})`;
   return text;
+}
+
+/** What PriceSourceLine shows (R5 bis: every string already translated). */
+export interface SourceLineView {
+  source: string;
+  /** « relevé du 21/12/2026 13:00 (il y a 32 h) »; null without a readable country reading or clock. */
+  reading: string | null;
+  /** The country is not refreshed (isCountryLate): the detail screen's only country indicator (A4). */
+  late: boolean;
+  reason: string | null;
+}
+
+/**
+ * The detail screen's source line: who publishes the prices, and when the
+ * country was last read. `now` is useMeta's `at`; 0 or less → no age.
+ */
+export function sourceLineView(
+  meta: MetaData | null | undefined,
+  country: CountryCode,
+  now: number,
+  messages: Record<MessageKey, string>,
+  localeTag: string,
+  timeZone?: string,
+): SourceLineView {
+  const iso = meta?.countries?.[country]?.lastUpdate ?? null;
+  const t = Date.parse(iso ?? '');
+  const clock = now > 0;
+  const reading =
+    clock && Number.isFinite(t)
+      ? format(messages['source.reading'], {
+          date: formatReading(iso, localeTag, timeZone),
+          ago: formatInstantAge(now - t, t, translator(messages), localeTag, timeZone),
+        })
+      : null;
+  const late = clock && isCountryLate(meta, country, now);
+  return { source: sourceText(sourceOf(meta, country), messages), reading, late, reason: late ? messages['stale.country'] : null };
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // TS modules with type-only imports, loaded through Node's type stripping.
-import { sourceName, sourceOf, sourceText } from '../../src/lib/source.ts';
+import { sourceLineView, sourceName, sourceOf, sourceText } from '../../src/lib/source.ts';
 import { MESSAGES } from '../../src/i18n/messages.ts';
 
 const fr = MESSAGES.fr;
@@ -70,7 +70,34 @@ test('sourceText : « Source : organisme · hôte », mention non officielle, sa
 
 // ─── i18n (S8) ──────────────────────────────────────────
 
-const NEW_KEYS = { 'source.label': ['name'], 'source.unofficial': [], 'source.name.FR': [], 'source.name.ES': [], 'source.name.PT': [] };
+// ─── Ligne Source de la fiche ───────────────────────────
+
+const NOW = Date.parse('2026-12-22T20:00:00Z');
+const H = 3600_000;
+const TZ = 'Europe/Paris';
+
+test('sourceLineView : ES stale à 32 h → MITECO, hôte, relevé et âge exacts, alerte pays avec raison', () => {
+  const m = { lastUpdate: 'x', countries: { ES: { lastUpdate: new Date(NOW - 32 * H).toISOString(), stations: 1, status: 'stale', feed: { id: 'energia.serviciosmin.gob.es', official: true } } } };
+  assert.deepEqual(sourceLineView(m, 'ES', NOW, fr, 'fr-FR', TZ), {
+    source: 'Source : Ministère espagnol de la Transition écologique (MITECO) · energia.serviciosmin.gob.es',
+    reading: 'relevé du 21/12/2026 13:00 (il y a 32 h)',
+    late: true,
+    reason: fr['stale.country'],
+  });
+});
+
+test('sourceLineView : PT à jour → DGEG, pas d’alerte ; meta nul ou horloge à 0 → pas de relevé ni d’alerte', () => {
+  const m = { lastUpdate: 'x', countries: { PT: { lastUpdate: new Date(NOW - 1 * H).toISOString(), stations: 1, status: 'ok', feed: { id: 'precoscombustiveis.dgeg.gov.pt', official: true } } } };
+  const pt = sourceLineView(m, 'PT', NOW, fr, 'fr-FR', TZ);
+  assert.ok(pt.source.includes('DGEG'));
+  assert.equal(pt.reading, 'relevé du 22/12/2026 20:00 (il y a 1 h)');
+  assert.equal(pt.late, false);
+  assert.equal(pt.reason, null);
+  assert.deepEqual(sourceLineView(null, 'FR', NOW, fr, 'fr-FR', TZ), { source: 'Source : prix-carburants.gouv.fr', reading: null, late: false, reason: null });
+  assert.equal(sourceLineView(m, 'PT', 0, fr, 'fr-FR', TZ).reading, null);
+});
+
+const NEW_KEYS = { 'source.reading': ['ago', 'date'], 'source.label': ['name'], 'source.unofficial': [], 'source.name.FR': [], 'source.name.ES': [], 'source.name.PT': [] };
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
 test('i18n : chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes paramètres', () => {
