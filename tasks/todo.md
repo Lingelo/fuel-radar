@@ -205,13 +205,13 @@ et la rangée défilante des autres carburants ne sont pas concernés). Installe
 message d'erreur exact, sans cocher.
 
 **Acceptance criteria:**
-- [ ] S9 : scénarios bulle, fiche portugaise et borne verts en 1280×800 et 390×844, 3 fois de suite
+- [x] S9 : scénarios bulle, fiche portugaise et borne verts en 1280×800 et 390×844, 3 fois de suite
   verify: `npm --prefix apps/web run test:e2e -- reading-time --repeat-each=3`
-- [ ] Les scénarios de la carte restent verts
+- [x] Les scénarios de la carte restent verts
   verify: `npm --prefix apps/web run test:e2e`
 
 **Verification:**
-- [ ] Navigateur : `npm --prefix apps/web run test:e2e:install`
+- [x] Navigateur : `npm --prefix apps/web run test:e2e:install`
 
 **Dependencies:** Tasks 2, 7
 

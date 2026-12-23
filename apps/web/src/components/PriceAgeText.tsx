@@ -7,6 +7,8 @@ interface Props {
   iconSize?: number;
   /** Icon shown when there is no alert (e.g. 'schedule' in the popover chip). */
   icon?: string;
+  /** Wraps instead of cutting the end, where the row can grow. */
+  wrap?: boolean;
 }
 
 /**
@@ -15,7 +17,7 @@ interface Props {
  * color and the reason for screen readers. No i18n here: every string comes
  * translated in `view`, so the component renders without a provider (SSR test).
  */
-export function PriceAgeText({ view, className = '', iconSize = 13, icon }: Props) {
+export function PriceAgeText({ view, className = '', iconSize = 13, icon, wrap = false }: Props) {
   const iconName = view.warn ? 'warning' : icon;
   return (
     <span
@@ -28,7 +30,7 @@ export function PriceAgeText({ view, className = '', iconSize = 13, icon }: Prop
           <Icon name={iconName} size={iconSize} filled={view.warn !== null} />
         </span>
       )}
-      <span className="min-w-0 truncate">{view.label}</span>
+      <span className={wrap ? 'min-w-0' : 'min-w-0 truncate'}>{view.label}</span>
       {view.reason && <span className="sr-only"> — {view.reason}</span>}
     </span>
   );

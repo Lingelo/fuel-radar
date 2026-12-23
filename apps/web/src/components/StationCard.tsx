@@ -103,7 +103,8 @@ export function StationCard({
               style={{ color: priceColor ?? (isCheapest ? 'var(--color-primary)' : 'var(--color-on-surface)') }}
             >
               {formatPrice(main.p)}
-              <span className="text-headline-md font-semibold ml-0.5">€/L</span>
+              {/* Small: a wider unit would cut the station's name on a phone. */}
+              <span className="text-body-sm font-semibold tracking-normal ml-0.5">€/L</span>
             </div>
           ) : (
             <div className="text-body-sm text-on-surface-variant mt-1">
@@ -115,7 +116,7 @@ export function StationCard({
       <StaleReading station={station} className="mt-sm" />
       <div className="mt-md pt-sm border-t border-outline-variant flex justify-between items-center">
         <p className="text-body-sm text-on-surface-variant flex min-w-0">
-          {main ? <PriceAgeText view={{ ...age, label: t('time.updated', { time: age.sentence }) }} iconSize={14} /> : '—'}
+          {main ? <PriceAgeText view={{ ...age, label: t('time.updated', { time: age.sentence }) }} iconSize={14} wrap /> : '—'}
         </p>
         <div className="flex items-center gap-1">
           {onToggleFavorite && (
