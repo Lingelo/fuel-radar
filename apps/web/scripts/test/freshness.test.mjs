@@ -103,6 +103,35 @@ test('bannerDismissKey : même liste → même clé ; liste vide → clé vide ;
   assert.notEqual(bannerDismissKey([es]), bannerDismissKey([{ ...es, lastUpdate: '2026-12-22T01:00:00.000Z' }]), 'nouvelle panne après une reprise');
 });
 
+// ─── i18n (R5, S9) ──────────────────────────────────────
+
+const NEW_KEYS = { 'stale.banner': ['country', 'date'], 'stale.country': [], 'stale.reading': ['country', 'date'], 'stale.dismiss': [], 'settings.reading': ['ago', 'date'] };
+const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+test('i18n : chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes paramètres', async () => {
+  const { MESSAGES } = await import('../../src/i18n/messages.ts');
+  assert.deepEqual(Object.keys(MESSAGES).sort(), ['en', 'es', 'fr', 'pt']);
+  for (const [key, params] of Object.entries(NEW_KEYS)) {
+    for (const [locale, messages] of Object.entries(MESSAGES)) {
+      const text = messages[key];
+      assert.equal(typeof text, 'string', `${locale} : ${key} manquante`);
+      assert.ok(text.trim().length > 0, `${locale} : ${key} vide`);
+      assert.ok(!text.includes('|'), `${locale} : ${key} contient « | » (séparateur de pluriel)`);
+      assert.deepEqual(placeholders(text), params, `${locale} : ${key} paramètres`);
+    }
+  }
+});
+
+test('i18n : les libellés à 72 h par station ne changent pas', async () => {
+  const { MESSAGES } = await import('../../src/i18n/messages.ts');
+  assert.equal(MESSAGES.fr['station.staleTitle'], 'Donnée non rafraîchie depuis plus de 72 h');
+  assert.equal(MESSAGES.es['station.staleTitle'], 'Dato sin actualizar desde hace más de 72 h');
+  assert.equal(MESSAGES.pt['station.staleTitle'], 'Dados não atualizados há mais de 72 h');
+  assert.equal(MESSAGES.en['station.staleTitle'], 'Data not refreshed for over 72 h');
+  assert.equal(MESSAGES.fr['settings.staleWarn'], 'Avertir si données > 72 h');
+  assert.equal(MESSAGES.en['settings.staleWarn'], 'Warn if data > 72 h');
+});
+
 test('formatReading : date et heure locales, fuseau explicite ; valeur illisible → tiret', () => {
   assert.equal(formatReading('2026-12-21T01:30:00Z', 'fr-FR', 'Europe/Paris'), '21/12/2026 02:30');
   assert.equal(formatReading('2026-12-21T01:30:00Z', 'en-GB', 'Europe/Lisbon'), '21/12/2026, 01:30');

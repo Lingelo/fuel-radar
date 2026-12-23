@@ -1,48 +1,33 @@
 import { useEffect, useState } from 'react';
 import { useSettings } from '../state/SettingsContext';
 import { useFilters } from '../state/FiltersContext';
-import { fetchMeta, timeAgo } from '../lib/data';
+import { timeAgo } from '../lib/data';
+import { countryRows, formatReading } from '../lib/freshness';
 import { getBrowserLocation, reverseGeocode } from '../lib/geocode';
-import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
+import { useMeta } from '../hooks/useMeta';
 import { useGeolocationPermission } from '../hooks/useGeolocationPermission';
 import { useI18n, LOCALES } from '../i18n';
 import { Icon } from '../components/Icon';
 import { InstallButton } from '../components/InstallButton';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { donateUrl } from '../lib/donate';
-import type { CountryCode, MetaData } from '../types';
 
 const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
 
 export function SettingsScreen() {
   const s = useSettings();
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale, setLocale, localeTag } = useI18n();
   const f = useFilters();
-  const foregroundVersion = useForegroundRefresh();
   const permission = useGeolocationPermission();
-  const [meta, setMeta] = useState<MetaData | null>(null);
+  // Shared copy of meta.json, re-read on mount and on every foreground return.
+  const { meta, at } = useMeta();
   const [refreshing, setRefreshing] = useState(false);
 
-  // Re-fetch meta every mount + every time the app returns to foreground.
-  // useForegroundRefresh() also calls invalidateStations() which resets
-  // the in-memory metaPromise, so this fetch goes back to the network.
-  useEffect(() => {
-    let cancelled = false;
-    fetchMeta().then((m) => {
-      if (!cancelled && m) setMeta(m);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [foregroundVersion]);
-
   const lastUpdate = meta?.lastUpdate ?? null;
-  // Per-country detail only when a country lags behind: lastUpdate is the
-  // oldest of the three, so a single source outage would otherwise make the
-  // whole app look stale without saying which country is concerned.
-  const lagging = (Object.keys(COUNTRY_KEYS) as CountryCode[]).filter(
-    (c) => meta?.countries?.[c] && meta.countries[c]!.status !== 'ok',
-  );
+  // Always the three countries with their own reading: lastUpdate is the
+  // oldest of the three, so it alone cannot say which country lags.
+  const rows = countryRows(meta, at);
+  const lagging = rows.some((r) => r.stale || (meta?.countries?.[r.country] && meta.countries[r.country]!.status !== 'ok'));
 
   const refreshLocation = async () => {
     setRefreshing(true);
@@ -255,24 +240,30 @@ export function SettingsScreen() {
               {lastUpdate ? timeAgo(lastUpdate) : '—'}
             </span>
           </div>
-          {lagging.length > 0 && (
-            <div className="px-2 pt-1 space-y-1" role="status">
-              {(Object.keys(COUNTRY_KEYS) as CountryCode[]).map((c) => {
-                const cm = meta?.countries?.[c];
-                if (!cm) return null;
-                return (
-                  <div key={c} className="flex items-center justify-between text-body-sm">
-                    <span className="text-on-surface flex items-center gap-1">
-                      {cm.status !== 'ok' && <Icon name="warning" size={16} />}
-                      {t(COUNTRY_KEYS[c])}
-                    </span>
-                    <span className="text-on-surface-variant">{cm.lastUpdate ? timeAgo(cm.lastUpdate) : '—'}</span>
-                  </div>
-                );
-              })}
-              <p className="text-body-sm text-on-surface-variant">{t('settings.countryLagging')}</p>
-            </div>
-          )}
+          <div className="px-2 pt-1 space-y-1" role="status">
+            {rows.map((r) => {
+              const notUpdated = meta?.countries?.[r.country]?.status !== undefined && meta.countries[r.country]!.status !== 'ok';
+              return (
+                <div key={r.country} className="flex items-center justify-between gap-2 text-body-sm">
+                  <span className="text-on-surface flex items-center gap-1">
+                    {r.stale ? (
+                      <span className="text-error inline-flex" title={t('stale.country')}>
+                        <Icon name="warning" size={16} filled />
+                        <span className="sr-only">{t('stale.country')}</span>
+                      </span>
+                    ) : notUpdated ? (
+                      <Icon name="warning" size={16} />
+                    ) : null}
+                    {t(COUNTRY_KEYS[r.country])}
+                  </span>
+                  <span className={r.stale ? 'text-error text-right' : 'text-on-surface-variant text-right'}>
+                    {r.lastUpdate ? t('settings.reading', { date: formatReading(r.lastUpdate, localeTag), ago: timeAgo(r.lastUpdate) }) : '—'}
+                  </span>
+                </div>
+              );
+            })}
+            {lagging && <p className="text-body-sm text-on-surface-variant">{t('settings.countryLagging')}</p>}
+          </div>
           <p className="text-body-sm text-on-surface-variant px-2 pt-1">
             {t('settings.sources')}
           </p>

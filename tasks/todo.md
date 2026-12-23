@@ -187,16 +187,16 @@ date et l'heure du relevé, `timeAgo` et une icône si le pays est ancien (R4). 
 `useMeta()`, partagé, rafraîchi au retour au premier plan.
 
 **Acceptance criteria:**
-- [ ] Chaque nouvelle clé existe dans les 4 langues ; les libellés à 72 h existants ne changent pas (S9)
+- [x] Chaque nouvelle clé existe dans les 4 langues ; les libellés à 72 h existants ne changent pas (S9)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] Réglages : les 3 pays toujours visibles ; un pays sans date affiche « — », sans icône (rendu de `countryRows`, testé en T5)
+- [x] Réglages : les 3 pays toujours visibles ; un pays sans date affiche « — », sans icône (rendu de `countryRows`, testé en T5)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint`
-- [ ] `settings.countryLagging` affiché seulement si un pays est ancien ou non `ok`
+- [x] `settings.countryLagging` affiché seulement si un pays est ancien ou non `ok`
   verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint`
 
 **Verification:**
-- [ ] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
+- [x] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 5
 
