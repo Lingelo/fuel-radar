@@ -175,18 +175,18 @@ fiche. Règle d'A4 : un seul indicateur pays par vue. La carte et le popover gar
 et passent `countryShownElsewhere: true`.
 
 **Acceptance criteria:**
-- [ ] Un seul indicateur pays par vue (S7 bis) : Burgos avec `countryShownElsewhere: true` → `warn = null` ; la fiche n'utilise plus `StaleReading`
+- [x] Un seul indicateur pays par vue (S7 bis) : Burgos avec `countryShownElsewhere: true` → `warn = null` ; la fiche n'utilise plus `StaleReading`
   verify: `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -q "StaleReading" apps/web/src/screens/StationDetailScreen.tsx && grep -q "countryShownElsewhere" apps/web/src/components/StationCard.tsx apps/web/src/components/StationPopover.tsx`
-- [ ] La fiche affiche l'âge de chaque carburant même quand `delta ≠ 0` : la branche `delta !== null && delta !== 0 ? … : timeAgo` n'existe plus
+- [x] La fiche affiche l'âge de chaque carburant même quand `delta ≠ 0` : la branche `delta !== null && delta !== 0 ? … : timeAgo` n'existe plus
   verify: `! grep -n "timeAgo(fp.d)" apps/web/src/screens/StationDetailScreen.tsx && grep -q "PriceSourceLine" apps/web/src/screens/StationDetailScreen.tsx`
-- [ ] Popover et carte : l'icône 72 h garde son comportement (`showStaleWarning`) ; l'alerte « non rafraîchi » n'en dépend pas (logique testée en T2)
+- [x] Popover et carte : l'icône 72 h garde son comportement (`showStaleWarning`) ; l'alerte « non rafraîchi » n'en dépend pas (logique testée en T2)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -n "isStale(main.d)" apps/web/src/components/StationPopover.tsx apps/web/src/components/StationCard.tsx`
-- [ ] Types, lint et build propres (S9)
+- [x] Types, lint et build propres (S9)
   verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `npm --prefix apps/web test`
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Dependencies:** Task 4
 

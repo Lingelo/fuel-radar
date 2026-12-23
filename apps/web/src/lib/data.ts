@@ -130,13 +130,6 @@ export async function fetchCountriesHistory(): Promise<CountriesHistory | null> 
   return countriesPromise;
 }
 
-/** Returns true if a fuel price's last update is older than thresholdHours. */
-export function isStale(updateDate: string, thresholdHours = 72): boolean {
-  const t = new Date(updateDate).getTime();
-  if (Number.isNaN(t)) return false;
-  return Date.now() - t > thresholdHours * 60 * 60 * 1000;
-}
-
 /** Fetch per-station price history for a whole department. Returns {} if missing or non-JSON. */
 export async function fetchDeptHistory(dept: string): Promise<StationHistoryData> {
   const hit = historyCache.get(dept);

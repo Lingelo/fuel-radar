@@ -25,7 +25,7 @@ export function useFreshnessClock(): { meta: MetaData | null; now: number } {
  * the view already carries the country indicator (StaleReading,
  * PriceSourceLine), so the price only warns about its own age.
  */
-export function usePriceAgeView(countryShownElsewhere: boolean): (stationId: number, fuelPrice: FuelPrice | null | undefined) => PriceAgeView {
+export function usePriceAgeView({ countryShownElsewhere }: { countryShownElsewhere: boolean }): (stationId: number, fuelPrice: FuelPrice | null | undefined) => PriceAgeView {
   const { meta, now } = useFreshnessClock();
   const { showStaleWarning } = useSettings();
   const { locale, localeTag } = useI18n();

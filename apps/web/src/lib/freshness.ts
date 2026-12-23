@@ -7,7 +7,7 @@
  * station's `d`: in France that is when the station itself last entered its
  * price, and about half of the French prices are older than 48 h without any
  * outage (measured 23/12/2026) — that per-station signal stays the 72 h icon
- * (isStale in data.ts, setting showStaleWarning).
+ * (priceAge's `old` in lib/priceAge.ts, setting showStaleWarning).
  *
  * Never warn without proof: a missing, unreadable or future date, or a
  * country absent from meta.json, means no indicator.

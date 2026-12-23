@@ -19,7 +19,7 @@ import { format, type Params } from '../i18n/format.ts';
 import { calendarDaysAgo, isDateOnly, localDay } from './dayLabel.ts';
 import { formatReading, isCountryLate, stationCountry } from './freshness.ts';
 
-/** Same threshold as the per-station 72 h icon (isStale in data.ts, setting showStaleWarning). */
+/** The per-price 72 h alert (setting showStaleWarning); replaces isStale, formerly in data.ts. */
 export const PRICE_OLD_MS = 72 * 3600_000;
 /** Up to this age an instant reads in hours (« il y a 32 h »), not in rounded days. */
 export const HOURS_LABEL_MAX_MS = 48 * 3600_000;
@@ -93,7 +93,7 @@ export function priceAge(stationId: number, fuelPrice: FuelPrice | null | undefi
   if (isDateOnly(d)) {
     const instant = country === 'ES' ? spanishInstant(meta, d) : null;
     if (instant !== null) return withInstant(base, instant, now);
-    const ageMs = now - Date.parse(d); // midnight UTC, as isStale has always done
+    const ageMs = now - Date.parse(d); // from midnight UTC, the 72 h rule the app has always applied
     if (!Number.isFinite(ageMs)) return base;
     return { ...base, ageMs, daysAgo: calendarDaysAgo(d, new Date(now)), old: ageMs > PRICE_OLD_MS };
   }

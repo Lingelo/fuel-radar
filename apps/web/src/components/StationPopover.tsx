@@ -1,13 +1,13 @@
 import type { FuelType, Station } from '../types';
 import { FUEL_LABELS, FUEL_TYPES } from '../types';
 import { formatDistance } from '../lib/distance';
-import { isStale, timeAgo } from '../lib/data';
 import { formatPrice } from '../lib/format';
 import { fuelPriceColor } from '../lib/stationList';
-import { useSettings } from '../state/SettingsContext';
+import { usePriceAgeView } from '../hooks/usePriceAgeView';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
 import { Icon } from './Icon';
+import { PriceAgeText } from './PriceAgeText';
 import { StaleReading } from './StaleReading';
 
 interface Props {
@@ -41,7 +41,8 @@ export function StationPopover({
   onRoute,
   onClose,
 }: Props) {
-  const settings = useSettings();
+  // The popover mounts StaleReading, its one country indicator (SPEC A4).
+  const ageOf = usePriceAgeView({ countryShownElsewhere: true });
   const { t } = useI18n();
 
   const fuels = FUEL_TYPES.filter((f) => station.fuels[f]);
@@ -51,7 +52,9 @@ export function StationPopover({
   // Against the same fuel around (the list's prices); never against the
   // station's other fuels — neutral without references (SPEC R5).
   const mainColor = main ? fuelPriceColor(main.p, referencePrices ?? []) ?? undefined : undefined;
-  const stale = settings.showStaleWarning && main ? isStale(main.d) : false;
+  // StaleReading below carries the country indicator: the chip only warns about the price's own age (SPEC A4).
+  const age = ageOf(station.id, main);
+  const stale = age.warn !== null;
 
   const chipClass =
     'inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant text-[12px] font-semibold text-on-surface-variant whitespace-nowrap';
@@ -111,12 +114,8 @@ export function StationPopover({
           {formatDistance(distanceKm)}
         </span>
         {main && (
-          <span
-            className={`${chipClass} ${stale ? 'text-error border-error/40' : ''}`}
-            title={stale ? t('station.staleTitle') : undefined}
-          >
-            <Icon name={stale ? 'warning' : 'schedule'} size={13} />
-            {timeAgo(main.d)}
+          <span className={`${chipClass} ${stale ? 'text-error border-error/40' : ''}`}>
+            <PriceAgeText view={age} icon="schedule" />
           </span>
         )}
         {station.h24 && (

@@ -435,7 +435,7 @@ function DropdownChip<T extends string>({
 
 export function MapScreen() {
   // The list rows carry the country alert themselves (no StaleReading on a row).
-  const ageOf = usePriceAgeView(false);
+  const ageOf = usePriceAgeView({ countryShownElsewhere: false });
   const f = useFilters();
   const { t } = useI18n();
   const nav = useViewNav();
