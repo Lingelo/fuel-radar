@@ -4,12 +4,13 @@ import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
+import { useSettings } from '../state/SettingsContext';
 import { fetchDepartment, fetchDeptHistory, loadedDepartments } from '../lib/data';
 import { findLoadedStation } from '../lib/viewportStations';
 import { deptsAround } from '../lib/deptIndex';
 import { haversineKm, formatDistance } from '../lib/distance';
-import { stationCountry } from '../lib/freshness';
-import { sourceLineView } from '../lib/source';
+import { deviceTimeZone } from '../lib/readingTime';
+import { detailHeaderView } from '../lib/source';
 import { useI18n } from '../i18n';
 import { MESSAGES } from '../i18n/messages';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
@@ -20,7 +21,7 @@ import { PriceAgeText } from '../components/PriceAgeText';
 import { PriceSourceLine } from '../components/PriceSourceLine';
 import { StationHistoryChart } from '../components/StationHistoryChart';
 import { historyChartView, priceVariation, readingSeries, variationView } from '../lib/stationHistory';
-import { formatPrice } from '../lib/format';
+import { formatPricePerLitre } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
 import { fuelPriceColor, fuelReferencePrices } from '../lib/stationList';
 import { getServiceIcon } from '../lib/services';
@@ -61,6 +62,7 @@ export function StationDetailScreen({ stationId }: Props) {
   // PriceSourceLine carries the country indicator: prices only warn about their own age.
   const ageOf = usePriceAgeView({ countryShownElsewhere: true });
   const { meta, now } = useFreshnessClock();
+  const { showStaleWarning } = useSettings();
   const nav = useViewNav();
   const fav = useFavorites();
   const [station, setStation] = useState<Station | null>(null);
@@ -170,6 +172,7 @@ export function StationDetailScreen({ stationId }: Props) {
   // ITS day. ES/PT have no per-station history: one reading, never « today ».
   const seriesOf = (fuel: FuelType) => readingSeries(history[fuel], station.fuels[fuel]);
   const messages = MESSAGES[locale];
+  const header = detailHeaderView({ station, selectedFuel: f.selectedFuel, meta, now, showStaleWarning }, messages, localeTag, deviceTimeZone());
 
   const directionsHref = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lng}`;
 
@@ -285,11 +288,8 @@ export function StationDetailScreen({ stationId }: Props) {
               <Icon name="local_gas_station" className="text-primary" />
               {t('station.currentPrices')}
             </h2>
-            {/* Where the prices come from, and the screen's one country indicator (SPEC A4, A5). */}
-            <PriceSourceLine
-              view={sourceLineView(meta, stationCountry(station.id), now, MESSAGES[locale], localeTag)}
-              className="mb-md"
-            />
+            {/* The price's own date first, then the source, which carries the screen's one country indicator (SPEC A4). */}
+            <PriceSourceLine view={header.line} lead={header.lead} note={header.note} className="mb-md" />
             <div className="space-y-sm">
               {(() => {
                 const fuelsAvail = FUEL_TYPES.filter((fl) => station.fuels[fl]);
@@ -330,7 +330,7 @@ export function StationDetailScreen({ stationId }: Props) {
                         className="text-headline-lg font-bold whitespace-nowrap"
                         style={{ color: priceColor }}
                       >
-                        {formatPrice(fp.p)} €
+                        {formatPricePerLitre(fp.p)}
                       </div>
                       {variation && (
                         <div
@@ -354,7 +354,7 @@ export function StationDetailScreen({ stationId }: Props) {
                       )}
                       {/* Always the age, also next to a variation (SPEC C5 of #55). */}
                       <div className="text-body-sm text-on-surface-variant flex justify-end">
-                        <PriceAgeText view={ageOf(station.id, fp)} />
+                        <PriceAgeText view={ageOf(station, fp)} />
                       </div>
                     </div>
                   </div>

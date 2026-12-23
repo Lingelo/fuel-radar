@@ -1,10 +1,14 @@
 import type { FuelType, Station } from '../types';
 import { FUEL_LABELS, FUEL_TYPES } from '../types';
 import { formatDistance } from '../lib/distance';
-import { formatPrice } from '../lib/format';
+import { formatPricePerLitre } from '../lib/format';
+import { stationCountry } from '../lib/freshness';
+import { publisherText, sourceOf } from '../lib/source';
 import { fuelPriceColor } from '../lib/stationList';
+import { useMeta } from '../hooks/useMeta';
 import { usePriceAgeView } from '../hooks/usePriceAgeView';
 import { useI18n } from '../i18n';
+import { MESSAGES } from '../i18n/messages';
 import { BrandAvatar } from './BrandAvatar';
 import { Icon } from './Icon';
 import { PriceAgeText } from './PriceAgeText';
@@ -44,7 +48,8 @@ export function StationPopover({
 }: Props) {
   // The popover mounts StaleReading, its one country indicator (SPEC A4).
   const ageOf = usePriceAgeView({ countryShownElsewhere: true });
-  const { t } = useI18n();
+  const { meta } = useMeta();
+  const { t, locale } = useI18n();
 
   const fuels = FUEL_TYPES.filter((f) => station.fuels[f]);
   const otherFuels = fuels.filter((f) => f !== selectedFuel);
@@ -54,7 +59,7 @@ export function StationPopover({
   // station's other fuels — neutral without references (SPEC R5).
   const mainColor = main ? fuelPriceColor(main.p, referencePrices ?? []) ?? undefined : undefined;
   // StaleReading below carries the country indicator: the chip only warns about the price's own age (SPEC A4).
-  const age = ageOf(station.id, main);
+  const age = ageOf(station, main);
   const stale = age.warn !== null;
 
   const chipClass =
@@ -106,7 +111,7 @@ export function StationPopover({
           <span className={chipClass}>
             <span className="text-on-surface-variant">{FUEL_LABELS[selectedFuel]}</span>
             <span className="font-bold tabular-nums" style={{ color: mainColor }}>
-              {formatPrice(main.p)} €
+              {formatPricePerLitre(main.p)}
             </span>
           </span>
         )}
@@ -128,7 +133,7 @@ export function StationPopover({
           </span>
         )}
       </div>
-      <StaleReading stationId={station.id} className="mt-2" />
+      <StaleReading station={station} className="mt-2" />
 
       {/* Other fuels */}
       {otherFuels.length > 0 && (
@@ -141,12 +146,17 @@ export function StationPopover({
                 className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-high text-[11px] font-semibold text-on-surface-variant"
               >
                 {FUEL_LABELS[fuel]}
-                <span className="tabular-nums text-on-surface">{formatPrice(fp.p)} €</span>
+                <span className="tabular-nums text-on-surface">{formatPricePerLitre(fp.p)}</span>
               </span>
             );
           })}
         </div>
       )}
+
+      {/* Who publishes these prices, readable without opening the details (SPEC A6). May wrap, never cut. */}
+      <p className="text-[11px] leading-4 text-on-surface-variant mt-2 break-words" data-popover="source">
+        {publisherText(sourceOf(meta, stationCountry(station.id)), MESSAGES[locale])}
+      </p>
 
       {/* CTA row */}
       <div className="flex gap-2 mt-4">

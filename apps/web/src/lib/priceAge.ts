@@ -16,13 +16,12 @@
 import type { CountryCode, FuelPrice, MetaData } from '../types';
 import type { MessageKey } from '../i18n/messages.ts';
 import { format, type Params } from '../i18n/format.ts';
-import { calendarDaysAgo, isDateOnly, localDay } from './dayLabel.ts';
+import { isDateOnly, localDay } from './dayLabel.ts';
 import { formatReading, isCountryLate, stationCountry, type CountryReading } from './freshness.ts';
+import { HOURS_MAX_MS, absoluteReading, agoInBrackets, countryTimeZone, dayIn, dayLabels, instantLabels, longDay, type ReadingContext } from './readingTime.ts';
 
 /** The per-price 72 h alert (setting showStaleWarning); replaces isStale, formerly in data.ts. */
 export const PRICE_OLD_MS = 72 * 3600_000;
-/** Up to this age an instant reads in hours (« il y a 32 h »), not in rounded days. */
-export const HOURS_LABEL_MAX_MS = 48 * 3600_000;
 const WEEK_MS = 7 * 24 * 3600_000;
 
 type Meta = MetaData | null | undefined;
@@ -39,8 +38,10 @@ export interface PriceAge {
   day: string | null;
   /** now − reading (from midnight UTC for a day); null without a usable clock or date. */
   ageMs: number | null;
-  /** Calendar days since `day` in the user's time zone, for 'day'; null otherwise. */
-  daysAgo: number | null;
+  /** The clock the age was computed with (0 or less: none). */
+  now: number;
+  /** The station's zone: its days and hours are read there, never in the user's (SPEC A2). */
+  timeZone: string;
   /** Older than 72 h. */
   old: boolean;
   /** The station's country is not refreshed (isCountryLate). */
@@ -51,6 +52,8 @@ export type PriceWarn = null | 'old' | 'countryLate';
 
 export interface PriceAgeView {
   label: string;
+  /** The label after a verb: « Mis à jour le 14 déc. · il y a 9 j ». */
+  sentence: string;
   /** Absolute date (and time when known), for the tooltip. */
   title: string;
   warn: PriceWarn;
@@ -65,29 +68,31 @@ export interface PriceAgeOptions {
   countryShownElsewhere: boolean;
 }
 
-const madridDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
-
-/** `YYYY-MM-DD` of an instant in Madrid. */
-function dayInMadrid(t: number): string {
-  const parts = Object.fromEntries(madridDay.formatToParts(t).map((p) => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day}`;
-}
-
-/** The exact Spanish reading for a station of day `d`, or null (A2 guard). */
+/**
+ * The exact Spanish reading for a station of day `d`, or null (A2 guard). `d`
+ * is the ministry's day, so it is compared in Madrid, Canary Islands included.
+ */
 function spanishInstant(meta: Meta, d: string): number | null {
   const t = Date.parse(meta?.countries?.ES?.lastUpdate ?? '');
-  return Number.isFinite(t) && dayInMadrid(t) === d ? t : null;
+  return Number.isFinite(t) && dayIn(t, countryTimeZone('ES')) === d ? t : null;
 }
 
 /**
  * Age of one fuel price. `now` is the freshness clock of the view (useMeta's
- * `at`); 0 or less means "no clock yet": no age, no alert.
+ * `at`); 0 or less means "no clock yet": no age, no alert. `timeZone`: the
+ * station's (stationTimeZone); by default its country's, never the machine's.
  */
-export function priceAge(stationId: number, fuelPrice: FuelPrice | null | undefined, meta: Meta, now: number): PriceAge {
+export function priceAge(
+  stationId: number,
+  fuelPrice: FuelPrice | null | undefined,
+  meta: Meta,
+  now: number,
+  timeZone: string = countryTimeZone(stationCountry(stationId)),
+): PriceAge {
   const country = stationCountry(stationId);
   const clock = now > 0;
   const d = typeof fuelPrice?.d === 'string' ? fuelPrice.d.trim() : null;
-  const base: PriceAge = { country, precision: 'day', at: null, day: d, ageMs: null, daysAgo: null, old: false, countryLate: clock && isCountryLate(meta, country, now) };
+  const base: PriceAge = { country, precision: 'day', at: null, day: d, ageMs: null, now, timeZone, old: false, countryLate: clock && isCountryLate(meta, country, now) };
   if (d === null || !clock) return base;
 
   if (isDateOnly(d)) {
@@ -95,7 +100,7 @@ export function priceAge(stationId: number, fuelPrice: FuelPrice | null | undefi
     if (instant !== null) return withInstant(base, instant, now);
     const ageMs = now - Date.parse(d); // from midnight UTC, the 72 h rule the app has always applied
     if (!Number.isFinite(ageMs)) return base;
-    return { ...base, ageMs, daysAgo: calendarDaysAgo(d, new Date(now)), old: ageMs > PRICE_OLD_MS };
+    return { ...base, ageMs, old: ageMs > PRICE_OLD_MS };
   }
   // A full timestamp (none published today, kept for robustness): read as is.
   const t = Date.parse(d);
@@ -115,7 +120,7 @@ function withInstant(base: PriceAge, at: number, now: number): PriceAge {
 export function formatInstantAge(ageMs: number, at: number, tr: Translate, localeTag: string, timeZone?: string): string {
   if (ageMs < 60_000) return tr('time.now');
   if (ageMs < 3600_000) return tr('time.minAgo', { n: Math.floor(ageMs / 60_000) });
-  if (ageMs < HOURS_LABEL_MAX_MS) return tr('time.hoursAgo', { n: Math.floor(ageMs / 3600_000) });
+  if (ageMs < HOURS_MAX_MS) return tr('time.hoursAgo', { n: Math.floor(ageMs / 3600_000) });
   if (ageMs < WEEK_MS) return tr('time.daysAgo', { n: Math.round(ageMs / 86_400_000) });
   return new Date(at).toLocaleDateString(localeTag, { timeZone });
 }
@@ -139,18 +144,31 @@ export function translator(messages: Messages): Translate {
   return (key, params) => format(messages[key] ?? key, params);
 }
 
-/** Label and tooltip of a price age (A3). `timeZone` is for tests; the app uses the user's. */
-export function formatPriceAge(age: PriceAge, messages: Messages, localeTag: string, timeZone?: string): { label: string; title: string } {
-  const tr = translator(messages);
-  if (age.precision === 'instant' && age.at !== null) {
-    const iso = new Date(age.at).toISOString();
-    const label = age.ageMs === null ? formatReading(iso, localeTag, timeZone) : formatInstantAge(age.ageMs, age.at, tr, localeTag, timeZone);
-    return { label, title: formatReading(iso, localeTag, timeZone) };
+/** Every label of a price age (A1): the exact time when it is known, else the day alone. */
+function priceAgeLabels(age: PriceAge, messages: Messages, localeTag: string, timeZone: string = age.timeZone, deviceTimeZone?: string) {
+  if (age.day === null) return { label: '—', sentence: '—', title: '' };
+  const ctx: ReadingContext = { now: age.now, tr: translator(messages), localeTag, timeZone, deviceTimeZone };
+  if (age.at !== null) {
+    const { label, sentence } = instantLabels(age.at, ctx);
+    return { label, sentence, title: absoluteReading(age.at, ctx) };
   }
-  if (age.day === null) return { label: '—', title: '' };
-  const day = localDay(age.day);
-  if (!day) return { label: age.day, title: '' };
-  return { label: formatDayAge(age.day, age.daysAgo, tr, localeTag), title: day.toLocaleDateString(localeTag, { dateStyle: 'medium' }) };
+  const { label, sentence } = dayLabels(age.day, ctx);
+  return { label, sentence, title: longDay(age.day, localeTag) };
+}
+
+/**
+ * Label and tooltip of a price age. `timeZone` overrides the station's (tests);
+ * `deviceTimeZone` adds « (heure locale) » when the device shows another time.
+ */
+export function formatPriceAge(age: PriceAge, messages: Messages, localeTag: string, timeZone?: string, deviceTimeZone?: string): { label: string; title: string } {
+  const { label, title } = priceAgeLabels(age, messages, localeTag, timeZone, deviceTimeZone);
+  return { label, title };
+}
+
+/** « 21/12/2026 13:00 (il y a 32 h) »; the date alone without a clock. */
+function readingWithAge(t: number, ctx: ReadingContext): string {
+  const ago = agoInBrackets(t, ctx);
+  return ago === null ? absoluteReading(t, ctx) : ctx.tr('stale.when', { date: formatReading(new Date(t).toISOString(), ctx.localeTag, ctx.timeZone), ago });
 }
 
 const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
@@ -159,6 +177,7 @@ const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'tren
  * « Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h) »,
  * the banner's line and StaleReading's (SPEC R6). `{date}` receives
  * `stale.when` (date + age), so the templates keep their two placeholders.
+ * `timeZone`: the station's, by default its country's.
  */
 export function staleCountryText(
   key: 'stale.banner' | 'stale.reading',
@@ -166,13 +185,11 @@ export function staleCountryText(
   messages: Messages,
   localeTag: string,
   now: number,
-  timeZone?: string,
+  timeZone: string = countryTimeZone(reading.country),
+  deviceTimeZone?: string,
 ): string {
   const tr = translator(messages);
-  const abs = formatReading(reading.lastUpdate, localeTag, timeZone);
-  const t = Date.parse(reading.lastUpdate);
-  const date = now > 0 && Number.isFinite(t) ? tr('stale.when', { date: abs, ago: formatInstantAge(now - t, t, tr, localeTag, timeZone) }) : abs;
-  return tr(key, { country: tr(COUNTRY_KEYS[reading.country]), date });
+  return tr(key, { country: tr(COUNTRY_KEYS[reading.country]), date: readingWithAge(Date.parse(reading.lastUpdate), { now, tr, localeTag, timeZone, deviceTimeZone }) });
 }
 
 /**
@@ -181,10 +198,17 @@ export function staleCountryText(
  * the source, not a preference) but is left to the element that already
  * carries it in the view (countryShownElsewhere).
  */
-export function priceAgeView(age: PriceAge, options: PriceAgeOptions, messages: Messages, localeTag: string, timeZone?: string): PriceAgeView {
-  const { label, title } = formatPriceAge(age, messages, localeTag, timeZone);
+export function priceAgeView(
+  age: PriceAge,
+  options: PriceAgeOptions,
+  messages: Messages,
+  localeTag: string,
+  timeZone?: string,
+  deviceTimeZone?: string,
+): PriceAgeView {
+  const { label, sentence, title } = priceAgeLabels(age, messages, localeTag, timeZone, deviceTimeZone);
   const warn: PriceWarn =
     age.countryLate && !options.countryShownElsewhere ? 'countryLate' : age.old && options.showStaleWarning ? 'old' : null;
   const reason = warn === 'countryLate' ? messages['stale.country'] : warn === 'old' ? messages['station.staleTitle'] : null;
-  return { label, title: reason && title ? `${title} — ${reason}` : reason ?? title, warn, reason };
+  return { label, sentence, title: reason && title ? `${title} — ${reason}` : reason ?? title, warn, reason };
 }

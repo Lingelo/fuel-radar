@@ -850,7 +850,7 @@ export function MapScreen() {
       selected={selectedId === p.station.id}
       cheapest={cheapestId === p.station.id}
       isFavorite={fav.isFavorite(p.station.id)}
-      age={ageOf(p.station.id, p.station.fuels[f.selectedFuel])}
+      age={ageOf(p.station, p.station.fuels[f.selectedFuel])}
       onSelect={() => selectStation(p)}
       onToggleFavorite={() => fav.toggle(p.station.id)}
       onLocate={() => {

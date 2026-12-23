@@ -1,9 +1,10 @@
 import { useI18n, type MessageKey } from '../../i18n';
 import { formatDistance } from '../../lib/distance';
-import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, evAvailabilityAgeHours, evAvailabilityFreshness } from '../../lib/ev';
+import { EV_CONNECTOR_LABEL as CONNECTOR_LABEL, evAvailabilityFreshness, evCountryOf } from '../../lib/ev';
 import { evTariffOf, tariffLines } from '../../lib/evTariff';
 import { EvAvatar } from './EvAvatar';
 import { evNetworkOf, evNetworkOfStation } from '../../lib/evNetworks';
+import { agoInBrackets, deviceTimeZone, instantLabels, stationTimeZone, type ReadingContext } from '../../lib/readingTime';
 import type { EvSource, EvStation } from '../../types';
 import { Icon } from '../Icon';
 
@@ -35,7 +36,11 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
   // Same rule and same instant as the « libre maintenant » filter (SPEC R3).
   const freshness = evAvailabilityFreshness(s, now);
   const av = freshness !== 'none' ? s.av : undefined;
-  const ageHours = evAvailabilityAgeHours(s, now) ?? 0;
+  // The exact time the source publishes, on the station's clock. It is the
+  // OLDEST reading of its points: never fresher than the truth.
+  const readAt = av ? Date.parse(av.t) : NaN;
+  const clock: ReadingContext = { now, tr: t, localeTag, timeZone: stationTimeZone(evCountryOf(s), s.lat, s.lng) };
+  const awayClock: ReadingContext = { ...clock, deviceTimeZone: deviceTimeZone() };
   const counts = av
     ? [
         t('ev.free', { n: av.f }),
@@ -126,7 +131,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
             </div>
             <p className="text-[12px] mt-1 flex items-center gap-1 text-on-surface-variant">
               <Icon name="schedule" size={13} />
-              {t('ev.readingAt', { ago: agoLabel(now - Date.parse(av.t), t) })}
+              {t('ev.readingAt', { reading: instantLabels(readAt, awayClock).sentence })}
               {published < s.n && ` · ${t('ev.partialReading', { n: published, total: s.n })}`}
             </p>
           </>
@@ -135,7 +140,7 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
           <>
             <p className="text-body-sm font-semibold text-error flex items-center gap-1">
               <Icon name="warning" size={15} />
-              {t('ev.availabilityOld', { h: ageHours })}
+              {t('ev.availabilityOld', { when: instantLabels(readAt, clock).whenInSentence, ago: agoInBrackets(readAt, awayClock) ?? '' })}
             </p>
             <p className="text-[12px] mt-1 text-on-surface-variant">
               {t('ev.availabilityThen', { counts })}
@@ -176,14 +181,6 @@ export function EvStationCard({ station: s, distanceKm, source, now, routeLoadin
       </button>
     </div>
   );
-}
-
-/** « il y a 25 min » from an age in ms (same instant as the freshness decision). */
-function agoLabel(ms: number, t: (k: MessageKey, p?: Record<string, string | number>) => string): string {
-  const mins = Math.max(0, Math.round(ms / 60_000));
-  if (mins < 1) return t('time.now');
-  if (mins < 60) return t('time.minAgo', { n: mins });
-  return t('time.hoursAgo', { n: Math.round(mins / 60) });
 }
 
 function Count({ color, label }: { color: string; label: string }) {

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useSettings } from '../state/SettingsContext';
 import { useFilters } from '../state/FiltersContext';
 import { timeAgo } from '../lib/data';
-import { countryRows, formatReading } from '../lib/freshness';
+import { countryRows } from '../lib/freshness';
+import { absoluteReading, countryTimeZone, deviceTimeZone } from '../lib/readingTime';
 import { getBrowserLocation, reverseGeocode } from '../lib/geocode';
 import { useMeta } from '../hooks/useMeta';
 import { useGeolocationPermission } from '../hooks/useGeolocationPermission';
@@ -258,7 +259,7 @@ export function SettingsScreen() {
                     {t(COUNTRY_KEYS[r.country])}
                   </span>
                   <span className={r.stale ? 'text-error text-right' : 'text-on-surface-variant text-right'}>
-                    {r.lastUpdate ? t('settings.reading', { date: formatReading(r.lastUpdate, localeTag), ago: timeAgo(r.lastUpdate) }) : '—'}
+                    {r.lastUpdate ? t('settings.reading', { date: absoluteReading(Date.parse(r.lastUpdate), { tr: t, localeTag, timeZone: countryTimeZone(r.country), deviceTimeZone: deviceTimeZone() }), ago: timeAgo(r.lastUpdate) }) : '—'}
                   </span>
                 </div>
               );

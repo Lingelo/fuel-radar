@@ -1,6 +1,6 @@
 import type { Station } from '../types';
 import { formatDistance } from '../lib/distance';
-import { formatPrice } from '../lib/format';
+import { formatPricePerLitre } from '../lib/format';
 import type { PriceAgeView } from '../lib/priceAge';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
@@ -75,14 +75,15 @@ export function StationListItem({
             </span>
           )}
         </div>
-        <p className="text-body-sm text-on-surface-variant flex items-center gap-1.5 truncate">
+        {/* Fits on one line on a phone; wraps rather than cutting the price or « 24h/24 ». */}
+        <p className="text-body-sm text-on-surface-variant flex flex-wrap items-center gap-x-1">
           <span className="shrink-0">{formatDistance(distanceKm)}</span>
           <span aria-hidden="true">•</span>
           <span className="font-semibold tabular-nums shrink-0" style={{ color: priceColor }}>
-            {formatPrice(price)} €
+            {formatPricePerLitre(price)}
           </span>
           {station.h24 && (
-            <span className="shrink-0 text-[10px] font-bold tracking-wider text-on-surface-variant border border-outline-variant px-1.5 py-px rounded-full">
+            <span className="shrink-0 text-[10px] font-bold text-on-surface-variant border border-outline-variant px-1 py-px rounded-full">
               {t('common.h24')}
             </span>
           )}

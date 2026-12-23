@@ -127,10 +127,10 @@ async function renderListItem(station, age) {
   return renderToString(createElement(I18nProvider, null, item));
 }
 
-test('StationListItem (Burgos) : « il y a 32 h », icône d’alerte et raison sr-only dans la ligne de liste', async () => {
+test('StationListItem (Burgos) : « hier à 13:00 · il y a 32 h », icône d’alerte et raison sr-only dans la ligne de liste', async () => {
   const html = await renderListItem(BURGOS, viewOf(BURGOS));
-  assert.match(html, /il y a 32 h/);
-  assert.doesNotMatch(html, /hier/);
+  assert.match(html, /hier à 13:00 · il y a 32 h/);
+  assert.doesNotMatch(html, /hier(?! à 13:00 · il y a 32 h)/, 'jamais « hier » sans l’heure ni l’âge exact');
   assert.match(html, /data-warn="countryLate"/);
   assert.match(html, WARNING_ICON);
   assert.match(html, SR);

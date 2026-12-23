@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
 import { MESSAGES } from '../i18n/messages';
 import { useI18n } from '../i18n';
+import { stationCountry } from '../lib/freshness';
 import { priceAge, priceAgeView, type PriceAgeView } from '../lib/priceAge';
+import { deviceTimeZone, stationTimeZone } from '../lib/readingTime';
 import { useSettings } from '../state/SettingsContext';
-import type { FuelPrice, MetaData } from '../types';
+import type { FuelPrice, MetaData, Station } from '../types';
 import { useMeta } from './useMeta';
 
 /**
@@ -20,18 +22,22 @@ export function useFreshnessClock(): { meta: MetaData | null; now: number } {
 }
 
 /**
- * `(stationId, fuelPrice) → PriceAgeView` for a view (SPEC A4). meta.json comes
+ * `(station, fuelPrice) → PriceAgeView` for a view (SPEC A4), on the station's
+ * clock (its position tells the Canaries from Madrid). meta.json comes
  * from the shared useMeta(): no request per station. `countryShownElsewhere`:
  * the view already carries the country indicator (StaleReading,
  * PriceSourceLine), so the price only warns about its own age.
  */
-export function usePriceAgeView({ countryShownElsewhere }: { countryShownElsewhere: boolean }): (stationId: number, fuelPrice: FuelPrice | null | undefined) => PriceAgeView {
+export function usePriceAgeView({ countryShownElsewhere }: { countryShownElsewhere: boolean }): (station: Station, fuelPrice: FuelPrice | null | undefined) => PriceAgeView {
   const { meta, now } = useFreshnessClock();
   const { showStaleWarning } = useSettings();
   const { locale, localeTag } = useI18n();
+  const device = deviceTimeZone();
   return useCallback(
-    (stationId, fuelPrice) =>
-      priceAgeView(priceAge(stationId, fuelPrice, meta, now), { showStaleWarning, countryShownElsewhere }, MESSAGES[locale], localeTag),
-    [meta, now, showStaleWarning, countryShownElsewhere, locale, localeTag],
+    (station, fuelPrice) => {
+      const age = priceAge(station.id, fuelPrice, meta, now, stationTimeZone(stationCountry(station.id), station.lat, station.lng));
+      return priceAgeView(age, { showStaleWarning, countryShownElsewhere }, MESSAGES[locale], localeTag, undefined, device);
+    },
+    [meta, now, showStaleWarning, countryShownElsewhere, locale, localeTag, device],
   );
 }
