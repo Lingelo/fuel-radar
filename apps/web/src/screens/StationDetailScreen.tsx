@@ -4,7 +4,8 @@ import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
-import { fetchDepartment, fetchDeptHistory } from '../lib/data';
+import { fetchDepartment, fetchDeptHistory, loadedDepartments } from '../lib/data';
+import { findLoadedStation } from '../lib/viewportStations';
 import { deptsAround } from '../lib/deptIndex';
 import { haversineKm, formatDistance } from '../lib/distance';
 import { stationCountry } from '../lib/freshness';
@@ -84,9 +85,25 @@ export function StationDetailScreen({ stationId }: Props) {
     let cancelled = false;
     if (loadedId.current !== stationId) setLoading(true);
     (async () => {
-      // Try to find the station by scanning departments around the user —
-      // the bbox index covers France plus the Spanish/Portuguese datasets,
-      // so foreign stations resolve through the exact same path.
+      // First the files already loaded (SPEC A13): a pin of the visible area
+      // can be far from the searched position (Gipuzkoa seen from Bayonne).
+      // Its file is read again (fresh copy if it was refreshed meanwhile).
+      const loaded = findLoadedStation(loadedDepartments(), stationId);
+      if (loaded) {
+        const list = await fetchDepartment(loaded.key);
+        const hist = await fetchDeptHistory(loaded.key);
+        if (!cancelled) {
+          setNeighbours(list);
+          setHistory(hist[String(stationId)] ?? {});
+          setStation(list.find((s) => s.id === stationId) ?? loaded.station);
+          setLoading(false);
+          loadedId.current = stationId;
+        }
+        return;
+      }
+      // Then by scanning departments around the user — the bbox index covers
+      // France plus the Spanish/Portuguese datasets, so foreign stations
+      // resolve through the exact same path.
       const tryDepts = new Set<string>();
       if (f.userLocation) {
         const around = await deptsAround(

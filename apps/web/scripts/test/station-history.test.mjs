@@ -263,6 +263,10 @@ const R6_KEYS = [
   'station.historySingle',
   'station.historyNoneRecent',
   'station.historySummary',
+  'map.viewportTooWide',
+  'map.viewportError',
+  // « Réessayer » : the existing common.retry, not a duplicate map.retry.
+  'common.retry',
 ];
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

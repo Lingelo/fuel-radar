@@ -197,14 +197,14 @@ Fiche (A13) : `StationDetailScreen` cherche d'abord la station par `findLoadedSt
 fichiers en cache (station + clé, clé réutilisée pour l'historique), puis garde son parcours actuel.
 
 **Acceptance criteria:**
-- [ ] Liste, « Moins cher » et « N km » inchangés (R1) ; `setUserLocation` n'est appelé ni dans `ViewportWatcher` ni dans le hook
+- [x] Liste, « Moins cher » et « N km » inchangés (R1) ; `setUserLocation` n'est appelé ni dans `ViewportWatcher` ni dans le hook
   verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/scripts/test/station-list.test.mjs && ! grep -q setUserLocation apps/web/src/hooks/useViewportStations.ts`
-- [ ] Contrôle à la main dans `npm --prefix apps/web run dev` : Bayonne → glisser vers l'Espagne → épingles ES ; dézoomer → « Zoomez pour afficher les stations » ; DevTools hors ligne → message d'échec puis « Réessayer »
-- [ ] Suite, types, lint, build verts
+- [x] Contrôle à la main dans `npm --prefix apps/web run dev` : Bayonne → glisser vers l'Espagne → épingles ES ; dézoomer → « Zoomez pour afficher les stations » ; DevTools hors ligne → message d'échec puis « Réessayer »
+- [x] Suite, types, lint, build verts
   verify: `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Verification:**
-- [ ] S10 : `node --test apps/web/scripts/test/station-history.test.mjs` (contrôle des placeholders, étendu aux clés `map.*`)
+- [x] S10 : `node --test apps/web/scripts/test/station-history.test.mjs` (contrôle des placeholders, étendu aux clés `map.*`)
 
 **Dependencies:** Task 6
 
