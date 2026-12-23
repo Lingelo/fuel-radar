@@ -1,292 +1,249 @@
-# Todo : les prix espagnols ne restent plus figés en silence
+# Todo : l'âge réel et la source de chaque prix
 
 Spec : [`SPEC.md`](../SPEC.md) · Plan : [`plan.md`](plan.md)
 
-## Task 1: Rapport de fin de run — avertir, rouge seulement au-delà de 48 h
+## Task 1: Un pays « non rafraîchi » dès 6 h de panne (A1)
 
-**Description:** Extraire la logique de `finalize-meta.mjs --check-sources` dans une fonction pure,
-`sourceReport(statuses, { now })`, placée dans `lib/meta.mjs`, selon D4 :
-
-- un pays non mis à jour dont les données publiées ont 48 h au plus → warning ;
-- au-delà de 48 h, sans statut ou sans date → error.
-
-La fonction produit aussi une section du résumé « Pays non mis à jour ». Le script n'écrit plus que
-les annotations, le résumé et le code de sortie.
+**Description:** Dans `freshness.ts`, ajouter `COUNTRY_LATE_STALE_MS` (6 h) et
+`isCountryLate(meta, country, now)` : vrai si `status === 'stale'` et relevé de plus de 6 h, ou si
+le relevé a plus de 48 h. `staleCountries` et `stationReading` passent sur `isCountryLate`.
+`isCountryStale`, `countryRows` et leurs tests ne changent pas.
 
 **Acceptance criteria:**
-- [x] `stale` à 47 h → 1 warning, 0 error ; à 49 h → 1 error ; pays sans statut → error ; tout `ok` → ni warning ni error (S2)
-  verify: `node --test apps/web/scripts/test/meta.test.mjs`
-- [x] Le résumé nomme le pays, chaque source et sa raison (`status.error`), la date des données gardées et l'âge en heures
-  verify: `node --test apps/web/scripts/test/meta.test.mjs`
-- [x] Le CLI sort en 0 dans le cas « warning » et en 1 dans le cas « error » : sous-processus, dossiers `FUEL_PIPELINE_DIR` et `FUEL_DATA_DIR` jetables, `FUEL_LIVE_BASE_URL=''` (S3)
-  verify: `node --test apps/web/scripts/test/meta.test.mjs`
-- [x] Les avertissements existants sont gardés tels quels : brands et history non à jour, source non officielle
-  verify: `node --test apps/web/scripts/test/meta.test.mjs`
+- [ ] `stale` à 5 h 59 → faux ; à 6 h 01 → vrai ; `ok` à 47 h → faux ; à 48 h 01 → vrai ; `unknown` ou statut absent à 30 h → faux ; date absente, illisible ou future → faux (S3)
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
+- [ ] `staleCountries` contient ES pour ES `stale` à 32 h (cas Burgos) ; `stationReading` renvoie le relevé ES pour une station ES
+  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
+- [ ] Les tests existants de `freshness.test.mjs` passent sans aucune modification de leurs assertions
+  verify: `git diff main -- apps/web/scripts/test/freshness.test.mjs | grep -c '^-[^-]' | grep -qx 0`
 
 **Verification:**
-- [x] Test rouge d'abord sur le code actuel, puis vert : `node --test apps/web/scripts/test/meta.test.mjs`
-- [x] Suite complète : `npm --prefix apps/web test`
+- [ ] Test rouge d'abord, puis vert : `node --test apps/web/scripts/test/freshness.test.mjs`
+- [ ] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `apps/web/scripts/lib/meta.mjs`
-- `apps/web/scripts/finalize-meta.mjs`
-- `apps/web/scripts/test/meta.test.mjs` (nouveau)
-
-**Estimated scope:** M
-
-## Task 2: Garde-fou — aucune province ni aucun département perdu
-
-**Description:** `validateCountry` refuse un jeu où manque une clé publiée précédemment (D7). Les
-clés viennent de `dept-bbox.json` en ligne, via `fetchLiveKeys`, extrait de `fetchLiveCountry`, et
-sont passées par `runCountry`.
-
-**Acceptance criteria:**
-- [x] Un jeu qui garde 90 % des stations mais perd une province est refusé ; les fichiers précédents sont gardés et la raison liste au plus 5 clés, puis « +N » (S6)
-  verify: `node --test apps/web/scripts/test/publish.test.mjs`
-- [x] Un jeu vide ou sous le plancher est toujours refusé (non-régression, S6)
-  verify: `node --test apps/web/scripts/test/publish.test.mjs`
-- [x] Clés précédentes injoignables → garde-fou sauté, avertissement ; le plancher et le ratio s'appliquent toujours
-  verify: `node --test apps/web/scripts/test/publish.test.mjs`
-- [x] `FUEL_ACCEPT_COUNT_CHANGE=ES` lève aussi ce garde-fou pour ES seulement
-  verify: `node --test apps/web/scripts/test/publish.test.mjs`
-
-**Verification:**
-- [x] Tests rouges, puis verts : `node --test apps/web/scripts/test/publish.test.mjs`
-- [x] Suite complète : `npm --prefix apps/web test`
-
-**Dependencies:** None (après T1 pour éviter les conflits de session)
-
-**Files likely touched:**
-- `apps/web/scripts/lib/validate.mjs`
-- `apps/web/scripts/lib/publish.mjs`
-- `apps/web/scripts/test/publish.test.mjs`
-
-**Estimated scope:** M
-
-## Task 3: 4ᵉ source officielle ES — API par province, tout ou rien
-
-**Description:** Ajouter la source `minetur-provinces` (D5) entre le XLS et le CSV tiers :
-
-- `${ES_URL}FiltroProvincia/{01..52}`, 6 requêtes en parallèle, 30 s par requête, 2 tentatives,
-  budget 3 min ;
-- 52 réponses sur 52, chacune avec une liste non vide, sinon la source est refusée ;
-- `Fecha` = la plus ancienne des réponses ; doublons `IDEESS` retirés.
-
-Re-caler `ES_DEADLINE_MS` à 17 min (D6). Mettre à jour le commentaire du pire cas dans
-`update-data.yml` et ajouter `FiltroProvincia/28` au diagnostic manuel.
-
-**Acceptance criteria:**
-- [x] 52/52 → acceptée, `feed.id` = `energia.serviciosmin.gob.es (FiltroProvincia)`, `official: true` ; 51/52, une liste vide ou une réponse illisible → refusée, avec une raison qui nomme la province (S4)
-  verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [x] Ordre : energia → sedeaplicaciones → XLS → provinces → tiers ; `sum(budgetMs) < ES_DEADLINE_MS` (S5)
-  verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [x] Budget dépassé → source suivante, raison « time budget » (S4)
-  verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [x] Les 52 codes viennent d'un export de `geoportal-xls.mjs`, sans copie
-  verify: `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [x] Workflow : seuls changent la liste d'URL `diagnose_es` et le commentaire du pire cas de `update-data.yml` ; les autres workflows ne bougent pas (R11, S11)
-  verify: `git diff --quiet main -- .github/workflows/ci.yml .github/workflows/deploy.yml .github/workflows/update-ev.yml .github/workflows/android.yml && node --test .github/checks/`
-
-**Verification:**
-- [x] Tests : `node --test apps/web/scripts/test/iberia.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [x] Push intact : `node --test .github/checks/`
-- [x] Diff du workflow relu : `git diff main -- .github/workflows/`
-
-**Dependencies:** Task 2
-
-**Files likely touched:**
-- `apps/web/scripts/lib/spain-sources.mjs`
-- `apps/web/scripts/lib/geoportal-xls.mjs`
-- `apps/web/scripts/process-data-iberia.mjs`
-- `apps/web/scripts/test/iberia.test.mjs`
-- `.github/workflows/update-data.yml`
-
-**Estimated scope:** M
-
-## Task 4: Isolation ES/PT et scénario du 22/12 de bout en bout
-
-**Description:** `process-data-iberia.mjs` délègue à `runCountriesIsolated(jobs)`, dans
-`publish.mjs` : une exception côté ES n'empêche plus PT de tourner, et le script sort quand même en
-1 (D8). Écrire le test S1, qui rejoue le 22/12 avec la vraie chaîne de sources et un faux `fetch`.
-
-**Acceptance criteria:**
-- [x] Exception inattendue dans le job ES → le job PT tourne, et le plantage est rendu à l'appelant (S7)
-  verify: `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
-- [x] Toutes les sources ES en panne (energia en délai, sedeaplicaciones en 503, XLS en 503, provinces en 503) → ES `stale`, fichiers en ligne recopiés à l'identique, PT `ok` dans le même run, statuts écrits pour les deux (S1)
-  verify: `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
-
-**Verification:**
-- [x] Tests : `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
-- [x] Suite complète : `npm --prefix apps/web test`
-
-**Dependencies:** Task 3
-
-**Files likely touched:**
-- `apps/web/scripts/lib/publish.mjs`
-- `apps/web/scripts/process-data-iberia.mjs`
-- `apps/web/scripts/test/publish.test.mjs`
-
-**Estimated scope:** S
-
-## Checkpoint A: pipeline (après T1-T4)
-- [x] `npm --prefix apps/web test` vert
-- [x] `node --test .github/checks/` vert
-- [x] `npm --prefix apps/web run lint` propre
-- [x] S1-S7 cochés
-
-## Task 5: `freshness.ts` — quels pays ont un relevé de plus de 48 h
-
-**Description:** Module pur, avec uniquement des imports de type :
-
-- `COUNTRY_STALE_MS` ;
-- `stationCountry(id)` ;
-- `isCountryStale(meta, country, now)` ;
-- `staleCountries(meta, now)` ;
-- `formatReading(iso, localeTag)`, qui donne la date et l'heure locales ;
-- `stationReading(meta, id, now)` → `null` ou `{ country, lastUpdate }`, pour T8 ;
-- `countryRows(meta, now)` → trois lignes FR, ES et PT, de la forme
-  `{ country, lastUpdate | null, stale }`, pour T6 ;
-- `bannerDismissKey(staleList)`, pour T7.
-
-Il suit les cas limites de D3. Les composants de T6 à T8 ne font qu'afficher ce que ces fonctions
-décident.
-
-**Acceptance criteria:**
-- [x] 47 h 59 → pas ancien ; 48 h pile → pas ancien ; 48 h 01 → ancien ; date absente, illisible ou future → pas ancien ; pays absent ou `countries` absent → pas ancien (S8)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 ; offsets égaux à `ES_ID_OFFSET` et `PT_ID_OFFSET` de `iberia.mjs` (S8)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `staleCountries` dans l'ordre FR, ES, PT
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `stationReading` : station ES avec ES ancien → `{ country: 'ES', lastUpdate }` ; station FR avec FR à jour → `null` ; `meta` nul → `null` (S8)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `countryRows` : toujours 3 lignes FR, ES et PT ; `lastUpdate` absent → `null`, `stale: false` (S8)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `bannerDismissKey` : même liste → même clé ; liste vide → clé vide ; liste changée → autre clé (S8)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-
-**Verification:**
-- [x] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] Types : `cd apps/web && npx tsc -b`
-
-**Dependencies:** None (peut avancer en parallèle de T1-T4)
-
-**Files likely touched:**
-- `apps/web/src/lib/freshness.ts` (nouveau)
-- `apps/web/scripts/test/freshness.test.mjs` (nouveau)
-
-**Estimated scope:** S
-
-## Task 6: i18n et Réglages › Données toujours détaillés
-
-**Description:** Ajouter les nouvelles clés en fr, es, pt et en : `stale.banner`, `stale.country`,
-`stale.reading`, `stale.dismiss`, `settings.reading`. Réglages liste toujours FR, ES et PT, avec la
-date et l'heure du relevé, `timeAgo` et une icône si le pays est ancien (R4). Créer un hook
-`useMeta()`, partagé, rafraîchi au retour au premier plan.
-
-**Acceptance criteria:**
-- [x] Chaque nouvelle clé existe dans les 4 langues ; les libellés à 72 h existants ne changent pas (S9)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] Réglages : les 3 pays toujours visibles ; un pays sans date affiche « — », sans icône (rendu de `countryRows`, testé en T5)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint`
-- [x] `settings.countryLagging` affiché seulement si un pays est ancien ou non `ok`
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint`
-
-**Verification:**
-- [x] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
-
-**Dependencies:** Task 5
-
-**Files likely touched:**
-- `apps/web/src/i18n/messages.ts`
-- `apps/web/src/screens/SettingsScreen.tsx`
-- `apps/web/src/hooks/useMeta.ts` (nouveau)
+- `apps/web/src/lib/freshness.ts`
 - `apps/web/scripts/test/freshness.test.mjs`
 
-**Estimated scope:** M
+**Estimated scope:** XS
 
-## Task 7: Bandeau « relevé ancien » sur la carte et la liste
+## Task 2: L'âge de chaque prix, à l'heure près quand on la connaît (A2, A3, A4)
 
-**Description:** `StaleDataBanner.tsx`, monté dans `MapScreen`. Il a `role="status"`, affiche
-« Prix {pays} : relevé du {date heure} » pour chaque pays ancien, avec une icône d'alerte et un
-bouton « Masquer ». Le masquage est gardé dans `sessionStorage`, sous la clé de la liste des pays
-anciens.
+**Description:** Créer le module pur `src/lib/priceAge.ts`, qui contient :
+
+- `priceAge(stationId, fuelPrice, meta, now)` → `{ precision, at, day, ageMs, old, countryLate }`.
+  L'instant ES vient de `meta.countries.ES.lastUpdate`, seulement si son jour à Madrid est égal à
+  `d` ;
+- `formatInstantAge(ms, tr)` : « il y a N h » jusqu'à 48 h ;
+- `formatPriceAge(age, messages, localeTag, timeZone?)` ;
+- `priceAgeView(age, { showStaleWarning }, messages, localeTag)` → `{ label, title, warn }`.
+
+Ajouter les clés i18n (`time.dayAgo`, raisons d'alerte) dans les 4 langues. `timeAgo`
+(`lib/data.ts`) délègue ses instants à `formatInstantAge`. Écrire `price-age.test.mjs`, qui rejoue
+D1 et D2 avec les fixtures Burgos et Melgaço (`NOW = 2026-12-22T20:00:00Z`).
 
 **Acceptance criteria:**
-- [x] Aucun pays ancien → rien n'est rendu ; un ou plusieurs → une ligne par pays, dans l'ordre FR, ES, PT (rendu de `staleCountries`)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [x] Masqué → reste masqué pendant la session ; réapparaît si la liste des pays anciens change (`bannerDismissKey`)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [ ] Ne chevauche ni la barre de recherche, ni la feuille de stations, ni les toasts existants, à 390 px comme sur bureau ; contraste AA (classes `error-container` existantes)
+- [ ] **D1** : la station de Burgos (ES `stale`, relevé à NOW − 32 h, `d = 2026-12-21`) → libellé fr exact « il y a 32 h » (jamais « hier »), titre = date et heure absolues, `warn = 'countryLate'` (S1)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] **D2** : 2 PT avec `d = 2026-12-14` → « 14 déc. · il y a 8 j », `warn = 'old'` ; 4 ES → « il y a 32 h », `warn = 'countryLate'` ; 1 PT avec `d = 2026-12-22` → « aujourd'hui », `warn = null` ; exactement 1 sur 7 sans alerte (S2)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] Précision à l'instant pour ES seulement, avec garde du jour de Madrid (y compris un `lastUpdate` à 23:30Z le 20/12, soit le 21/12 à Madrid) ; FR, PT et `meta` nul → précision au jour (S4)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] `formatInstantAge` : 59 s, 59 min, 47 h, 49 h, 8 j (S5) ; `showStaleWarning: false` coupe `old` mais pas `countryLate` (A4)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] Chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes placeholders (S8)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
 
 **Verification:**
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-- [ ] Contrôle visuel en revue : `meta.json` local avec ES à J-3, à 390 px et à 1280 px
+- [ ] Tests rouges, puis verts : `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] Suite complète : `npm --prefix apps/web test`
+- [ ] Types et lint : `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
 
-**Dependencies:** Task 6
+**Dependencies:** Task 1
 
 **Files likely touched:**
-- `apps/web/src/components/StaleDataBanner.tsx` (nouveau)
-- `apps/web/src/screens/MapScreen.tsx`
+- `apps/web/src/lib/priceAge.ts` (nouveau)
+- `apps/web/src/lib/data.ts`
+- `apps/web/src/i18n/messages.ts`
+- `apps/web/scripts/test/price-age.test.mjs` (nouveau)
+
+**Estimated scope:** M
+
+## Task 3: La source de chaque pays, nommée (A5)
+
+**Description:** Créer le module pur `src/lib/source.ts`, avec `sourceOf(meta, country)` →
+`{ nameKey | name, host | null, official }`, selon le tableau d'A5. Ajouter les noms d'organismes
+dans les 4 langues (`source.name.FR|ES|PT`, `source.label`, `source.unofficial`).
+
+**Acceptance criteria:**
+- [ ] Chaque ligne du tableau d'A5 ; `energia.serviciosmin.gob.es (FiltroProvincia)` → MITECO, avec l'hôte `energia.serviciosmin.gob.es` ; `preciosgasolina.es` → `official: false` ; id inconnu → hôte brut et nom brut ; `feed` absent ou `meta` nul → organisme par défaut du pays, avec `host: null` (S6)
+  verify: `node --test apps/web/scripts/test/source.test.mjs`
+- [ ] Les nouvelles clés existent dans les 4 langues (S8)
+  verify: `node --test apps/web/scripts/test/source.test.mjs`
+
+**Verification:**
+- [ ] Tests rouges, puis verts : `node --test apps/web/scripts/test/source.test.mjs`
+- [ ] Types : `cd apps/web && npx tsc -b`
+
+**Dependencies:** None (après T2 en séquence, à cause de `messages.ts`)
+
+**Files likely touched:**
+- `apps/web/src/lib/source.ts` (nouveau)
+- `apps/web/src/i18n/messages.ts`
+- `apps/web/scripts/test/source.test.mjs` (nouveau)
 
 **Estimated scope:** S
 
-## Task 8: Indicateur sur la carte de station, le popover et la fiche
+## Checkpoint A: logique (après T1-T3)
+- [ ] `npm --prefix apps/web test` vert
+- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint` propre
+- [ ] S1-S6 et S8 prouvés en logique pure
 
-**Description:** Une station dont le pays est ancien affiche une icône d'alerte et « Relevé {pays}
-du {date heure} », en plus de l'horodatage existant (R3). Les Favoris sont couverts par
-`StationCard`.
+## Task 4: `PriceAgeText`, `PriceSourceLine` et le harnais de rendu SSR (A7)
+
+**Description:** Créer deux composants minces :
+
+- `PriceAgeText` affiche un `PriceAgeView` : le libellé, `title` = l'absolu, et, si `warn`, une
+  icône d'alerte, `text-error` et une raison en `sr-only` ;
+- `PriceSourceLine` affiche « Source : {organisme} · {hôte} », la mention « source non officielle »
+  si besoin, puis « relevé du {date heure} ({âge}) », avec l'alerte si le pays est en retard.
+
+Écrire `render-age.test.mjs` : Vite `createServer({ configFile: false, … })` + `ssrLoadModule`,
+puis `renderToString` avec les fixtures de T2. **Si le harnais demande une nouvelle dépendance :
+arrêter, le noter dans `tasks/todo.md`, et appliquer le repli d'A7.**
 
 **Acceptance criteria:**
-- [x] Une station espagnole avec ES ancien affiche l'indicateur ; une station française avec FR à jour ne l'affiche pas (rendu de `stationReading`, testé en T5)
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [x] L'indicateur ne dépend pas de `showStaleWarning` ; l'icône 72 h par station garde son comportement
-  verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [x] Pas de nouvelle requête réseau par station : `meta` vient de `useMeta()`
-  verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
+- [ ] `PriceAgeText` (Burgos) contient « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la PT du jour n'a pas d'icône (S7)
+  verify: `node --test apps/web/scripts/test/render-age.test.mjs`
+- [ ] `PriceSourceLine` : ES `stale` → « MITECO », `energia.serviciosmin.gob.es` et « il y a 32 h » ; PT → « DGEG » ; `preciosgasolina.es` → « source non officielle » (S7)
+  verify: `node --test apps/web/scripts/test/render-age.test.mjs`
+- [ ] Aucune dépendance ajoutée
+  verify: `git diff --quiet main -- apps/web/package.json apps/web/package-lock.json`
 
 **Verification:**
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-- [ ] Contrôle visuel en revue : popover et carte d'une station ES, avec le même `meta.json` local
+- [ ] `node --test apps/web/scripts/test/render-age.test.mjs`
+- [ ] Le test ferme le serveur Vite : la suite complète se termine sans pendre (`npm --prefix apps/web test`)
 
-**Dependencies:** Task 6
+**Dependencies:** Tasks 2, 3
 
 **Files likely touched:**
-- `apps/web/src/components/StationCard.tsx`
+- `apps/web/src/components/PriceAgeText.tsx` (nouveau)
+- `apps/web/src/components/PriceSourceLine.tsx` (nouveau)
+- `apps/web/scripts/test/render-age.test.mjs` (nouveau)
+
+**Estimated scope:** M
+
+## Task 5: La liste de la carte signale les prix anciens et les pays non rafraîchis
+
+**Description:** `StationListItem` reçoit `age: PriceAgeView` à la place de `freshness: string`, et
+l'affiche avec `PriceAgeText`. `MapScreen` calcule cette valeur avec `useMeta()` (`meta`, `at`) et
+`settings.showStaleWarning`. Aucune requête n'est faite par station.
+
+**Acceptance criteria:**
+- [ ] Rendu SSR de `StationListItem` avec la station de Burgos : « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la station fraîche n'a pas d'icône (S7)
+  verify: `node --test apps/web/scripts/test/render-age.test.mjs`
+- [ ] Plus aucun appel `timeAgo(` dans `MapScreen.tsx` pour l'âge d'un prix
+  verify: `! grep -n "timeAgo(p.station" apps/web/src/screens/MapScreen.tsx`
+- [ ] Types, lint et build propres (S9)
+  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+
+**Verification:**
+- [ ] `node --test apps/web/scripts/test/render-age.test.mjs`
+- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+
+**Dependencies:** Task 4
+
+**Files likely touched:**
+- `apps/web/src/components/StationListItem.tsx`
+- `apps/web/src/screens/MapScreen.tsx`
+- `apps/web/scripts/test/render-age.test.mjs`
+
+**Estimated scope:** S
+
+## Task 6: Popover, carte de station et fiche : l'âge toujours, la source sur la fiche
+
+**Description:** `StationPopover` et `StationCard` remplacent `timeAgo(main.d)` et la logique
+`isStale` locale par `priceAgeView` + `PriceAgeText`. Dans `StationDetailScreen`, chaque carburant
+affiche son âge **en plus** de la variation hebdomadaire (C5). `PriceSourceLine` est ajoutée en tête
+du bloc des prix, avec le pays de `stationCountry(station.id)`.
+
+**Acceptance criteria:**
+- [ ] La fiche affiche l'âge de chaque carburant même quand `delta ≠ 0` : la branche `delta !== null && delta !== 0 ? … : timeAgo` n'existe plus
+  verify: `! grep -n "timeAgo(fp.d)" apps/web/src/screens/StationDetailScreen.tsx && grep -q "PriceSourceLine" apps/web/src/screens/StationDetailScreen.tsx`
+- [ ] Popover et carte : l'icône 72 h garde son comportement (`showStaleWarning`) ; l'alerte « non rafraîchi » n'en dépend pas (logique testée en T2)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -n "isStale(main.d)" apps/web/src/components/StationPopover.tsx apps/web/src/components/StationCard.tsx`
+- [ ] Types, lint et build propres (S9)
+  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+
+**Verification:**
+- [ ] `npm --prefix apps/web test`
+- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+
+**Dependencies:** Task 4
+
+**Files likely touched:**
 - `apps/web/src/components/StationPopover.tsx`
+- `apps/web/src/components/StationCard.tsx`
 - `apps/web/src/screens/StationDetailScreen.tsx`
 
 **Estimated scope:** M
 
-## Checkpoint B: site (après T5-T8)
-- [x] `npm --prefix apps/web test` vert
-- [x] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
-- [x] S8-S10 cochés
+## Task 7: Bandeau et `StaleReading` : « non rafraîchis », avec l'âge
 
-## Task 9: README et vérification finale
-
-**Description:** Ajouter au README une section « Quand une source est en panne ». Elle couvre la
-chaîne ES à 5 sources, le rapport warning/error à 48 h, la reprise toutes les 30 min environ par la
-porte `freshness`, l'indicateur du site et le diagnostic `diagnose_es`. Vérifier ensuite
-l'ensemble S1-S12.
+**Description:** Nouveaux textes pour `stale.banner` et `stale.reading` : « Prix {pays} non
+rafraîchis : relevé du {date heure} ({âge}) ». On retire la mention « 48 h » de `stale.country`,
+dans les 4 langues. Le bandeau et `StaleReading` passent l'âge via `formatInstantAge`. La mécanique
+de masquage ne change pas.
 
 **Acceptance criteria:**
-- [x] La section README existe et ne dit rien qui ne soit dans le code
-  verify: `grep -q "Quand une source est en panne" README.md`
-- [x] S1-S12 vérifiés, chacun avec sa commande ; P1-P3 listés pour après la fusion
-  verify: `npm --prefix apps/web test && node --test .github/checks/`
+- [ ] Texte fr du bandeau pour Burgos : il nomme l'Espagne, la date et l'heure absolues, et « il y a 32 h » (S1)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] Aucune chaîne `stale.*` ne mentionne « 48 » ; mêmes placeholders dans les 4 langues (S8)
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs`
+- [ ] Types, lint et build propres (S9)
+  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Verification:**
-- [x] `npm --prefix apps/web test && node --test .github/checks/`
-- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-- [x] `git diff main -- .github/workflows/` : seules les lignes autorisées par R11
+- [ ] `node --test apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/freshness.test.mjs`
 
-**Dependencies:** Tasks 1-8
+**Dependencies:** Task 2
 
 **Files likely touched:**
-- `README.md`
+- `apps/web/src/components/StaleDataBanner.tsx`
+- `apps/web/src/components/StaleReading.tsx`
+- `apps/web/src/i18n/messages.ts`
+- `apps/web/scripts/test/price-age.test.mjs`
+
+**Estimated scope:** S
+
+## Checkpoint B: site (après T4-T7)
+- [ ] `npm --prefix apps/web test` vert
+- [ ] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
+- [ ] S1-S9 cochés
+
+## Task 8: Vérification finale S1-S11
+
+**Description:** Lancer chaque commande S1-S11 de la spec et noter le résultat ici. Vérifier ensuite
+que le pipeline, les workflows et Android sont intacts. La revue visuelle reste à faire par la
+revue : `meta.json` local avec ES `stale` à J−32 h, liste, popover, fiche et bandeau, à 390 px et à
+1280 px.
+
+**Acceptance criteria:**
+- [ ] Pipeline, workflows et Android intacts (S10)
+  verify: `git diff --quiet main -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs`
+- [ ] Suite complète et tests du push verts (S11)
+  verify: `npm --prefix apps/web test && node --test .github/checks/`
+- [ ] Types, lint et build propres (S9)
+  verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+
+**Verification:**
+- [ ] Les commandes S1-S11 sont toutes lancées, et leur résultat est noté sous cette tâche
+
+**Dependencies:** Tasks 1-7
+
+**Files likely touched:**
+- `tasks/todo.md`
 
 **Estimated scope:** XS

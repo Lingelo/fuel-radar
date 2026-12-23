@@ -4,321 +4,313 @@ status: approved
 date: 2026-12-23
 ---
 
-# Spec : les prix espagnols ne restent plus figés en silence — V1
+# Spec : l'âge réel et la source de chaque prix — V1
 
-> Portes SPEC et PLAN validées d'avance par Angelo (mode headless, 23/12/2026). Les choix
-> ci-dessous ont été tranchés sans question ; chacun porte son trade-off (§ Décisions).
+> Portes SPEC et PLAN validées d'avance par Angelo (mode headless, 23/12/2026). Les choix ci-dessous
+> ont été tranchés sans question ; chacun porte son trade-off (§ Décisions).
 > Spec précédente archivée :
-> [`docs/specs/2026-12-22-robot-cle-data-push-spec.md`](docs/specs/2026-12-22-robot-cle-data-push-spec.md).
+> [`docs/specs/2026-12-23-prix-espagnols-figes-spec.md`](docs/specs/2026-12-23-prix-espagnols-figes-spec.md).
 
 ## Objectif
 
-Le 22/12/2026, les deux hôtes de l'API officielle espagnole étaient en panne
-(`energia.serviciosmin.gob.es` : délai dépassé ; `sedeaplicaciones.minetur.gob.es` : HTTP 503).
-Le run `update-data.yml` a fini en rouge, et le site a continué d'afficher les prix espagnols
-du 21/12 comme s'ils étaient à jour. Ce lot traite trois points :
+Le rapport de défauts du 23/12/2026 décrit deux constats d'utilisateurs :
 
-1. **Le site dit quand un pays est en retard.** Si le dernier relevé d'un pays date de plus de
-   48 h, le site affiche son horodatage et un indicateur visuel, là où l'utilisateur lit les prix.
-2. **Le workflow avertit au lieu d'échouer.** Une panne de source produit un avertissement et une
-   ligne dans le résumé du job. Les autres pays sont déployés. Le run ne passe au rouge que si les
-   données publiées d'un pays dépassent 48 h.
-3. **Un point d'accès officiel de secours en plus.** L'API du ministère par province
-   (`FiltroProvincia`) devient la 4ᵉ source espagnole, en tout ou rien. Les données publiées ne sont
-   jamais remplacées par un jeu vide ou partiel.
+- **D1 (Burgos).** Tous les prix datent d'environ 32 h, parce que les données espagnoles ne sont plus
+  rafraîchies. Ils sont marqués « hier », sans heure. La carte et la fiche n'en disent rien : seul
+  l'écran Réglages le reconnaît. La fiche ne nomme pas la source.
+- **D2 (Melgaço).** Les deux stations portugaises les plus proches (Beq à 1 km, Cepsa à 900 m)
+  montrent des prix du 14/12, vieux de 8 jours. Les quatre stations espagnoles voisines sont
+  marquées « hier » mais ont en réalité environ 32 h. Une seule station sur sept a un prix vraiment
+  récent, et rien ne le distingue.
 
-Pour qui : Angelo, et tout conducteur qui fait la route France → Espagne → Portugal (Antony →
-Melgaço).
+Ce que l'utilisateur doit pouvoir faire après ce lot, **là où il compare les prix** (liste de la
+carte, popover, carte de station, fiche) :
 
-## Constats (lus dans le code le 23/12/2026, `main` = `7c3312d`)
+1. lire l'âge réel de chaque prix, **à l'heure près** quand la source donne l'heure (Espagne) ;
+2. voir d'un coup d'œil qu'un prix est ancien (plus de 72 h) ou que son pays n'est plus rafraîchi ;
+3. savoir, sur la fiche, **d'où vient le prix** (organisme, hôte réellement utilisé, officiel ou non)
+   et de quand date le relevé.
 
-Une bonne partie de la demande **existe déjà**. Ce lot la verrouille par des tests au lieu de la
-réécrire.
+Pour qui : le conducteur qui compare des stations proches, surtout sur la route France → Espagne →
+Portugal (Antony → Melgaço).
 
-- **Indépendance des pays : en place.** `runCountry` (`apps/web/scripts/lib/publish.mjs`) ne lève
-  jamais d'exception pour une panne de source. Il valide le jeu, remplace les fichiers du pays de
-  façon atomique, ou bien remet les fichiers du site en ligne (tout ou rien) et écrit
-  `status: stale`. `process-data-iberia.mjs` sort en 0. Le déploiement a lieu, puis l'étape
-  « Report failed sources » (`finalize-meta.mjs --check-sources`) **rend le run rouge, après
-  le déploiement**. C'est le « workflow en erreur » du 22/12.
-- **Reprises bornées : en place.** Chaque source a ses tentatives (`http.attempts`, backoff,
-  `Retry-After`), son délai par requête et son budget. L'échéance ES est de 14 min (budgets
-  5 + 3 + 3 + 2 = 13 min). **Reprise entre runs :** la porte `freshness` lit `meta.lastUpdate`,
-  qui vaut le pays le plus ancien. Tant que l'Espagne est `stale`, chaque cron (minutes 17 et 47)
-  relance donc l'Espagne toutes les 30 min environ. Effet de bord : **un run rouge toutes les
-  30 min** pendant la panne.
-- **Chaîne ES actuelle** (`lib/spain-sources.mjs`) :
-  1. `energia.serviciosmin.gob.es`, API officielle ;
-  2. `sedeaplicaciones.minetur.gob.es`, même API, hôte historique ;
-  3. `geoportalgasolineras.es`, XLS officiel horaire ;
-  4. `preciosgasolina.es`, CSV tiers, désactivé sans `FUEL_ES_THIRD_PARTY=1`.
+## Constats (lus dans le code le 23/12/2026, `main` = `a9d38d3`)
 
-  **Non vérifié :** pourquoi le XLS n'a pas pris le relais le 22/12. Les journaux du run n'ont pas
-  pu être lus d'ici (`gh` refusé dans cette session).
-- **Garde-fous de publication : en place, avec un trou.** `validateCountry` impose un plancher
-  (ES 5 000, PT 1 500, FR 5 000 stations), un ratio 0,8–1,2 par rapport à la publication
-  précédente, des prix et une médiane plausibles. **Trou :** un flux qui perd des provinces entières
-  mais garde plus de 80 % des stations passe. `swapCountryFiles` **supprime** alors les fichiers des
-  provinces absentes. C'est un jeu partiel publié. Taille des clés dans les fichiers du checkout :
-  FR a 96 clés, la plus petite étant `90` avec 18 stations ; ES a 52 clés, les plus petites étant
-  `ES-51` avec 10 stations et `ES-52` avec 11 ; PT a 18 clés, la plus petite étant `PT-portalegre`
-  avec 53 stations. Aucune clé n'a moins de 10 stations. Une clé absente du flux national est donc
-  un trou de la source, pas une clé qui se vide normalement.
-- **Historique :** `generate-history-countries.mjs` saute les pays non `ok`. Aucun point figé n'est
-  ajouté au graphique de tendance (rien à faire).
-- **Site, ce qui existe :**
-  - `isStale(main.d, 72)` met une icône rouge sur le prix d'une station si **sa** date dépasse
-    72 h (réglage `showStaleWarning`).
-  - Réglages › Données affiche les pays un par un, **seulement** si un pays n'est pas `ok`.
-  - Rien n'est affiché sur la carte ni sur la liste. Personne ne voit donc qu'un pays est figé.
-- **`d` d'une station n'est pas le relevé du pays.**
-  - En France, `d` est la date de saisie par la station. Mesure sur les fichiers du checkout (relevé
-    du 01/05/2026 19:48 UTC) : 16 263 prix FR sur 32 641 (49,8 %) dépassent 48 h, contre 12 241
-    (37,5 %) au-delà de 72 h.
-  - En Espagne, `d` est la date seule du relevé (`YYYY-MM-DD`), que `new Date` lit comme minuit
-    UTC.
-  - Le relevé exact par pays est `meta.countries[c].lastUpdate`. Pour l'Espagne, c'est l'instant
-    `Fecha` converti depuis l'heure de Madrid.
-- **Pays d'une station côté client :** son `id` suffit. FR < 100 000 000 ≤ ES
-  (`ES_ID_OFFSET`) < 200 000 000 ≤ PT (`PT_ID_OFFSET`), d'après `lib/iberia.mjs`.
-- **Sources de secours officielles (recherche du 23/12/2026)** :
-  - La page d'aide officielle `energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/help`
-    (HTTP 200) liste, sans authentification mentionnée :
-    - `EstacionesTerrestres/FiltroProvincia/{IDProvincia}` et les filtres CCAA, Municipio et
-      Producto ;
-    - `EstacionesTerrestresHist/{FECHA}` ;
-    - `Listados/Provincias/`.
-  - **Même hôte** que la source 1.
-  - Les pages MITECO « consultas de carburantes » et la FAQ RISP ne citent comme accès public aux
-    prix par station que `geoportalgasolineras.es` (déjà en 3ᵉ position) et
-    `sedeaplicaciones.minetur.gob.es`.
-  - La fiche datos.gob.es `e05068001-precio-de-carburantes-en-las-gasolineras-espanolas` a répondu
-    **404** au fetch. D'après les résultats de recherche et les commentaires de la fiche, ses
-    distributions sont l'API REST elle-même (**non vérifié** sur la fiche).
-  - **Conclusion :** aucune source officielle sur un hôte indépendant n'a été trouvée au-delà du XLS
-    déjà intégré.
-- **App Android** (`apps/android`, Kotlin natif) : elle lit les mêmes fichiers de données mais a sa
-  propre interface. Elle n'est pas modifiée (Hors périmètre).
+Les causes de D1 et D2 sont toutes côté site. Le pipeline publie déjà ce qu'il faut.
+
+- **C1 — L'indicateur pays se déclenche trop tard.** `isCountryStale` (`src/lib/freshness.ts`) ne
+  regarde que l'âge, avec un seuil de 48 h. Or 32 h < 48 h, donc ni le bandeau
+  (`StaleDataBanner`) ni `StaleReading` ne s'affichent. Réglages réagit, lui, parce qu'il teste
+  `status !== 'ok'` (`SettingsScreen.tsx`, `notUpdated`). C'est exactement « seul l'écran Réglages
+  le reconnaît ».
+- **C2 — Le `d` espagnol n'a pas d'heure.** `buildSpainGroups` (`scripts/lib/iberia.mjs`) écrit
+  `d` = jour de `Fecha` (`YYYY-MM-DD`). `timeAgo` passe alors par `calendarDaysAgo`, qui renvoie
+  « hier ». L'instant exact existe pourtant : `meta.countries.ES.lastUpdate`, qui est le `Fecha` du
+  relevé converti depuis l'heure de Madrid. Il reste celui des fichiers gardés quand l'Espagne est
+  `stale` (`runCountry`, `publish.mjs`).
+- **C3 — Piège : `timeAgo` arrondit à des jours dès 24 h.** Même avec l'instant exact, 32 h donne
+  `Math.round(32 / 24)` = « il y a 1 j ». Brancher l'instant sans changer le format ne corrige pas
+  D1.
+- **C4 — La liste ne signale rien.** `StationListItem` affiche l'âge (`freshness`) en gris, sans
+  icône. C'est pourtant la vue où l'on compare les stations proches. L'icône 72 h (`isStale`,
+  réglage `showStaleWarning`, `true` par défaut) n'existe que dans `StationCard` et
+  `StationPopover`. À Melgaço, un prix vieux de 8 jours ressemble donc à un prix frais dans la
+  liste.
+- **C5 — La fiche cache l'âge.** Dans `StationDetailScreen.tsx` (bloc des prix, vers la l. 320),
+  l'âge d'un carburant n'apparaît que si la variation hebdomadaire est nulle ou absente. Sinon, la
+  fiche n'affiche aucune date.
+- **C6 — La source n'est affichée nulle part.** `meta.countries[c].feed` (`{ id, official }`) est
+  publié depuis le 09/12/2026, mais aucun composant ne le lit. Les `id` réellement écrits par le
+  pipeline sont :
+  - FR : `donnees.roulez-eco.fr` ;
+  - ES : `energia.serviciosmin.gob.es`, `sedeaplicaciones.minetur.gob.es`, `geoportalgasolineras.es`,
+    `energia.serviciosmin.gob.es (FiltroProvincia)` et `preciosgasolina.es` (non officiel) ;
+  - PT : `precoscombustiveis.dgeg.gov.pt`.
+- **C7 — Le Portugal date au jour.** `buildPortugalGroups` garde la date et jette l'heure de
+  `DataAtualizacao` (`"2026-07-06 17:25"` → `"2026-07-06"`). La France fait de même
+  (`formatDate(maj)`). Le `d` d'une station PT ou FR est la date à laquelle **la station** a saisi
+  son prix. Les prix du 14/12 de D2 sont donc probablement réels : la station n'a rien saisi depuis.
+  Ce n'est pas une panne (**non vérifié** sur le flux DGEG du 22/12 : le site en ligne n'a pas été lu,
+  il est hors du worktree).
+- **C8 — Le format de `d` est un contrat partagé.** Il est lu par `apps/android` (`Models.kt`,
+  `Time.kt` : `LocalDate.parse`) et par `generate-history-countries.mjs`, qui compare des chaînes.
+- **C9 — Outils de test.** Pas de bibliothèque de test de composants. Les modules purs `.ts` se
+  testent par `node --test` (type stripping, imports `.ts` autorisés par `allowImportingTsExtensions`).
+  Vite 7.3 est une dépendance directe : `createServer` + `ssrLoadModule` peut compiler un TSX pour
+  le rendre avec `react-dom/server`, sans nouvelle dépendance.
 
 ## Décisions (tranchées en headless, avec leur trade-off)
 
-- **D1 — « Relevé » = relevé du pays, seuil 48 h exact.** Un pays est « ancien » quand
-  `now − meta.countries[c].lastUpdate > 48 h`.
-  - Le seuil par station à 72 h (`isStale`, réglage `showStaleWarning`) **ne change pas** : à 48 h,
-    il marquerait environ 50 % des prix français (mesure ci-dessus), qui reflètent la saisie de la
-    station et non une panne.
-  - *Trade-off :* deux notions coexistent, « station non mise à jour depuis 72 h » et « relevé du
-    pays de plus de 48 h ». Les libellés les distinguent.
-- **D2 — Où l'indicateur pays s'affiche :**
-  - (a) Bandeau sur la carte et la liste, qui nomme chaque pays ancien avec sa date et son heure.
-    Il peut être masqué pour la session et réapparaît si la liste des pays anciens change.
-  - (b) Carte de station, popover et fiche station d'un pays ancien : icône d'alerte et « Relevé
-    {pays} du {date heure} ».
-  - (c) Réglages › Données : les trois pays sont **toujours** listés, avec date et heure du relevé,
-    et une icône s'il est ancien.
-  - L'indicateur pays **ne dépend pas** de `showStaleWarning` : c'est une information sur la source,
-    pas une préférence. *Trade-off :* on ne peut pas le désactiver ; le bandeau, lui, se masque.
-- **D3 — Cas limites de l'indicateur pays :**
-  - `lastUpdate` absent, illisible ou dans le futur → pas d'indicateur. Un pays absent de `meta` →
-    pas d'indicateur. On ne crie pas sans preuve.
-  - `meta.json` injoignable → dernière copie gardée en mémoire (comportement actuel de
-    `fetchMeta`) ; sans copie, pas d'indicateur.
-  - Le seuil est strict : exactement 48 h n'est pas ancien.
-- **D4 — Rapport du workflow : avertissement, puis rouge après 48 h.** `--check-sources` :
-  - pays non mis à jour mais publié depuis 48 h au plus → `::warning::` et une ligne dans le résumé
-    (pays, raison par source, date des données gardées), sortie 0 ;
-  - données publiées de plus de 48 h, pays sans statut, ou statut sans date → `::error::`, sortie 1.
+- **A1 — Un pays est « non rafraîchi » plus tôt.** On ajoute `isCountryLate(meta, c, now)` :
+  - vrai si `status === 'stale'` **et** relevé de plus de **6 h** ;
+  - vrai aussi si le relevé a plus de **48 h**, quel que soit le statut (filet si le robot de données
+    s'arrête complètement).
 
-  Ce n'est pas « rendre la CI non bloquante » : il s'agit d'une étape de **rapport**, placée après
-  le déploiement, dans le workflow de données, pas dans `ci.yml`. Elle ne garde aucune fusion, et
-  les garde-fous qui bloquent le déploiement (`finalize-meta.mjs` sans option, `runBlockers`) ne
-  changent pas. *Trade-off :* une panne de moins de 48 h ne produit plus de courriel « run failed » ;
-  le signal fort revient au même seuil que le site.
-- **D5 — 4ᵉ source officielle : l'API par province**, sur `energia.serviciosmin.gob.es`, insérée
-  après le XLS et avant le CSV tiers.
-  - Les 52 `IDProvincia` (01–52, liste déjà présente dans `geoportal-xls.mjs`) doivent **toutes**
-    répondre avec une liste non vide. Sinon la source est refusée en entier.
-  - Les lignes sont fusionnées et doublonnées par `IDEESS`. La `Fecha` retenue est **la plus
-    ancienne** des réponses : on n'annonce jamais plus frais que la pire province.
-  - 6 requêtes en parallèle, 30 s par requête, 2 tentatives, budget de 3 min.
-  - *Trade-off :* même hôte que la source 1. Elle n'aide que si la panne vient de la taille de la
-    réponse complète (délai de transfert), pas si l'hôte est injoignable. Elle coûte peu et elle est
-    officielle, sans jeton.
-  - L'URL `FiltroProvincia/28` est ajoutée au diagnostic manuel (`diagnose_es`) pour le mesurer.
-- **D6 — Budget ES re-calé.**
-  - Échéance ES de 14 à 17 min ; budgets 5 + 3 + 3 + 3 + 2 = 16 min.
-  - Pire cas du job ≈ 81 min, sous `timeout-minutes: 90` ; commentaire du workflow mis à jour.
-  - Aucun autre délai ni aucune autre reprise ne change. La reprise entre runs (toutes les 30 min
-    tant que l'Espagne est en retard) est gardée telle quelle et documentée.
-- **D7 — Plus de provinces ou départements perdus.**
-  - `validateCountry` refuse un jeu où manque une clé de département ou de province présente dans la
-    publication précédente. Ces clés viennent de `dept-bbox.json` sur le site en ligne, déjà lu par
-    `fetchLiveCountry`.
-  - Clés précédentes inconnues (site injoignable) → garde-fou sauté avec un avertissement ; plancher
-    et ratio s'appliquent toujours.
-  - `FUEL_ACCEPT_COUNT_CHANGE` (échappatoire existante, manuelle, par pays) lève aussi ce
-    garde-fou.
-  - Le garde-fou vaut pour toutes les clés, sans seuil minimal : la plus petite clé compte
-    10 stations (mesure ci-dessus).
-  - *Trade-off :* une province réellement supprimée par la source demande un run manuel. Un trou
-    de la source sur une seule clé met tout le pays en `stale`, ce qui garde les données d'hier
-    complètes. Au-delà de 48 h, le rapport passe au rouge (D4).
-- **D8 — Plantage ES isolé.** Dans `process-data-iberia.mjs`, une exception inattendue côté Espagne
-  n'empêche plus le Portugal de tourner. Le script sort quand même en 1 (bug à voir), comme
-  aujourd'hui. *Trade-off accepté :* un **bug** (pas une panne de source) bloque encore le
-  déploiement. C'est voulu : `runBlockers` refuse de publier des fichiers que rien ne garantit.
+  Le bandeau, `StaleReading` et l'alerte sur les prix utilisent `isCountryLate`. En revanche,
+  `isCountryStale` (48 h, âge seul) **ne change pas** : il reste la parité avec le rapport rouge du
+  workflow (`scripts/lib/meta.mjs`) et l'icône forte de Réglages.
+  - *Pourquoi :* ce n'est pas re-litiger le seuil de 48 h de #54. Ce seuil est la cause directe de
+    D1, et le rapport de défauts demande d'en sortir.
+  - *Pourquoi 6 h :* c'est 3 fois la cadence visée du robot (environ 2 h, `update-data.yml`). Un seul
+    run raté ne déclenche donc pas d'alerte. `stale` est une preuve d'échec, pas une supposition
+    (règle « on ne crie pas sans preuve » de #54).
+  - *Trade-off :* deux seuils coexistent. Un pays peut être « non rafraîchi » (plus de 6 h, `stale`)
+    sans être rouge dans le workflow (48 h). Les libellés disent « non rafraîchi », jamais « 48 h ».
+- **A2 — L'âge d'un prix vient d'une seule fonction pure.** Elle s'appelle
+  `priceAge(stationId, fuelPrice, meta, now)`, dans le nouveau module `src/lib/priceAge.ts`. Elle
+  renvoie `{ precision: 'instant' | 'day', at, day, ageMs, old, countryLate }`.
+  - **ES :** l'instant est `meta.countries.ES.lastUpdate`, mais **seulement** si son jour à l'heure
+    de Madrid est égal au `d` de la station. Sinon (`meta.json` et fichiers de dates différentes,
+    cache), on revient à la précision au jour. On n'invente jamais une heure.
+  - **FR et PT :** précision au jour (C7, C8).
+  - `old` : plus de 72 h. Pour un instant, c'est l'âge exact. Pour un jour, c'est la règle actuelle
+    d'`isStale` (minuit UTC + 72 h), qui reste inchangée.
+- **A3 — Les libellés d'âge.** Ils sont produits par une fonction pure
+  `formatPriceAge(age, messages, localeTag, timeZone?)`, qui prend un dictionnaire en entrée pour
+  être testable sans React.
+  - Instant :
+    - moins d'1 min → « à l'instant » ;
+    - moins d'1 h → « il y a N min » ;
+    - **moins de 48 h → « il y a N h »** ;
+    - moins de 7 j → « il y a N j » ;
+    - au-delà → la date.
+
+    Le titre (infobulle) et la fiche affichent en plus la date et l'heure absolues, par exemple
+    « 21/12/2026 12:00 ».
+  - Jour : « aujourd'hui », « hier », puis « 14 déc. · il y a 8 j ». Le nombre de jours est
+    désormais écrit.
+  - `timeAgo` (`lib/data.ts`) délègue ses instants à la même règle des 48 h. Réglages et Tendances
+    affichent donc aussi « il y a 32 h ».
+  - *Trade-off :* « hier » reste affiché pour un prix FR ou PT saisi hier, faute d'heure dans les
+    données (C7). C'est exact au jour, et c'est dit (A6).
+- **A4 — Alerte sur le prix, partout où il est lu.** La liste, le popover, la carte de station et
+  la fiche affichent une icône d'alerte, la couleur `text-error` et une raison lisible par lecteur
+  d'écran dans deux cas :
+  - `old`, avec `showStaleWarning` actif (réglage existant, conservé) ;
+  - `countryLate`, sans dépendre du réglage, puisque c'est une information sur la source.
+
+  Si les deux s'appliquent, une seule icône est affichée, et la raison « non rafraîchi » prime.
+- **A5 — Source nommée sur la fiche.** Une ligne « Source : {organisme} · {hôte} » apparaît
+  au-dessus des prix, suivie de « relevé du {date heure} ({âge}) ». Elle est donnée par la fonction
+  pure `sourceOf(meta, country)`.
+
+  | `feed.id` | Organisme affiché | Hôte affiché |
+  |---|---|---|
+  | `donnees.roulez-eco.fr` | prix-carburants.gouv.fr | donnees.roulez-eco.fr |
+  | `energia.serviciosmin.gob.es`, `… (FiltroProvincia)`, `sedeaplicaciones.minetur.gob.es`, `geoportalgasolineras.es` | Ministère espagnol de la Transition écologique (MITECO) | l'hôte, sans le suffixe entre parenthèses |
+  | `precoscombustiveis.dgeg.gov.pt` | Direção-Geral de Energia e Geologia (DGEG) | l'hôte |
+  | `preciosgasolina.es` ou tout `official: false` | l'hôte | l'hôte, avec la mention « source non officielle » |
+  | id inconnu | l'hôte brut | l'hôte brut |
+  | `feed` absent (metas d'avant le 09/12) ou `meta` nul | l'organisme officiel par défaut du pays | aucun |
+
+  - *Vérifié :* MITECO est l'organisme cité par les pages « consultas de carburantes » lues au lot
+    #54. Pour DGEG, c'est le nom de l'organisme qui publie `precoscombustiveis.dgeg.gov.pt`.
+  - *Non vérifié :* le nom officiel de l'opérateur de prix-carburants.gouv.fr. On affiche donc le nom
+    du site, pas un ministère.
+  - Les noms d'organismes sont traduits dans les 4 langues ; les hôtes ne le sont pas.
+- **A6 — Aucune donnée ne change.** Le format de `d` reste tel quel (C8), et le pipeline comme les
+  workflows ne sont pas touchés. L'heure portugaise (`DataAtualizacao`) et l'heure française
+  (`maj`) sont différées (Hors périmètre).
+- **A7 — Composants minces, testés par rendu SSR.** Toute la décision vit dans les fonctions pures.
+  Les composants affichent les `PriceAgeView` qu'on leur donne, de la forme
+  `{ label, title, warn: null | 'old' | 'countryLate' }`. Deux petits composants nouveaux,
+  `PriceAgeText` et `PriceSourceLine`, sont rendus par `react-dom/server` via `ssrLoadModule` de
+  Vite (C9).
+  - *Repli :* si ce harnais n'est pas faisable sans nouvelle dépendance, la tâche le signale, et ces
+    critères (S7) passent au contrôle visuel de la revue. Aucune dépendance n'est ajoutée.
 
 ## Exigences
 
-- **R1 (site, pur) :** `apps/web/src/lib/freshness.ts`, sans import de valeur React, testable par
-  `node --test` :
-  - `stationCountry(id)` → `'FR' | 'ES' | 'PT'` ;
-  - `staleCountries(meta, now)` → liste ordonnée FR, ES, PT de `{ country, lastUpdate }` dont le
-    relevé dépasse `COUNTRY_STALE_MS = 48 h`, selon D3 ;
-  - `isCountryStale(meta, country, now)` ;
-  - `stationReading(meta, id, now)` → `null` ou `{ country, lastUpdate }` (R3) ;
-  - `countryRows(meta, now)` → trois lignes FR, ES et PT, de la forme
-    `{ country, lastUpdate | null, stale }` (R4) ;
-  - `bannerDismissKey(staleList)` → clé stable de la liste des pays anciens (R2).
-
-  Les composants ne font qu'afficher ce que ces fonctions décident. Toute la logique de R2 à R4
-  est donc testée par `node --test`.
-- **R2 (site, bandeau) :** sur la carte et la liste, `role="status"`, texte « Prix {pays} : relevé
-  du {date heure} » par pays ancien, icône d'alerte, bouton « Masquer » (session ; réapparaît si la
-  liste change). Il ne chevauche ni la feuille de stations ni les boutons existants, sur mobile
-  comme sur bureau. Contraste AA.
-- **R3 (site, station) :** carte de station, popover et fiche station d'un pays ancien affichent une
-  icône d'alerte et « Relevé {pays} du {date heure} », en plus de l'horodatage existant.
-- **R4 (site, réglages) :** Réglages › Données liste toujours FR, ES et PT, avec date et heure
-  absolues du relevé, la durée relative (`timeAgo`) et une icône si le pays est ancien.
-- **R5 (i18n) :** toutes les nouvelles chaînes existent en fr, es, pt et en. Les libellés à 72 h
-  existants restent tels quels.
-- **R6 (workflow, rapport) :** la logique de `--check-sources` passe dans une fonction pure
-  (`sourceReport(statuses, { now })` → `{ warnings, errors, summary }` dans `lib/meta.mjs`),
-  appliquée selon D4. Le résumé du job reçoit une section « Pays non mis à jour » : pays, raison
-  (la liste par source de `status.error`), date des données gardées, âge en heures.
-- **R7 (ES, source par province) :** D5. Elle est ajoutée à `ES_SOURCES`, avec le format
-  `minetur-provinces`, `official: true` et `maxAgeMs` de 6 h. Son refus suit les mêmes règles que
-  les autres sources, plus la règle des 52 provinces sur 52.
-- **R8 (ES, budgets) :** D6. La somme des `budgetMs` reste inférieure à `ES_DEADLINE_MS`.
-- **R9 (garde-fou partiel) :** D7.
-- **R10 (isolation) :** D8.
-- **R11 (inchangé) :** aucune autre modification du workflow. Les étapes, l'ordre, les
-  déclencheurs, la clé `DATA_PUSH_KEY`, le step de commit et les permissions restent tels quels.
-  Seuls changent : la liste d'URL du diagnostic, et le commentaire « Worst case » avec la ligne
-  qu'il décrit. La valeur de `DATA_PUSH_KEY` n'est jamais lue ni affichée.
+- **R1 (`freshness.ts`) :**
+  - `COUNTRY_LATE_STALE_MS = 6 h` ;
+  - `isCountryLate(meta, c, now)` selon A1 ;
+  - `staleCountries` et `stationReading` passent sur `isCountryLate` ;
+  - `isCountryStale`, `countryRows` et `COUNTRY_STALE_MS` sont inchangés, ainsi que leurs tests.
+- **R2 (`priceAge.ts`, pur) :** `priceAge`, `formatPriceAge` et `formatInstantAge` (la règle des
+  instants d'A3, réutilisée par `timeAgo`), plus `priceAgeView(...)`, qui donne
+  `{ label, title, warn }` selon A4.
+- **R3 (`source.ts`, pur) :** `sourceOf(meta, country)` → `{ nameKey | name, host | null, official }`
+  selon A5.
+- **R4 (liste) :** `StationListItem` reçoit un `PriceAgeView` à la place de la chaîne `freshness`.
+  `MapScreen` le calcule avec `useMeta()`, sans requête par station.
+- **R5 (popover, carte, fiche) :** ces vues utilisent `PriceAgeText`. Dans la fiche, chaque carburant
+  affiche toujours son âge, **en plus** de la variation hebdomadaire (C5). `PriceSourceLine` apparaît
+  en tête du bloc des prix.
+- **R6 (bandeau et `StaleReading`) :** nouveaux textes, « Prix {pays} non rafraîchis : relevé du
+  {date heure} ({âge}) ». On retire la mention « 48 h » de `stale.country`. La mécanique de masquage
+  ne change pas.
+- **R7 (i18n) :** chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes `{placeholders}`
+  dans les 4 langues.
+- **R8 (inchangé) :** rien ne change dans `apps/web/scripts/lib/`, `apps/web/scripts/*.mjs`,
+  `.github/` ni `apps/android/`.
 
 ## Commandes
 
 ```
 Tests (toute la suite)    npm --prefix apps/web test
+Un fichier de test        node --test apps/web/scripts/test/<nom>.test.mjs
 Lint                      npm --prefix apps/web run lint
 Types                     cd apps/web && npx tsc -b
 Build                     npm --prefix apps/web run build
 Tests du push (existants) node --test .github/checks/
-Un fichier de test        node --test apps/web/scripts/test/<nom>.test.mjs
 ```
 
 ## Structure touchée
 
 ```
-apps/web/scripts/lib/spain-sources.mjs     source « par province », budgets
-apps/web/scripts/lib/validate.mjs          garde-fou des clés perdues
-apps/web/scripts/lib/publish.mjs           clés précédentes passées à validateCountry
-apps/web/scripts/lib/meta.mjs              sourceReport() (pur)
-apps/web/scripts/finalize-meta.mjs         --check-sources → sourceReport
-apps/web/scripts/process-data-iberia.mjs   échéance ES, isolation ES/PT
-apps/web/src/lib/freshness.ts              nouveau, pur
-apps/web/src/components/StaleDataBanner.tsx  nouveau
-apps/web/src/components/StationCard.tsx, StationPopover.tsx, screens/StationDetailScreen.tsx,
-  screens/MapScreen.tsx (et l'écran liste s'il est séparé), screens/SettingsScreen.tsx
+apps/web/src/lib/freshness.ts              isCountryLate (A1)
+apps/web/src/lib/priceAge.ts               nouveau, pur (A2, A3, A4)
+apps/web/src/lib/source.ts                 nouveau, pur (A5)
+apps/web/src/lib/data.ts                   timeAgo délègue à formatInstantAge
+apps/web/src/components/PriceAgeText.tsx   nouveau
+apps/web/src/components/PriceSourceLine.tsx  nouveau
+apps/web/src/components/StationListItem.tsx, StationPopover.tsx, StationCard.tsx,
+  StaleReading.tsx, StaleDataBanner.tsx
+apps/web/src/screens/MapScreen.tsx, StationDetailScreen.tsx
 apps/web/src/i18n/messages.ts
-apps/web/scripts/test/*.test.mjs           tests (nouveaux et complétés)
-.github/workflows/update-data.yml          URL de diagnostic + commentaire du pire cas
-README.md                                  section « Quand une source est en panne »
+apps/web/scripts/test/price-age.test.mjs   nouveau (rejoue D1 et D2)
+apps/web/scripts/test/source.test.mjs      nouveau
+apps/web/scripts/test/render-age.test.mjs  nouveau (SSR, A7)
+apps/web/scripts/test/freshness.test.mjs   complété (isCountryLate), rien de retiré
 ```
 
 ## Style de code
 
-Le style du dépôt : ESM, JSDoc sur les fonctions exportées, commentaires qui donnent le **pourquoi**,
-tests `node:test` + `assert/strict` avec des titres en français, faux `fetch` injecté. Exemple de la
-forme attendue :
+Le style du dépôt s'applique : modules purs sans import de valeur React, imports `.ts` explicites,
+commentaires qui donnent le **pourquoi**, et tests `node:test` + `assert/strict` avec des titres en
+français.
 
-```js
-/** Pays dont le dernier relevé publié dépasse COUNTRY_STALE_MS (D1, D3). */
-export function staleCountries(meta, now = new Date()) {
-  return COUNTRIES.flatMap((c) => (isCountryStale(meta, c, now) ? [{ country: c, lastUpdate: meta.countries[c].lastUpdate }] : []));
+```ts
+/** A1 : `stale` depuis plus de 6 h, ou plus de 48 h quoi qu'il arrive. Jamais sans date lisible. */
+export function isCountryLate(meta: Meta, country: CountryCode, now: number = Date.now()): boolean {
+  const iso = readingOf(meta, country);
+  if (iso === null) return false;
+  const age = now - Date.parse(iso);
+  const failed = meta?.countries?.[country]?.status === 'stale';
+  return age > COUNTRY_STALE_MS || (failed && age > COUNTRY_LATE_STALE_MS);
 }
 ```
 
 ## Stratégie de test
 
-- Logique pure côté site (`freshness.ts`) : `node --test` par type stripping, comme
-  `ev-free-now.test.mjs`. Cas : 47 h 59 / 48 h / 48 h 01, date absente, illisible ou future, pays
-  absent, `countries` absent, bornes d'id des trois pays.
-- Pipeline : faux `fetch`, aucun réseau. Chaîne ES complète en panne (délai, 503, XLS 503, provinces
-  en échec) → `stale`, fichiers en ligne gardés, Portugal publié.
-- Composants React : il n'y a pas d'outil de test de composant dans le dépôt, et ce lot n'en ajoute
-  pas. Ils sont vérifiés par les types, le lint et le build. La revue regarde le rendu.
+- **Rejeu du rapport, en logique pure** (`price-age.test.mjs`).
+  - Horloge `NOW = 2026-12-22T20:00:00Z`. Elle reste hors minuit à Paris comme en UTC, pour que le
+    test passe quel que soit le fuseau du runner.
+  - Fixture **Burgos** (D1) : station `ES-09`, `d = 2026-12-21`, ES `stale` avec
+    `lastUpdate = NOW − 32 h`.
+  - Fixture **Melgaço** (D2), 7 stations :
+    - 2 PT avec `d = 2026-12-14` ;
+    - 4 ES comme Burgos ;
+    - 1 PT avec `d = 2026-12-22`.
+  - Les chaînes fr sont comparées **mot pour mot** avec `MESSAGES.fr`. Pour l'espagnol, on vérifie au
+    moins que le libellé contient « 32 h ».
+- **Cas limites :**
+  - seuil de 6 h (5 h 59 / 6 h 01) et de 48 h ;
+  - `status` `ok`, `stale`, `unknown` ou absent ;
+  - date absente, illisible ou future ;
+  - garde du jour de Madrid ES (`d` ≠ jour de `lastUpdate`), et passage minuit à Madrid
+    (`lastUpdate` à 23:30Z le 20/12 = 21/12 à Madrid) ;
+  - `meta` nul ;
+  - `showStaleWarning` à faux.
+- **Rendu** (`render-age.test.mjs`, A7) : Vite `createServer({ configFile: false, … })` +
+  `ssrLoadModule`, puis `renderToString` de `PriceAgeText`, `PriceSourceLine` et `StationListItem`
+  avec les fixtures. On vérifie la présence du texte, de l'icône d'alerte et de la raison
+  `sr-only`, et l'absence d'alerte sur la station fraîche.
+- La non-régression repose sur la suite complète, sans retirer ni affaiblir aucun test.
 
 ## Critères de réussite (chacun avec sa commande)
 
 | # | Critère | Vérification |
 |---|---|---|
-| S1 | Toutes les sources ES en panne (énergie : délai, sedeaplicaciones : 503, XLS : 503, provinces : échec) → ES `stale`, fichiers du site en ligne gardés à l'identique, le Portugal publié dans le même run, script en sortie 0 | `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs` |
-| S2 | `sourceReport` : pays `stale` avec des données de 47 h → 1 warning, 0 error ; 49 h → 1 error ; pays sans statut → error ; tout `ok` → rien ; le résumé nomme le pays, chaque source et sa raison, et l'âge | `node --test apps/web/scripts/test/meta.test.mjs` |
-| S3 | `finalize-meta.mjs --check-sources` sort en 0 dans le cas « warning » et en 1 dans le cas « error » (statuts écrits dans un dossier jetable) | `node --test apps/web/scripts/test/meta.test.mjs` |
-| S4 | Source par province : 52/52 réponses → acceptée, `Fecha` = la plus ancienne, doublons `IDEESS` retirés ; 51/52, une liste vide ou une réponse illisible → refusée, avec une raison qui nomme la province ; budget dépassé → source suivante | `node --test apps/web/scripts/test/iberia.test.mjs` |
-| S5 | Ordre de la chaîne : energia → sedeaplicaciones → XLS → provinces → tiers ; `sum(budgetMs) < ES_DEADLINE_MS` | `node --test apps/web/scripts/test/iberia.test.mjs` |
-| S6 | Jamais vide ou partiel : un jeu vide, un jeu sous le plancher, ou un jeu sans une province publiée (même à plus de 80 % des stations) → refusé, fichiers précédents gardés ; clés précédentes inconnues → garde-fou sauté avec avertissement ; `FUEL_ACCEPT_COUNT_CHANGE=ES` le lève | `node --test apps/web/scripts/test/publish.test.mjs` |
-| S7 | Une exception inattendue côté ES n'empêche pas le Portugal de tourner | `node --test apps/web/scripts/test/publish.test.mjs` |
-| S8 | `freshness.ts` : seuil strict de 48 h, cas limites de D3, `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 ; `stationReading` (station ES avec ES ancien → relevé ; station FR avec FR à jour → `null`) ; `countryRows` (toujours 3 lignes, `lastUpdate` absent → `null`, pas ancien) ; `bannerDismissKey` (même liste → même clé, liste changée → autre clé) | `node --test apps/web/scripts/test/freshness.test.mjs` |
-| S9 | Chaque nouvelle clé i18n existe dans les 4 langues | `node --test apps/web/scripts/test/freshness.test.mjs` |
-| S10 | Le bandeau, la carte de station, le popover, la fiche et les réglages compilent et passent le lint | `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build` |
-| S11 | Le workflow ne change que là où R11 l'autorise ; les autres workflows ne changent pas ; les tests du push existants passent | `git diff --quiet main -- .github/workflows/ci.yml .github/workflows/deploy.yml .github/workflows/update-ev.yml .github/workflows/android.yml && node --test .github/checks/` ; diff de `update-data.yml` relu en revue |
-| S12 | Suite complète verte | `npm --prefix apps/web test` |
+| S1 | **D1 rejoué** : la station de Burgos affiche « il y a 32 h » et non « hier » ; elle a pour titre la date et l'heure absolues du relevé et `warn = 'countryLate'`. `staleCountries` contient ES, donc le bandeau s'affiche. Le texte du bandeau nomme l'Espagne, la date, l'heure et « il y a 32 h » | `node --test apps/web/scripts/test/price-age.test.mjs` |
+| S2 | **D2 rejoué** : sur les 7 stations, les 2 PT du 14/12 → « 14 déc. · il y a 8 j », `old`, `warn = 'old'` ; les 4 ES → « il y a 32 h », `warn = 'countryLate'` ; la PT du jour → « aujourd'hui », sans alerte. Exactement 1 station sur 7 n'a pas d'alerte | `node --test apps/web/scripts/test/price-age.test.mjs` |
+| S3 | `isCountryLate` : `stale` à 5 h 59 → faux, à 6 h 01 → vrai ; `ok` à 47 h → faux, à 48 h 01 → vrai ; `unknown` ou statut absent à 30 h → faux ; date absente, illisible ou future → faux. Les tests existants d'`isCountryStale` et de `countryRows` passent **sans modification** | `node --test apps/web/scripts/test/freshness.test.mjs` |
+| S4 | La précision à l'instant ne s'applique qu'à l'Espagne, quand le jour de Madrid de `lastUpdate` est égal à `d`. Sinon, ou pour FR, PT ou `meta` nul, la précision est au jour. Le passage minuit à Madrid est traité | `node --test apps/web/scripts/test/price-age.test.mjs` |
+| S5 | `formatInstantAge` : 59 s → « à l'instant », 59 min → « il y a 59 min », 47 h → « il y a 47 h », 49 h → « il y a 2 j », 8 j → date ; `timeAgo` utilise cette règle (lecture du code en revue, `data.ts` importe React) | `node --test apps/web/scripts/test/price-age.test.mjs` |
+| S6 | `sourceOf` : chaque ligne du tableau d'A5 ; `(FiltroProvincia)` → MITECO avec l'hôte `energia.serviciosmin.gob.es` ; `preciosgasolina.es` → non officiel ; id inconnu → hôte brut ; `feed` absent → organisme par défaut, hôte `null` | `node --test apps/web/scripts/test/source.test.mjs` |
+| S7 | Rendu SSR : `StationListItem` (Burgos) contient « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la station fraîche n'a pas d'icône ; `PriceSourceLine` (ES `stale`) contient « MITECO », l'hôte et « il y a 32 h » ; PT → « DGEG » | `node --test apps/web/scripts/test/render-age.test.mjs` |
+| S8 | Chaque nouvelle clé i18n existe dans les 4 langues, avec les mêmes placeholders | `node --test apps/web/scripts/test/price-age.test.mjs` |
+| S9 | Types, lint et build propres | `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build` |
+| S10 | Pipeline, workflows et Android intacts (R8) | `git diff --quiet main -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs` |
+| S11 | Suite complète verte ; tests du push verts | `npm --prefix apps/web test && node --test .github/checks/` |
 
-Après la fusion, pas vérifiable ici :
-
-- **P1** Prochain run avec l'Espagne en panne : run vert, `::warning::` ES et section « Pays non mis
-  à jour » dans le résumé.
-- **P2** Sur le site, quand ES dépasse 48 h : bandeau, et « Relevé Espagne du … » sur une station
-  espagnole.
-- **P3** Run manuel `diagnose_es` : statut de `FiltroProvincia/28`.
+À contrôler en revue, sur le rendu réel : un `meta.json` local avec ES `stale` à J−32 h, à 390 px et
+à 1280 px. On vérifie que la liste, le popover et la fiche affichent l'âge sans le tronquer, et que
+la ligne Source ne fait pas déborder la fiche.
 
 ## Limites (Toujours / Demander / Jamais)
 
 - **Toujours :**
   - tests avant chaque commit ;
-  - un pays en échec garde ses fichiers en ligne ;
-  - un message de rapport qui nomme le pays, la source et la raison ;
-  - les 4 langues.
+  - les 4 langues ;
+  - une alerte qui a une raison lisible par un lecteur d'écran ;
+  - aucune heure inventée (A2).
 - **Demander d'abord :**
-  - toute nouvelle source non officielle ou soumise à un jeton ou une inscription ;
-  - tout changement de `ci.yml`, des déclencheurs ou de la porte `freshness` ;
-  - toute nouvelle dépendance.
+  - changer le format de `d` ou toucher le pipeline ;
+  - ajouter une dépendance, y compris un outil de test de composants ;
+  - changer `showStaleWarning` ou son défaut.
 - **Jamais :**
-  - lire ou afficher la valeur de `DATA_PUSH_KEY` ;
-  - publier un pays depuis les fichiers du checkout alors que le site en ligne est configuré ;
-  - affaiblir ou retirer un test existant ;
+  - retirer ou affaiblir un test existant ;
+  - lire le site en ligne pour « vérifier » une donnée ;
   - pousser sur `main`.
 
 ## Hors périmètre (différé)
 
-- **App Android native (`apps/android`)** : indicateur « relevé ancien » à faire dans son propre
-  lot. Elle a sa propre interface Kotlin.
-- **Seuil par station à 48 h :** refusé (D1, mesure à environ 50 % des prix FR). À revoir seulement
-  avec une autre définition.
-- **`EstacionesTerrestresHist`** : même hôte, et il ne donne que les prix d'un jour déjà passé.
-  Inutile en repli.
-- **Hôte de secours non officiel ou à clé :** interdit par la demande. Le CSV tiers existant reste
-  optionnel, sans changement.
-- **Lire les journaux du run du 22/12** pour savoir pourquoi le XLS n'a pas pris le relais : à faire
-  par Hermes avec `gh`, avant de conclure sur D5.
-- **Refonte de la carte et des autres pays :** exclue par la demande.
+- **Heure des prix PT et FR :** il faudrait garder l'heure de `DataAtualizacao` et de `maj` dans un
+  champ optionnel séparé. Cela touche le contrat de données lu par Android et par l'historique (C8).
+  C'est un lot à part. À 8 jours, la précision au jour suffit pour D2.
+- **App Android (`apps/android`)** : mêmes libellés et même source, dans son propre lot.
+- **Épingles de la carte** : aucun marquage d'âge sur l'épingle elle-même. La liste et le popover,
+  ouverts depuis l'épingle, le portent.
+- **Tri ou exclusion des prix anciens** dans « la moins chère » : c'est un changement de produit, pas
+  un défaut rapporté. À décider par Angelo.
+- **Rapport rouge du workflow à 48 h** : inchangé (autre public, lot #54).
+- **Vérifier sur le flux DGEG** que les prix du 14/12 sont bien la saisie des stations (C7) : à faire
+  hors de cette session.
 
 ## Questions ouvertes
 
-Aucune qui bloque. À confirmer après la fusion : le format réel de `FiltroProvincia`. On suppose
-qu'il a la même forme que la réponse complète (`ListaEESSPrecio`, `Fecha`). Si ce n'est pas le cas,
-la source est refusée proprement et rien n'est publié à partir d'elle (P3).
+Aucune qui bloque. À confirmer en revue :
+
+- le seuil de 6 h d'A1 (3 fois la cadence) ;
+- le libellé de l'organisme français (A5, non vérifié, d'où le nom du site plutôt qu'un ministère).
