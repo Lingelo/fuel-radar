@@ -1,12 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { format, type Params } from './format';
 import { LOCALE_TAGS, MESSAGES, type Locale, type MessageKey } from './messages';
 
 export { LOCALES, LOCALE_TAGS, type Locale, type MessageKey } from './messages';
 
 const STORAGE_KEY = 'app-locale';
-
-type Params = Record<string, string | number>;
 
 function detectLocale(): Locale {
   try {
@@ -18,20 +17,6 @@ function detectLocale(): Locale {
   const lang = (navigator.language ?? '').slice(0, 2).toLowerCase();
   if (lang === 'fr' || lang === 'es' || lang === 'pt') return lang;
   return 'en';
-}
-
-function format(template: string, params?: Params): string {
-  // "singular|plural" forms, picked by the `n` parameter.
-  let text = template;
-  if (template.includes('|')) {
-    const [singular, plural] = template.split('|');
-    const n = typeof params?.n === 'number' ? params.n : 1;
-    text = n > 1 ? plural : singular;
-  }
-  if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (m, name) =>
-    name in params ? String(params[name]) : m,
-  );
 }
 
 /**

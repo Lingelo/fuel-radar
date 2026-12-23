@@ -48,21 +48,21 @@ Ajouter les clés i18n (`time.dayAgo`, raisons d'alerte) dans les 4 langues. `ti
 D1 et D2 avec les fixtures Burgos et Melgaço (`NOW = 2026-12-22T20:00:00Z`).
 
 **Acceptance criteria:**
-- [ ] **D1** : la station de Burgos (ES `stale`, relevé à NOW − 32 h, `d = 2026-12-21`) → libellé fr exact « il y a 32 h » (jamais « hier »), titre = date et heure absolues, `warn = 'countryLate'` (S1)
+- [x] **D1** : la station de Burgos (ES `stale`, relevé à NOW − 32 h, `d = 2026-12-21`) → libellé fr exact « il y a 32 h » (jamais « hier »), titre = date et heure absolues, `warn = 'countryLate'` (S1)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] **D2** : 2 PT avec `d = 2026-12-14` → « 14 déc. · il y a 8 j », `warn = 'old'` ; 4 ES → « il y a 32 h », `warn = 'countryLate'` ; 1 PT avec `d = 2026-12-22` → « aujourd'hui », `warn = null` ; exactement 1 sur 7 sans alerte (S2)
+- [x] **D2** : 2 PT avec `d = 2026-12-14` → « 14 déc. · il y a 8 j », `warn = 'old'` ; 4 ES → « il y a 32 h », `warn = 'countryLate'` ; 1 PT avec `d = 2026-12-22` → « aujourd'hui », `warn = null` ; exactement 1 sur 7 sans alerte (S2)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] Précision à l'instant pour ES seulement, avec garde du jour de Madrid (y compris un `lastUpdate` à 23:30Z le 20/12, soit le 21/12 à Madrid) ; FR, PT et `meta` nul → précision au jour (S4)
+- [x] Précision à l'instant pour ES seulement, avec garde du jour de Madrid (y compris un `lastUpdate` à 23:30Z le 20/12, soit le 21/12 à Madrid) ; FR, PT et `meta` nul → précision au jour (S4)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] `formatInstantAge` : 59 s, 59 min, 47 h, 49 h, 8 j (S5) ; `showStaleWarning: false` coupe `old` mais pas `countryLate` (A4)
+- [x] `formatInstantAge` : 59 s, 59 min, 47 h, 49 h, 8 j (S5) ; `showStaleWarning: false` coupe `old` mais pas `countryLate` (A4)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] Chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes placeholders (S8)
+- [x] Chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes placeholders (S8)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
 
 **Verification:**
-- [ ] Tests rouges, puis verts : `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] Suite complète : `npm --prefix apps/web test`
-- [ ] Types et lint : `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
+- [x] Tests rouges, puis verts : `node --test apps/web/scripts/test/price-age.test.mjs`
+- [x] Suite complète : `npm --prefix apps/web test`
+- [x] Types et lint : `cd apps/web && npx tsc -b && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 1
 
