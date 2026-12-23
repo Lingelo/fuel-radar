@@ -163,7 +163,7 @@ quand `enabled` est faux (mode Bornes). Index indisponible → `error`.
 
 **Acceptance criteria:**
 - [x] `fetchDepartment` garde son comportement (mêmes retours sur succès, 404, erreur avec/sans cache) — relu en revue, `data.ts` important React
-- [ ] Le hook ne fait aucune requête quand `enabled` est faux et ignore une réponse dont la séquence est dépassée (relu en revue ; prouvé par l'e2e de T8)
+- [x] Le hook ne fait aucune requête quand `enabled` est faux et ignore une réponse dont la séquence est dépassée (relu en revue ; prouvé par l'e2e de T8)
 - [x] Suite, types et lint verts
   verify: `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
@@ -230,12 +230,12 @@ dans le DOM. Chercher `[data-station-id]` après un zoom ≥ 15 sur la zone, ou 
 groupe » pour la seule présence.
 
 **Acceptance criteria:**
-- [ ] S8 : les 6 scénarios passent en 1280×800 et 390×844, 3 fois de suite sans échec
+- [x] S8 : les 6 scénarios passent en 1280×800 et 390×844, 3 fois de suite sans échec
   verify: `npm --prefix apps/web run test:e2e -- --repeat-each=3`
-- [ ] Le scénario 2 échoue si l'on neutralise `ViewportWatcher` (preuve que le test teste ; vérifié une fois à la main, non commité)
+- [x] Le scénario 2 échoue si l'on neutralise `ViewportWatcher` (preuve que le test teste ; vérifié une fois à la main, non commité)
 
 **Verification:**
-- [ ] `npm --prefix apps/web run test:e2e`
+- [x] `npm --prefix apps/web run test:e2e`
 
 **Dependencies:** Task 1, Task 7
 
