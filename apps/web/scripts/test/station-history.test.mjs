@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // Pure module, loaded through Node's type stripping.
-import { DAY, historyWindow, priceVariation, readingSeries } from '../../src/lib/stationHistory.ts';
+import {
+  DAY,
+  historyChartView,
+  historyWindow,
+  priceVariation,
+  readingSeries,
+  variationView,
+} from '../../src/lib/stationHistory.ts';
+import { LOCALE_TAGS, MESSAGES } from '../../src/i18n/messages.ts';
 
 /*
  * The station chart only draws real readings, each at its own day (SPEC D1,
@@ -156,4 +164,115 @@ test('variation : un relevé hors de la fenêtre de 30 jours ne sert pas de dép
 
 test('DAY vaut 24 h', () => {
   assert.equal(DAY, 86_400_000);
+});
+
+// ─── historyChartView (A2, A3, A5) ──────────────────────
+
+const fr = MESSAGES.fr;
+const TODAY_WORDS = /Aujourd'hui|Today|Hoy|Hoje/;
+
+test('rejeu D1 : dernier relevé du 15/12, NOW le 23/12 → dernier point au 15/12, bornes 23 nov. et 23 déc.', () => {
+  const s = readingSeries(
+    [[noon('2026-12-02'), 1.834], [noon('2026-12-08'), 1.82], [noon('2026-12-15'), 1.789]],
+    { p: 1.789, d: '2026-12-15' },
+  );
+  const v = historyChartView(s, NOW, 'fr-FR', fr);
+  assert.equal(v.kind, 'chart');
+  assert.deepEqual(v.points.map((p) => p.day), ['2026-12-02', '2026-12-08', '2026-12-15']);
+  assert.equal(v.axisStart, '23 nov.');
+  assert.equal(v.axisEnd, '23 déc.');
+  assert.equal(v.points.at(-1).date, '15 déc.');
+  // The gap between the last point and the right edge IS the age of the reading.
+  assert.ok(v.points.at(-1).x < 0.8, `x = ${v.points.at(-1).x}`);
+  assert.ok(v.points.every((p) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1));
+  for (const lang of ['fr', 'es', 'pt', 'en']) {
+    const view = historyChartView(s, NOW, LOCALE_TAGS[lang], MESSAGES[lang]);
+    assert.doesNotMatch(JSON.stringify(view), TODAY_WORDS, `aucune étiquette « aujourd’hui » (${lang})`);
+    assert.ok(!JSON.stringify(view).includes(MESSAGES[lang]['time.today']));
+  }
+});
+
+test('vue : chaque point porte sa date et son prix ; résumé lisible par lecteur d’écran', () => {
+  const v = historyChartView(SERIE, NOW, 'fr-FR', fr);
+  assert.deepEqual(v.points.map((p) => p.title), ['3 déc. : 1,834 €', '8 déc. : 1,820 €', '12 déc. : 1,789 €']);
+  assert.equal(v.summary, '3 relevés du 3 déc. au 12 déc., de 1,834 € à 1,789 €');
+  assert.equal(v.note, null);
+  // y = 1 at the highest price, 0 at the lowest.
+  assert.equal(v.points[0].y, 1);
+  assert.equal(v.points[2].y, 0);
+});
+
+test('vue : 40 jours sans relevé → état « aucun relevé sur 30 jours », avec la date du dernier', () => {
+  const v = historyChartView(readingSeries([[noon('2026-11-13'), 1.85]], undefined), NOW, 'fr-FR', fr);
+  assert.deepEqual(v, { kind: 'empty', reason: 'noneRecent', message: 'Aucun relevé sur 30 jours (dernier : 13 nov.)' });
+});
+
+test('vue : dernier relevé d’une autre année → la date porte l’année', () => {
+  const v = historyChartView(readingSeries([], { p: 1.7, d: '2025-11-02' }), NOW, 'fr-FR', fr);
+  assert.equal(v.message, 'Aucun relevé sur 30 jours (dernier : 2 nov. 2025)');
+});
+
+test('vue : aucun relevé du tout → « Pas d’historique disponible »', () => {
+  const v = historyChartView([], NOW, 'fr-FR', fr);
+  assert.deepEqual(v, { kind: 'empty', reason: 'none', message: fr['station.noHistory'] });
+});
+
+test('vue : un seul relevé (fiche ES/PT) → le point seul, centré en hauteur, et la note datée', () => {
+  const v = historyChartView(readingSeries([], { p: 1.459, d: '2026-12-15' }), NOW, 'fr-FR', fr);
+  assert.equal(v.kind, 'chart');
+  assert.equal(v.points.length, 1);
+  assert.equal(v.points[0].y, 0.5);
+  assert.equal(v.note, 'Un seul relevé sur 30 jours : 15 déc.');
+  assert.equal(v.summary, v.note);
+});
+
+test('vue : prix tous égaux → points centrés en hauteur', () => {
+  const s = readingSeries([[noon('2026-12-01'), 1.8]], { p: 1.8, d: '2026-12-12' });
+  assert.deepEqual(historyChartView(s, NOW, 'fr-FR', fr).points.map((p) => p.y), [0.5, 0.5]);
+});
+
+test('vue : relevé daté d’après aujourd’hui (horloge) → l’axe s’étend jusqu’à lui, aucun point hors cadre', () => {
+  const v = historyChartView(readingSeries([], { p: 1.7, d: '2026-12-24' }), NOW, 'fr-FR', fr);
+  assert.equal(v.points[0].x, 1);
+  assert.equal(v.axisEnd, '24 déc.');
+});
+
+// ─── variationView (A4) ─────────────────────────────────
+
+test('libellé de variation : « −0,045 € du 3 déc. au 12 déc. », en baisse', () => {
+  assert.deepEqual(variationView(priceVariation(SERIE, NOW), 'fr-FR', fr), {
+    text: '-0,045 € du 3 déc. au 12 déc.',
+    trend: 'down',
+  });
+});
+
+test('libellé de variation : hausse et stable', () => {
+  const up = readingSeries([[noon('2026-12-01'), 1.8]], { p: 1.82, d: '2026-12-12' });
+  assert.deepEqual(variationView(priceVariation(up, NOW), 'fr-FR', fr), { text: '+0,020 € du 1 déc. au 12 déc.', trend: 'up' });
+  const flat = readingSeries([[noon('2026-12-01'), 1.8]], { p: 1.8, d: '2026-12-12' });
+  assert.deepEqual(variationView(priceVariation(flat, NOW), 'fr-FR', fr), { text: 'Stable du 1 déc. au 12 déc.', trend: 'flat' });
+  assert.equal(variationView(null, 'fr-FR', fr), null);
+});
+
+// ─── i18n (R6, S10) ─────────────────────────────────────
+
+const R6_KEYS = [
+  'station.trend30d',
+  'station.variation',
+  'station.variationStable',
+  'station.historySingle',
+  'station.historyNoneRecent',
+  'station.historySummary',
+];
+const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+test('R6 : chaque clé existe dans les 4 langues, avec les mêmes placeholders', () => {
+  for (const key of R6_KEYS) {
+    const ref = placeholders(MESSAGES.fr[key] ?? '');
+    assert.ok(MESSAGES.fr[key], `${key} (fr)`);
+    for (const lang of ['es', 'pt', 'en']) {
+      assert.ok(MESSAGES[lang][key], `${key} (${lang})`);
+      assert.deepEqual(placeholders(MESSAGES[lang][key]), ref, `${key} (${lang})`);
+    }
+  }
 });

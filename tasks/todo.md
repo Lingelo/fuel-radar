@@ -73,15 +73,15 @@ d'A3, et le libellé de variation (« {delta} du {from} au {to} » / « Stable d
 clés de R6 dans les 4 langues. Test SSR sur le harnais de `render-age.test.mjs`.
 
 **Acceptance criteria:**
-- [ ] S2 (rejeu D1) : dernier relevé du 15/12, `NOW` = 23/12 → dernier point au 15/12, bornes « 23 nov. » et « 23 déc. », aucune étiquette `time.today` ; 40 j sans relevé → « Aucun relevé sur 30 jours (dernier : …) »
+- [x] S2 (rejeu D1) : dernier relevé du 15/12, `NOW` = 23/12 → dernier point au 15/12, bornes « 23 nov. » et « 23 déc. », aucune étiquette `time.today` ; 40 j sans relevé → « Aucun relevé sur 30 jours (dernier : …) »
   verify: `node --test apps/web/scripts/test/station-history.test.mjs`
-- [ ] S4 : un cercle par relevé, aucun « Aujourd'hui/Today/Hoy/Hoje », résumé `sr-only`, états vides
+- [x] S4 : un cercle par relevé, aucun « Aujourd'hui/Today/Hoy/Hoje », résumé `sr-only`, états vides
   verify: `node --test apps/web/scripts/test/render-history.test.mjs`
-- [ ] S10 (partie ajout) : chaque nouvelle clé dans fr, es, pt, en avec les mêmes placeholders
+- [x] S10 (partie ajout) : chaque nouvelle clé dans fr, es, pt, en avec les mêmes placeholders
   verify: `node --test apps/web/scripts/test/station-history.test.mjs`
 
 **Verification:**
-- [ ] Types et lint : `(cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] Types et lint : `(cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 2
 
