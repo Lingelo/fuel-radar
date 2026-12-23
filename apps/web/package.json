@@ -17,6 +17,8 @@
     "build:full": "npm run data && npm run build",
     "lint": "eslint .",
     "test": "node --test \"scripts/test/*.test.mjs\"",
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=\"$(pwd)/.playwright-browsers\" playwright test",
+    "test:e2e:install": "PLAYWRIGHT_BROWSERS_PATH=\"$(pwd)/.playwright-browsers\" playwright install chromium",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",

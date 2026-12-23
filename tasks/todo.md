@@ -16,17 +16,17 @@ script `test:e2e`) : le dossier par défaut est hors du worktree et non accessib
 push refuse les modifications de `.github/workflows/`.
 
 **Acceptance criteria:**
-- [ ] `npm --prefix apps/web run test:e2e` lance Chromium et le test fumée passe dans les 2 tailles — ou, si le navigateur ne peut pas être installé, la tâche l'écrit ici avec le message d'erreur exact, sans cocher
+- [x] `npm --prefix apps/web run test:e2e` lance Chromium et le test fumée passe dans les 2 tailles — ou, si le navigateur ne peut pas être installé, la tâche l'écrit ici avec le message d'erreur exact, sans cocher
   verify: `cd apps/web && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers npx playwright install chromium && npm run test:e2e`
-- [ ] Les dossiers de navigateurs et de résultats ne sont pas suivis par git
+- [x] Les dossiers de navigateurs et de résultats ne sont pas suivis par git
   verify: `cd apps/web && git check-ignore -q .playwright-browsers test-results playwright-report`
-- [ ] `npm test` ne ramasse pas `e2e/` (glob inchangé) et reste vert
+- [x] `npm test` ne ramasse pas `e2e/` (glob inchangé) et reste vert
   verify: `npm --prefix apps/web test`
 - [ ] T1b : job `e2e` dans `ci.yml`, sans `continue-on-error` (S9)
   verify: `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml`
 
 **Verification:**
-- [ ] Lint et types : `npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
+- [x] Lint et types : `npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** None
 
