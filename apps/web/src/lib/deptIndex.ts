@@ -19,7 +19,11 @@ export async function fetchDeptBbox(): Promise<DeptBbox | null> {
       } catch {
         return null;
       }
-    })();
+    })().then((index) => {
+      // A failed read is not kept: the next call (« Réessayer », SPEC A9) asks again.
+      if (!index) promise = null;
+      return index;
+    });
   }
   return promise;
 }

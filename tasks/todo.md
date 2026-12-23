@@ -162,13 +162,13 @@ fichier, ou `null`). Tests rouges d'abord, dont un sur le `dept-bbox.json` du d�
 quand `enabled` est faux (mode Bornes). Index indisponible → `error`.
 
 **Acceptance criteria:**
-- [ ] `fetchDepartment` garde son comportement (mêmes retours sur succès, 404, erreur avec/sans cache) — relu en revue, `data.ts` important React
+- [x] `fetchDepartment` garde son comportement (mêmes retours sur succès, 404, erreur avec/sans cache) — relu en revue, `data.ts` important React
 - [ ] Le hook ne fait aucune requête quand `enabled` est faux et ignore une réponse dont la séquence est dépassée (relu en revue ; prouvé par l'e2e de T8)
-- [ ] Suite, types et lint verts
+- [x] Suite, types et lint verts
   verify: `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
+- [x] `npm --prefix apps/web test`
 
 **Dependencies:** Task 5
 
