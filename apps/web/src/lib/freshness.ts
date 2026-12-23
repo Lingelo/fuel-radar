@@ -83,6 +83,11 @@ export function bannerDismissKey(list: readonly CountryReading[]): string {
   return list.map((r) => `${r.country}@${r.lastUpdate}`).join(',');
 }
 
+/** The banner shows when some country is old and this very list was not dismissed this session. */
+export function isBannerVisible(list: readonly CountryReading[], dismissedKey: string | null): boolean {
+  return list.length > 0 && bannerDismissKey(list) !== dismissedKey;
+}
+
 /** Absolute local date + time of a reading ("21/12/2026 02:30"); '—' when unreadable. */
 export function formatReading(iso: string | null | undefined, localeTag: string, timeZone?: string): string {
   const t = Date.parse(iso ?? '');

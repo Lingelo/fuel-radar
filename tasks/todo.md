@@ -216,14 +216,14 @@ bouton « Masquer ». Le masquage est gardé dans `sessionStorage`, sous la clé
 anciens.
 
 **Acceptance criteria:**
-- [ ] Aucun pays ancien → rien n'est rendu ; un ou plusieurs → une ligne par pays, dans l'ordre FR, ES, PT (rendu de `staleCountries`)
+- [x] Aucun pays ancien → rien n'est rendu ; un ou plusieurs → une ligne par pays, dans l'ordre FR, ES, PT (rendu de `staleCountries`)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [ ] Masqué → reste masqué pendant la session ; réapparaît si la liste des pays anciens change (`bannerDismissKey`)
+- [x] Masqué → reste masqué pendant la session ; réapparaît si la liste des pays anciens change (`bannerDismissKey`)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs && cd apps/web && npx tsc -b && npm run lint && npm run build`
 - [ ] Ne chevauche ni la barre de recherche, ni la feuille de stations, ni les toasts existants, à 390 px comme sur bureau ; contraste AA (classes `error-container` existantes)
 
 **Verification:**
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 - [ ] Contrôle visuel en revue : `meta.json` local avec ES à J-3, à 390 px et à 1280 px
 
 **Dependencies:** Task 6

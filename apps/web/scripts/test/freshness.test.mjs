@@ -8,6 +8,7 @@ import {
   bannerDismissKey,
   countryRows,
   formatReading,
+  isBannerVisible,
   isCountryStale,
   stationCountry,
   stationReading,
@@ -101,6 +102,16 @@ test('bannerDismissKey : même liste → même clé ; liste vide → clé vide ;
   assert.equal(bannerDismissKey([]), '');
   assert.notEqual(bannerDismissKey([es]), bannerDismissKey([es, pt]), 'un pays de plus');
   assert.notEqual(bannerDismissKey([es]), bannerDismissKey([{ ...es, lastUpdate: '2026-12-22T01:00:00.000Z' }]), 'nouvelle panne après une reprise');
+});
+
+test('isBannerVisible : rien sans pays ancien ; masqué pour cette liste ; réapparaît si la liste change', () => {
+  const es = [{ country: 'ES', lastUpdate: '2026-12-21T01:00:00.000Z' }];
+  const esPt = [...es, { country: 'PT', lastUpdate: '2026-12-20T01:00:00.000Z' }];
+  assert.equal(isBannerVisible([], null), false);
+  assert.equal(isBannerVisible([], ''), false, 'clé vide masquée ≠ liste vide affichée');
+  assert.equal(isBannerVisible(es, null), true);
+  assert.equal(isBannerVisible(es, bannerDismissKey(es)), false);
+  assert.equal(isBannerVisible(esPt, bannerDismissKey(es)), true);
 });
 
 // ─── i18n (R5, S9) ──────────────────────────────────────
