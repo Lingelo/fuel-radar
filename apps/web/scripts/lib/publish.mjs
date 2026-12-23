@@ -215,6 +215,29 @@ export function annotate(level, message, log = console) {
 }
 
 /**
+ * Run each country job in turn, each in its own try: an UNEXPECTED exception
+ * (a bug — runCountry never throws for a source failure) in one country no
+ * longer prevents the next one from running. The crashes are returned so the
+ * caller still exits 1: a crashed country has no status, and runBlockers then
+ * refuses to deploy files nothing vouches for.
+ * @param {{ country: string, run: () => Promise<object> }[]} jobs
+ * @returns {Promise<{ results: Record<string, object>, crashes: { country: string, error: Error }[] }>}
+ */
+export async function runCountriesIsolated(jobs, { log = console } = {}) {
+  const results = {};
+  const crashes = [];
+  for (const { country, run } of jobs) {
+    try {
+      results[country] = await run();
+    } catch (error) {
+      crashes.push({ country, error });
+      annotate('error', `${country}: unexpected crash — ${error?.stack ?? error}`, log);
+    }
+  }
+  return { results, crashes };
+}
+
+/**
  * Produce → validate → publish one country; on failure, restore its last
  * published files. Never throws for a source failure: the status file records
  * it and finalize-meta.mjs --check-sources reports it after the deploy (a

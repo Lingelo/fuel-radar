@@ -112,14 +112,14 @@ Re-caler `ES_DEADLINE_MS` à 17 min (D6). Mettre à jour le commentaire du pire 
 1 (D8). Écrire le test S1, qui rejoue le 22/12 avec la vraie chaîne de sources et un faux `fetch`.
 
 **Acceptance criteria:**
-- [ ] Exception inattendue dans le job ES → le job PT tourne, et le plantage est rendu à l'appelant (S7)
+- [x] Exception inattendue dans le job ES → le job PT tourne, et le plantage est rendu à l'appelant (S7)
   verify: `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
-- [ ] Toutes les sources ES en panne (energia en délai, sedeaplicaciones en 503, XLS en 503, provinces en 503) → ES `stale`, fichiers en ligne recopiés à l'identique, PT `ok` dans le même run, statuts écrits pour les deux (S1)
+- [x] Toutes les sources ES en panne (energia en délai, sedeaplicaciones en 503, XLS en 503, provinces en 503) → ES `stale`, fichiers en ligne recopiés à l'identique, PT `ok` dans le même run, statuts écrits pour les deux (S1)
   verify: `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
 
 **Verification:**
-- [ ] Tests : `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
-- [ ] Suite complète : `npm --prefix apps/web test`
+- [x] Tests : `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/iberia.test.mjs`
+- [x] Suite complète : `npm --prefix apps/web test`
 
 **Dependencies:** Task 3
 
@@ -131,10 +131,10 @@ Re-caler `ES_DEADLINE_MS` à 17 min (D6). Mettre à jour le commentaire du pire 
 **Estimated scope:** S
 
 ## Checkpoint A: pipeline (après T1-T4)
-- [ ] `npm --prefix apps/web test` vert
-- [ ] `node --test .github/checks/` vert
-- [ ] `npm --prefix apps/web run lint` propre
-- [ ] S1-S7 cochés
+- [x] `npm --prefix apps/web test` vert
+- [x] `node --test .github/checks/` vert
+- [x] `npm --prefix apps/web run lint` propre
+- [x] S1-S7 cochés
 
 ## Task 5: `freshness.ts` — quels pays ont un relevé de plus de 48 h
 

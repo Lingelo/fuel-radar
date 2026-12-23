@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipelineConfig } from '../lib/config.mjs';
 import { validateCountry } from '../lib/validate.mjs';
-import { annotate, readStatuses, runCountry } from '../lib/publish.mjs';
-import { buildMeta, checkPublication, runBlockers } from '../lib/meta.mjs';
+import { annotate, readStatuses, runCountriesIsolated, runCountry } from '../lib/publish.mjs';
+import { buildMeta, checkPublication, runBlockers, sourceReport } from '../lib/meta.mjs';
+import { ES_DEADLINE_MS, fetchSpain, spainSources } from '../lib/spain-sources.mjs';
 
 const silent = { log() {}, warn() {}, error() {} };
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -422,4 +423,83 @@ test('runCountry : FUEL_ACCEPT_COUNT_CHANGE=ES lève le garde-fou pour ES seulem
   } finally {
     if (prev === undefined) delete process.env.FUEL_ACCEPT_COUNT_CHANGE; else process.env.FUEL_ACCEPT_COUNT_CHANGE = prev;
   }
+});
+
+// ─── Isolation ES/PT et rejeu du 22/12 (D8, S1, S7) ─────
+
+test('runCountriesIsolated : une exception inattendue côté ES n’empêche pas PT de tourner, le plantage est rendu', async () => {
+  const ran = [];
+  const { lines, log } = capture();
+  const { results, crashes } = await runCountriesIsolated([
+    { country: 'ES', run: async () => { ran.push('ES'); throw new TypeError('bug: groups is undefined'); } },
+    { country: 'PT', run: async () => { ran.push('PT'); return { country: 'PT', status: 'ok' }; } },
+  ], { log });
+  assert.deepEqual(ran, ['ES', 'PT']);
+  assert.deepEqual(results, { PT: { country: 'PT', status: 'ok' } });
+  assert.equal(crashes.length, 1);
+  assert.equal(crashes[0].country, 'ES');
+  assert.match(crashes[0].error.message, /groups is undefined/);
+  assert.ok(lines.some((l) => /ES: unexpected crash .*groups is undefined/.test(l)), lines.join('\n'));
+});
+
+test('runCountriesIsolated : aucun plantage → liste vide (le script sort en 0)', async () => {
+  const { crashes } = await runCountriesIsolated([{ country: 'PT', run: async () => ({ status: 'stale' }) }], { log: silent });
+  assert.deepEqual(crashes, []);
+});
+
+test('22/12 rejoué : toutes les sources ES en panne → ES stale, fichiers en ligne gardés à l’octet, PT publié, run en avertissement', async () => {
+  const publishedEs = esGroups(['ES-01', 'ES-52'], 3000);
+  const live = liveSite({
+    'meta.json': {
+      lastUpdate: '2026-11-29T10:00:00Z',
+      countries: { ES: { stations: 6000, lastUpdate: '2026-11-29T10:00:00Z', status: 'ok' }, PT: { stations: 1600, lastUpdate: '2026-11-30T10:00:00Z', status: 'ok' } },
+    },
+    'dept-bbox.json': { 'ES-01': [42, 43, -3, -2], 'ES-52': [35, 35.4, -3, -2.9], 'PT-lisboa': [38, 39, -10, -9] },
+    'departments/ES-01.json': publishedEs['ES-01'],
+    'departments/ES-52.json': publishedEs['ES-52'],
+  });
+  const spanish = [];
+  const fetchImpl = async (url, init) => {
+    if (url.startsWith(LIVE)) return live.impl(url, init);
+    const { host, pathname } = new URL(url);
+    spanish.push(host);
+    if (host === 'energia.serviciosmin.gob.es' && !pathname.includes('FiltroProvincia')) {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); // délai dépassé
+    }
+    return new Response('Service Unavailable', { status: 503 }); // sedeaplicaciones, XLS, provinces
+  };
+  const run = { cfg, fetchImpl, log: silent, now: NOW, sleep: async () => {} };
+  const produceSpain = ({ signal, previous }) => fetchSpain({
+    sources: spainSources({}), signal, fetchImpl, sleep: async () => {}, log: silent, now: NOW,
+    previousLastUpdate: previous.lastUpdate, loadReference: () => { throw new Error('XLS 503: never loaded'); },
+  });
+  const producePortugal = async () => ({ groups: { 'PT-lisboa': stations(1600, { start: 200_000_001 }) }, feed: { id: 'precoscombustiveis.dgeg.gov.pt', official: true } });
+
+  const { results, crashes } = await runCountriesIsolated([
+    { country: 'ES', run: () => runCountry('ES', produceSpain, { ...run, deadlineMs: ES_DEADLINE_MS }) },
+    { country: 'PT', run: () => runCountry('PT', producePortugal, run) },
+  ], { log: silent });
+
+  assert.deepEqual(crashes, [], 'script en sortie 0');
+  const es = results.ES;
+  assert.equal(es.status, 'stale');
+  assert.equal(es.source, 'live');
+  assert.equal(es.lastUpdate, '2026-11-29T10:00:00Z');
+  for (const reason of [/energia\.serviciosmin\.gob\.es: .*timeout/, /sedeaplicaciones\.minetur\.gob\.es: HTTP 503/, /geoportalgasolineras\.es: HTTP 503/, /\(FiltroProvincia\): province \d{2}: HTTP 503/, /preciosgasolina\.es: disabled/]) {
+    assert.match(es.error, reason);
+  }
+  assert.ok(!spanish.includes('preciosgasolina.es'), 'tiers jamais appelé');
+  assert.equal(readFileSync(join(cfg.deptDir, 'ES-01.json'), 'utf8'), JSON.stringify(publishedEs['ES-01']), 'octet pour octet');
+  assert.equal(readFileSync(join(cfg.deptDir, 'ES-52.json'), 'utf8'), JSON.stringify(publishedEs['ES-52']));
+  assert.equal(results.PT.status, 'ok');
+  assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 1600);
+
+  const statuses = readStatuses(cfg);
+  assert.equal(statuses.ES.status, 'stale');
+  assert.equal(statuses.PT.status, 'ok');
+  // Rapport de fin de run (FR à jour) : un avertissement nommant l'Espagne, run vert.
+  const report = sourceReport({ ...statuses, FR: { status: 'ok', lastUpdate: NOW.toISOString() } }, { now: NOW });
+  assert.equal(report.errors.length, 0);
+  assert.equal(report.warnings.length, 1);
+  assert.match(report.warnings[0], /^ES: prices not updated this run, published data 26\.0 h old/);
 });

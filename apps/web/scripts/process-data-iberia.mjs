@@ -11,13 +11,14 @@
  *
  * Each country is published independently through lib/publish.mjs: a failure
  * or a rejected feed keeps that country's last published files, the other
- * country is still updated. Exit code 0 for source failures (see status files).
+ * country is still updated. Exit code 0 for source failures (see status files);
+ * 1 only for an unexpected crash, after both countries were attempted.
  */
 
 import { pipelineConfig } from './lib/config.mjs';
 import { fetchJson } from './lib/http.mjs';
 import { PT_FUELS, buildPortugalGroups, ptFuelUrl } from './lib/iberia.mjs';
-import { runCountry } from './lib/publish.mjs';
+import { runCountriesIsolated, runCountry } from './lib/publish.mjs';
 import { ES_DEADLINE_MS, fetchSpain, loadSpainReference } from './lib/spain-sources.mjs';
 
 const cfg = pipelineConfig();
@@ -55,8 +56,16 @@ async function producePortugal({ signal }) {
 
 async function main() {
   console.log('=== FuelRadar — Spain & Portugal Data Pipeline ===\n');
-  await runCountry('ES', produceSpain, { cfg, deadlineMs: ES_DEADLINE_MS });
-  await runCountry('PT', producePortugal, { cfg, deadlineMs: PT_DEADLINE_MS });
+  const { crashes } = await runCountriesIsolated([
+    { country: 'ES', run: () => runCountry('ES', produceSpain, { cfg, deadlineMs: ES_DEADLINE_MS }) },
+    { country: 'PT', run: () => runCountry('PT', producePortugal, { cfg, deadlineMs: PT_DEADLINE_MS }) },
+  ]);
+  // A crash is a bug, not a source outage: exit 1 (the crashed country has no
+  // status, so the deploy is refused), but only after the other country ran.
+  if (crashes.length > 0) {
+    console.error(`FATAL: ${crashes.map((c) => c.country).join(', ')} crashed (see above).`);
+    process.exit(1);
+  }
   console.log('\nDone!');
 }
 
