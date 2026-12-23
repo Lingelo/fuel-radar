@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { MESSAGES } from '../i18n/messages';
 import { bannerDismissKey, isBannerVisible, staleCountries } from '../lib/freshness';
 import { staleCountryText } from '../lib/priceAge';
+import { countryTimeZone, deviceTimeZone } from '../lib/readingTime';
 import { Icon } from './Icon';
 
 const STORAGE_KEY = 'stale-banner-dismissed';
@@ -48,7 +49,7 @@ interface Props {
 /**
  * « Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h) »
  * for each country not refreshed (isCountryLate: `stale` for more than 6 h, or
- * a reading older than 48 h).
+ * a reading older than 48 h). On the country's clock, like its stations' prices.
  */
 export function StaleDataBanner({ className = '', onHeightChange }: Props) {
   const { t, locale, localeTag } = useI18n();
@@ -84,7 +85,7 @@ export function StaleDataBanner({ className = '', onHeightChange }: Props) {
       <div className="min-w-0 flex-1" title={t('stale.country')}>
         {list.map((r) => (
           <p key={r.country} className="leading-5">
-            {staleCountryText('stale.banner', r, MESSAGES[locale], localeTag, at)}
+            {staleCountryText('stale.banner', r, MESSAGES[locale], localeTag, at, countryTimeZone(r.country), deviceTimeZone())}
           </p>
         ))}
         <span className="sr-only">{t('stale.country')}</span>

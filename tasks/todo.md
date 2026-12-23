@@ -115,13 +115,13 @@ fuseau principal du pays (`countryTimeZone`), par le paramètre `timeZone` exist
 de `formatReading`.
 
 **Acceptance criteria:**
-- [ ] Le bandeau d'un relevé portugais d'été (12:40Z) donne 13:40, quel que soit le fuseau de la machine
+- [x] Le bandeau d'un relevé portugais d'été (12:40Z) donne 13:40, quel que soit le fuseau de la machine
   verify: `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/price-age.test.mjs || exit 1; done`
-- [ ] Les deux composants passent un fuseau de pays
+- [x] Les deux composants passent un fuseau de pays
   verify: `grep -q countryTimeZone apps/web/src/components/StaleDataBanner.tsx && grep -q countryTimeZone apps/web/src/screens/SettingsScreen.tsx`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 3
 
@@ -133,7 +133,7 @@ de `formatReading`.
 **Estimated scope:** S
 
 ## Checkpoint: heure de la station (après T3-T5)
-- [ ] S2 et S6 verts : `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/reading-time.test.mjs apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/source.test.mjs || exit 1; done`
+- [x] S2 et S6 verts : `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/reading-time.test.mjs apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/source.test.mjs || exit 1; done`
 
 ## Task 6: L'en-tête de la fiche commence par le tarif (A4, R4)
 

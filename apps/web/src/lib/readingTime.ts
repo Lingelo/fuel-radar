@@ -31,6 +31,9 @@ export interface ReadingContext {
   deviceTimeZone?: string;
 }
 
+/** What an absolute time needs: everything but the clock. */
+export type ReadingZone = Omit<ReadingContext, 'now'>;
+
 export interface ReadingLabels {
   /** « à 13:40 », « hier à 13:00 », « 14 déc. à 08:05 », « 14 déc. » */
   when: string;
@@ -130,7 +133,7 @@ function shortDate(ymd: string, { now, localeTag, timeZone }: ReadingContext): s
 }
 
 /** The device's clock shows something else than the station's at `t`. */
-function clocksDiffer(t: number, { timeZone, deviceTimeZone: device }: ReadingContext): boolean {
+function clocksDiffer(t: number, { timeZone, deviceTimeZone: device }: ReadingZone): boolean {
   if (!device) return false;
   const here = clockAt(t, device);
   const there = clockAt(t, timeZone);
@@ -138,7 +141,7 @@ function clocksDiffer(t: number, { timeZone, deviceTimeZone: device }: ReadingCo
 }
 
 /** Adds « (heure locale) » when it is not the device's time. */
-function markLocalTime(text: string, t: number, ctx: ReadingContext): string {
+function markLocalTime(text: string, t: number, ctx: ReadingZone): string {
   return clocksDiffer(t, ctx) ? ctx.tr('time.localTime', { time: text }) : text;
 }
 
@@ -221,7 +224,7 @@ export function longDay(ymd: string, localeTag: string): string {
 }
 
 /** « 21/12/2026 13:00 »: the full date, for tooltips and country readings; « — » when unreadable. */
-export function absoluteReading(t: number, ctx: ReadingContext): string {
+export function absoluteReading(t: number, ctx: ReadingZone): string {
   if (!Number.isFinite(t)) return '—';
   return markLocalTime(formatReading(new Date(t).toISOString(), ctx.localeTag, ctx.timeZone), t, ctx);
 }
