@@ -17,8 +17,9 @@ import { Icon } from '../components/Icon';
 import { BrandAvatar } from '../components/BrandAvatar';
 import { PriceAgeText } from '../components/PriceAgeText';
 import { PriceSourceLine } from '../components/PriceSourceLine';
-import { PriceTrendBars } from '../components/PriceTrendBars';
-import { formatPrice, formatPriceDelta } from '../lib/format';
+import { StationHistoryChart } from '../components/StationHistoryChart';
+import { historyChartView, priceVariation, readingSeries, variationView } from '../lib/stationHistory';
+import { formatPrice } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
 import { fuelPriceColor, fuelReferencePrices } from '../lib/stationList';
 import { getServiceIcon } from '../lib/services';
@@ -148,26 +149,10 @@ export function StationDetailScreen({ stationId }: Props) {
     ? haversineKm(f.userLocation.lat, f.userLocation.lng, station.lat, station.lng)
     : null;
 
-  const trendDays = 7;
-  const sevenDayPoints = (fuel: FuelType) => {
-    const arr = history[fuel] ?? [];
-    if (arr.length === 0) {
-      const main = station.fuels[fuel];
-      return main ? [{ date: main.d, price: main.p }] : [];
-    }
-    return arr.slice(-trendDays).map(([epoch, price]) => ({
-      date: new Date(epoch).toISOString(),
-      price,
-    }));
-  };
-
-  const trendDelta = (fuel: FuelType): number | null => {
-    const arr = history[fuel] ?? [];
-    if (arr.length < 2) return null;
-    const last = arr[arr.length - 1][1];
-    const target = arr[Math.max(0, arr.length - trendDays - 1)][1];
-    return Number((last - target).toFixed(3));
-  };
+  // Real readings only (SPEC A1): the history (France) + the current price at
+  // ITS day. ES/PT have no per-station history: one reading, never « today ».
+  const seriesOf = (fuel: FuelType) => readingSeries(history[fuel], station.fuels[fuel]);
+  const messages = MESSAGES[locale];
 
   const directionsHref = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lng}`;
 
@@ -296,7 +281,8 @@ export function StationDetailScreen({ stationId }: Props) {
                 const refRadius = Math.max(f.radiusKm, 10);
                 return fuelsAvail.map((fuel) => {
                 const fp = station.fuels[fuel]!;
-                const delta = trendDelta(fuel);
+                // Between two real readings ≥ 7 days apart, with their dates (A4).
+                const variation = variationView(priceVariation(seriesOf(fuel), now), localeTag, messages);
                 const isMain = fuel === f.selectedFuel;
                 const priceColor =
                   fuelPriceColor(fp.p, fuelReferencePrices(neighbours, fuel, station, refRadius)) ?? undefined;
@@ -329,21 +315,27 @@ export function StationDetailScreen({ stationId }: Props) {
                       >
                         {formatPrice(fp.p)} €
                       </div>
-                      {delta !== null && delta !== 0 && (
+                      {variation && (
                         <div
                           className={[
                             'text-[11px] flex items-center justify-end gap-1',
-                            delta < 0 ? 'text-tertiary' : 'text-on-surface-variant',
+                            variation.trend === 'down' ? 'text-tertiary' : 'text-on-surface-variant',
                           ].join(' ')}
                         >
                           <Icon
-                            name={delta < 0 ? 'trending_down' : 'trending_up'}
+                            name={
+                              variation.trend === 'down'
+                                ? 'trending_down'
+                                : variation.trend === 'up'
+                                  ? 'trending_up'
+                                  : 'trending_flat'
+                            }
                             size={12}
                           />
-                          {t('station.perWeek', { delta: formatPriceDelta(delta) })}
+                          {variation.text}
                         </div>
                       )}
-                      {/* Always the age, also next to a weekly change (SPEC C5). */}
+                      {/* Always the age, also next to a variation (SPEC C5 of #55). */}
                       <div className="text-body-sm text-on-surface-variant flex justify-end">
                         <PriceAgeText view={ageOf(station.id, fp)} />
                       </div>
@@ -359,9 +351,9 @@ export function StationDetailScreen({ stationId }: Props) {
           <section className="bg-surface-container-lowest p-lg rounded-xl shadow-[0_4px_6px_-1px_rgba(0,0,0,0.1)]">
             <h2 className="text-headline-md font-semibold text-on-surface mb-md flex items-center gap-2 border-b border-surface-variant pb-2">
               <Icon name="insights" className="text-secondary" />
-              {t('station.trend7d', { fuel: FUEL_LABELS[f.selectedFuel] })}
+              {t('station.trend30d', { fuel: FUEL_LABELS[f.selectedFuel] })}
             </h2>
-            <PriceTrendBars points={sevenDayPoints(f.selectedFuel)} />
+            <StationHistoryChart view={historyChartView(seriesOf(f.selectedFuel), now, localeTag, messages)} />
           </section>
         </div>
 

@@ -266,6 +266,13 @@ const R6_KEYS = [
 ];
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
+test('R6 : les clés de l’ancien graphique « 7 jours » sont retirées des 4 langues', () => {
+  for (const lang of ['fr', 'es', 'pt', 'en']) {
+    assert.equal(MESSAGES[lang]['station.trend7d'], undefined, `station.trend7d (${lang})`);
+    assert.equal(MESSAGES[lang]['station.perWeek'], undefined, `station.perWeek (${lang})`);
+  }
+});
+
 test('R6 : chaque clé existe dans les 4 langues, avec les mêmes placeholders', () => {
   for (const key of R6_KEYS) {
     const ref = placeholders(MESSAGES.fr[key] ?? '');

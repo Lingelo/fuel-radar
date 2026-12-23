@@ -102,14 +102,14 @@ si stable), l'âge du prix restant affiché. Supprimer `sevenDayPoints`, `trendD
 `PriceTrendBars.tsx`, et les clés `station.trend7d` / `station.perWeek` des 4 langues.
 
 **Acceptance criteria:**
-- [ ] S5 : plus de `PriceTrendBars`, `sevenDayPoints`, `trendDelta` ni `time.today` dans la fiche
+- [x] S5 : plus de `PriceTrendBars`, `sevenDayPoints`, `trendDelta` ni `time.today` dans la fiche
   verify: `test ! -e apps/web/src/components/PriceTrendBars.tsx && ! grep -q -e sevenDayPoints -e trendDelta -e 'time\.today' apps/web/src/screens/StationDetailScreen.tsx`
-- [ ] S10 (partie retrait) : `station.trend7d` et `station.perWeek` absentes, aucune référence restante
+- [x] S10 (partie retrait) : `station.trend7d` et `station.perWeek` absentes, aucune référence restante
   verify: `! grep -rq -e "station.trend7d" -e "station.perWeek" apps/web/src`
-- [ ] Contrôle à l'œil dans `npm --prefix apps/web run dev` : fiche FR au relevé ancien (vide à droite, variation datée), fiche ES (point seul, « Un seul relevé sur 30 jours »)
+- [x] Contrôle à l'œil dans `npm --prefix apps/web run dev` : fiche FR au relevé ancien (vide à droite, variation datée), fiche ES (point seul, « Un seul relevé sur 30 jours »)
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 3
 
@@ -121,8 +121,8 @@ si stable), l'âge du prix restant affiché. Supprimer `sevenDayPoints`, `trendD
 **Estimated scope:** S
 
 ## Checkpoint: graphique (après T2-T4)
-- [ ] S1 à S5 et S10 verts : `node --test apps/web/scripts/test/station-history.test.mjs apps/web/scripts/test/render-history.test.mjs`
-- [ ] Suite complète, types, lint : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] S1 à S5 et S10 verts : `node --test apps/web/scripts/test/station-history.test.mjs apps/web/scripts/test/render-history.test.mjs`
+- [x] Suite complète, types, lint : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 ## Task 5: Plan de vue, échecs, épingles hors rayon et puce d'état (A6, A8-A10)
 
