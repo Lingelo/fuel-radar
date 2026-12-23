@@ -154,22 +154,22 @@ Il suit les cas limites de D3. Les composants de T6 à T8 ne font qu'afficher ce
 décident.
 
 **Acceptance criteria:**
-- [ ] 47 h 59 → pas ancien ; 48 h pile → pas ancien ; 48 h 01 → ancien ; date absente, illisible ou future → pas ancien ; pays absent ou `countries` absent → pas ancien (S8)
+- [x] 47 h 59 → pas ancien ; 48 h pile → pas ancien ; 48 h 01 → ancien ; date absente, illisible ou future → pas ancien ; pays absent ou `countries` absent → pas ancien (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 ; offsets égaux à `ES_ID_OFFSET` et `PT_ID_OFFSET` de `iberia.mjs` (S8)
+- [x] `stationCountry` aux bornes 99 999 999 / 100 000 000 / 199 999 999 / 200 000 000 ; offsets égaux à `ES_ID_OFFSET` et `PT_ID_OFFSET` de `iberia.mjs` (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `staleCountries` dans l'ordre FR, ES, PT
+- [x] `staleCountries` dans l'ordre FR, ES, PT
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `stationReading` : station ES avec ES ancien → `{ country: 'ES', lastUpdate }` ; station FR avec FR à jour → `null` ; `meta` nul → `null` (S8)
+- [x] `stationReading` : station ES avec ES ancien → `{ country: 'ES', lastUpdate }` ; station FR avec FR à jour → `null` ; `meta` nul → `null` (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `countryRows` : toujours 3 lignes FR, ES et PT ; `lastUpdate` absent → `null`, `stale: false` (S8)
+- [x] `countryRows` : toujours 3 lignes FR, ES et PT ; `lastUpdate` absent → `null`, `stale: false` (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] `bannerDismissKey` : même liste → même clé ; liste vide → clé vide ; liste changée → autre clé (S8)
+- [x] `bannerDismissKey` : même liste → même clé ; liste vide → clé vide ; liste changée → autre clé (S8)
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
 
 **Verification:**
-- [ ] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
-- [ ] Types : `cd apps/web && npx tsc -b`
+- [x] Tests : `node --test apps/web/scripts/test/freshness.test.mjs`
+- [x] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None (peut avancer en parallèle de T1-T4)
 
