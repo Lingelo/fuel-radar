@@ -17,7 +17,7 @@ import type { CountryCode, FuelPrice, MetaData } from '../types';
 import type { MessageKey } from '../i18n/messages.ts';
 import { format, type Params } from '../i18n/format.ts';
 import { calendarDaysAgo, isDateOnly, localDay } from './dayLabel.ts';
-import { formatReading, isCountryLate, stationCountry } from './freshness.ts';
+import { formatReading, isCountryLate, stationCountry, type CountryReading } from './freshness.ts';
 
 /** The per-price 72 h alert (setting showStaleWarning); replaces isStale, formerly in data.ts. */
 export const PRICE_OLD_MS = 72 * 3600_000;
@@ -151,6 +151,28 @@ export function formatPriceAge(age: PriceAge, messages: Messages, localeTag: str
   const day = localDay(age.day);
   if (!day) return { label: age.day, title: '' };
   return { label: formatDayAge(age.day, age.daysAgo, tr, localeTag), title: day.toLocaleDateString(localeTag, { dateStyle: 'medium' }) };
+}
+
+const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
+
+/**
+ * « Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h) »,
+ * the banner's line and StaleReading's (SPEC R6). `{date}` receives
+ * `stale.when` (date + age), so the templates keep their two placeholders.
+ */
+export function staleCountryText(
+  key: 'stale.banner' | 'stale.reading',
+  reading: CountryReading,
+  messages: Messages,
+  localeTag: string,
+  now: number,
+  timeZone?: string,
+): string {
+  const tr = translator(messages);
+  const abs = formatReading(reading.lastUpdate, localeTag, timeZone);
+  const t = Date.parse(reading.lastUpdate);
+  const date = now > 0 && Number.isFinite(t) ? tr('stale.when', { date: abs, ago: formatInstantAge(now - t, t, tr, localeTag, timeZone) }) : abs;
+  return tr(key, { country: tr(COUNTRY_KEYS[reading.country]), date });
 }
 
 /**

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useMeta } from '../hooks/useMeta';
 import { useI18n } from '../i18n';
-import { bannerDismissKey, formatReading, isBannerVisible, staleCountries } from '../lib/freshness';
+import { MESSAGES } from '../i18n/messages';
+import { bannerDismissKey, isBannerVisible, staleCountries } from '../lib/freshness';
+import { staleCountryText } from '../lib/priceAge';
 import { Icon } from './Icon';
 
-const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
 const STORAGE_KEY = 'stale-banner-dismissed';
 
 /*
@@ -44,9 +45,13 @@ interface Props {
   onHeightChange?: (px: number) => void;
 }
 
-/** « Prix Espagne : relevé du 21/12/2026 02:30 » for each country whose reading is older than 48 h. */
+/**
+ * « Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h) »
+ * for each country not refreshed (isCountryLate: `stale` for more than 6 h, or
+ * a reading older than 48 h).
+ */
 export function StaleDataBanner({ className = '', onHeightChange }: Props) {
-  const { t, localeTag } = useI18n();
+  const { t, locale, localeTag } = useI18n();
   const { meta, at } = useMeta();
   const dismissedKey = useSyncExternalStore(subscribe, getDismissed, getDismissed);
   const list = staleCountries(meta, at);
@@ -79,7 +84,7 @@ export function StaleDataBanner({ className = '', onHeightChange }: Props) {
       <div className="min-w-0 flex-1" title={t('stale.country')}>
         {list.map((r) => (
           <p key={r.country} className="leading-5">
-            {t('stale.banner', { country: t(COUNTRY_KEYS[r.country]), date: formatReading(r.lastUpdate, localeTag) })}
+            {staleCountryText('stale.banner', r, MESSAGES[locale], localeTag, at)}
           </p>
         ))}
         <span className="sr-only">{t('stale.country')}</span>

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // TS modules with type-only imports, loaded through Node's type stripping.
-import { formatInstantAge, formatPriceAge, priceAge, priceAgeView } from '../../src/lib/priceAge.ts';
+import { formatInstantAge, formatPriceAge, priceAge, priceAgeView, staleCountryText } from '../../src/lib/priceAge.ts';
+import { staleCountries } from '../../src/lib/freshness.ts';
 import { format } from '../../src/i18n/format.ts';
 import { MESSAGES } from '../../src/i18n/messages.ts';
 
@@ -215,9 +216,31 @@ test('formatPriceAge : instant → libellé + absolu ; jour → libellé + date 
   assert.equal(day.title, '14 déc. 2026');
 });
 
+// ─── Bandeau et StaleReading (T7, S1) ───────────────────
+
+test('D1 bandeau : nomme l’Espagne, la date et l’heure du relevé, et « il y a 32 h »', () => {
+  const list = staleCountries(META_PANNE, NOW);
+  assert.deepEqual(list.map((r) => r.country), ['ES'], 'le bandeau s’affiche pour l’Espagne seule');
+  assert.equal(staleCountryText('stale.banner', list[0], fr, 'fr-FR', NOW, TZ), 'Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h)');
+  assert.equal(staleCountryText('stale.reading', list[0], fr, 'fr-FR', NOW, TZ), 'Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h)');
+  for (const [locale, tag] of [['es', 'es-ES'], ['pt', 'pt-PT'], ['en', 'en-GB']]) {
+    const text = staleCountryText('stale.banner', list[0], MESSAGES[locale], tag, NOW, TZ);
+    assert.ok(text.includes('32 h') && text.includes('13:00'), `${locale} : ${text}`);
+    assert.ok(text.includes(MESSAGES[locale]['trends.countryES']), `${locale} : pays nommé`);
+  }
+});
+
+test('stale.* : plus aucune mention de « 48 » (le seuil n’est plus 48 h), dans les 4 langues', () => {
+  for (const [locale, messages] of Object.entries(MESSAGES)) {
+    for (const key of ['stale.banner', 'stale.reading', 'stale.country', 'stale.when']) {
+      assert.ok(!messages[key].includes('48'), `${locale} : ${key} mentionne encore 48`);
+    }
+  }
+});
+
 // ─── i18n (S8) ──────────────────────────────────────────
 
-const NEW_KEYS = { 'time.dayAgo': ['date', 'n'] };
+const NEW_KEYS = { 'time.dayAgo': ['date', 'n'], 'stale.when': ['ago', 'date'] };
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
 test('i18n : chaque nouvelle clé existe en fr, es, pt et en, avec les mêmes paramètres', () => {

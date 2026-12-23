@@ -877,7 +877,7 @@ export function MapScreen() {
           </button>
         </div>
 
-        {/* Old prices (a country's reading > 48 h), above the list it concerns */}
+        {/* Prices of a country not refreshed (isCountryLate), above the list it concerns */}
         <StaleDataBanner className="mx-4 mb-3 shrink-0" />
 
         {/* List header */}

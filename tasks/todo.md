@@ -102,7 +102,7 @@ dans les 4 langues (`source.name.FR|ES|PT`, `source.label`, `source.unofficial`)
 ## Checkpoint A: logique (après T1-T3)
 - [x] `npm --prefix apps/web test` vert
 - [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint` propre
-- [ ] S1-S6 et S8 prouvés en logique pure
+- [x] S1-S6 et S8 prouvés en logique pure
 
 ## Task 4: `PriceAgeText`, `PriceSourceLine` et le harnais de rendu SSR (A7)
 
@@ -205,15 +205,15 @@ dans les 4 langues. Le bandeau et `StaleReading` passent l'âge via `formatInsta
 de masquage ne change pas.
 
 **Acceptance criteria:**
-- [ ] Texte fr du bandeau pour Burgos : il nomme l'Espagne, la date et l'heure absolues, et « il y a 32 h » (S1)
+- [x] Texte fr du bandeau pour Burgos : il nomme l'Espagne, la date et l'heure absolues, et « il y a 32 h » (S1)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] Aucune chaîne `stale.*` ne mentionne « 48 » ; mêmes placeholders dans les 4 langues (S8)
+- [x] Aucune chaîne `stale.*` ne mentionne « 48 » ; mêmes placeholders dans les 4 langues (S8)
   verify: `node --test apps/web/scripts/test/price-age.test.mjs`
-- [ ] Types, lint et build propres (S9)
+- [x] Types, lint et build propres (S9)
   verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Verification:**
-- [ ] `node --test apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/freshness.test.mjs`
+- [x] `node --test apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/freshness.test.mjs`
 
 **Dependencies:** Task 2
 
@@ -226,9 +226,9 @@ de masquage ne change pas.
 **Estimated scope:** S
 
 ## Checkpoint B: site (après T4-T7)
-- [ ] `npm --prefix apps/web test` vert
-- [ ] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
-- [ ] S1-S9 cochés
+- [x] `npm --prefix apps/web test` vert
+- [x] `cd apps/web && npx tsc -b` propre ; `npm --prefix apps/web run lint` propre ; `npm --prefix apps/web run build` OK
+- [x] S1-S9 cochés
 
 ## Task 8: Vérification finale S1-S11
 
