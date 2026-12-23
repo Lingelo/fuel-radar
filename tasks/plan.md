@@ -67,6 +67,7 @@ conflits.
 
 | Risque | Impact | Parade |
 |---|---|---|
+| En SSR sous Node, `detectLocale` (`i18n/index.tsx`) lit `localStorage` et `navigator` : la locale devient `en`, ou un avertissement apparaît | Moyen : chaînes inattendues dans le test de rendu | R5 bis : `PriceAgeText` et `PriceSourceLine` reçoivent des chaînes déjà traduites, sans `useI18n` ; pour `StationListItem`, le test n'asserte que l'âge, venu des props |
 | Le harnais SSR Vite ne charge pas un composant (CSS importé, `import.meta.env`, plugin PWA) | Moyen : S7 n'est pas prouvé par un test | T4 passe tôt ; `configFile: false` écarte les plugins ; les composants testés sont choisis sans CSS ni Leaflet ; sinon repli d'A7 (contrôle visuel), signalé |
 | Fuseau du runner CI (UTC) ≠ Paris : « aujourd'hui » et « hier » changent | Moyen : test instable | `NOW = 2026-12-22T20:00:00Z`, hors minuit dans les deux fuseaux ; l'absolu est formaté avec `timeZone` explicite dans le test |
 | `meta.json` et fichiers de département de dates différentes (cache du service worker) | Faible : heure fausse affichée | Garde « jour de Madrid = `d` » (A2), testée |

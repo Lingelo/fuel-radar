@@ -96,6 +96,10 @@ Les causes de D1 et D2 sont toutes côté site. Le pipeline publie déjà ce qu'
     (règle « on ne crie pas sans preuve » de #54).
   - *Trade-off :* deux seuils coexistent. Un pays peut être « non rafraîchi » (plus de 6 h, `stale`)
     sans être rouge dans le workflow (48 h). Les libellés disent « non rafraîchi », jamais « 48 h ».
+  - *Écart assumé, Réglages :* l'icône rouge de Réglages reste à 48 h (`countryRows`, test
+    `deepEqual` existant, non modifié). Entre 6 h et 48 h en `stale`, Réglages montre déjà son icône
+    neutre (`notUpdated`) et le texte `settings.countryLagging`. Le signal y est donc présent, mais
+    plus faible que sur le bandeau.
 - **A2 — L'âge d'un prix vient d'une seule fonction pure.** Elle s'appelle
   `priceAge(stationId, fuelPrice, meta, now)`, dans le nouveau module `src/lib/priceAge.ts`. Elle
   renvoie `{ precision: 'instant' | 'day', at, day, ageMs, old, countryLate }`.
@@ -130,6 +134,19 @@ Les causes de D1 et D2 sont toutes côté site. Le pipeline publie déjà ce qu'
   - `countryLate`, sans dépendre du réglage, puisque c'est une information sur la source.
 
   Si les deux s'appliquent, une seule icône est affichée, et la raison « non rafraîchi » prime.
+
+  **Un seul indicateur pays par vue.** `StaleReading` est déjà monté dans `StationCard`,
+  `StationPopover` et `StationDetailScreen`. Sans règle, Burgos aurait deux alertes rouges sur la
+  même carte. On fixe donc qui porte l'indicateur dans chaque vue :
+
+  | Vue | Porteur de l'indicateur pays | Alerte de l'âge du prix |
+  |---|---|---|
+  | Liste de la carte | `PriceAgeText` (`warn = 'countryLate'`) | `old` ou `countryLate` |
+  | Carte de station, popover | `StaleReading` (existant) | `old` seulement |
+  | Fiche | `PriceSourceLine`, qui **remplace** `StaleReading` | `old` seulement |
+
+  `priceAgeView` prend une option `countryShownElsewhere`. Quand elle vaut vrai, `countryLate`
+  ne produit pas d'alerte sur le prix.
 - **A5 — Source nommée sur la fiche.** Une ligne « Source : {organisme} · {hôte} » apparaît
   au-dessus des prix, suivie de « relevé du {date heure} ({âge}) ». Elle est donnée par la fonction
   pure `sourceOf(meta, country)`.
@@ -143,8 +160,9 @@ Les causes de D1 et D2 sont toutes côté site. Le pipeline publie déjà ce qu'
   | id inconnu | l'hôte brut | l'hôte brut |
   | `feed` absent (metas d'avant le 09/12) ou `meta` nul | l'organisme officiel par défaut du pays | aucun |
 
-  - *Vérifié :* MITECO est l'organisme cité par les pages « consultas de carburantes » lues au lot
-    #54. Pour DGEG, c'est le nom de l'organisme qui publie `precoscombustiveis.dgeg.gov.pt`.
+  - *Vérifié au lot #54 (non relu ici) :* MITECO est l'organisme cité par les pages « consultas de
+    carburantes ».
+  - *Déduit, non lu :* DGEG, d'après le domaine `dgeg.gov.pt`.
   - *Non vérifié :* le nom officiel de l'opérateur de prix-carburants.gouv.fr. On affiche donc le nom
     du site, pas un ministère.
   - Les noms d'organismes sont traduits dans les 4 langues ; les hôtes ne le sont pas.
@@ -173,9 +191,18 @@ Les causes de D1 et D2 sont toutes côté site. Le pipeline publie déjà ce qu'
   selon A5.
 - **R4 (liste) :** `StationListItem` reçoit un `PriceAgeView` à la place de la chaîne `freshness`.
   `MapScreen` le calcule avec `useMeta()`, sans requête par station.
-- **R5 (popover, carte, fiche) :** ces vues utilisent `PriceAgeText`. Dans la fiche, chaque carburant
-  affiche toujours son âge, **en plus** de la variation hebdomadaire (C5). `PriceSourceLine` apparaît
-  en tête du bloc des prix.
+- **R5 (popover, carte, fiche) :** ces vues utilisent `PriceAgeText`, avec
+  `countryShownElsewhere: true`. Dans la fiche :
+  - chaque carburant affiche toujours son âge, **en plus** de la variation hebdomadaire (C5) ;
+  - `PriceSourceLine` apparaît en tête du bloc des prix et remplace `StaleReading` (A4, un seul
+    indicateur pays par vue).
+- **R5 bis (composants sans i18n) :** `PriceAgeView` porte aussi la raison déjà traduite,
+  `{ label, title, warn, reason }`. `PriceAgeText` et `PriceSourceLine` n'appellent donc pas
+  `useI18n` et se rendent en SSR sans provider. En SSR, `detectLocale` lit `localStorage` et
+  `navigator`, ce qui donnerait `en` sous Node.
+- **R5 ter (pluriels) :** `formatPriceAge` applique la même interpolation que `i18n/index.tsx`,
+  y compris la forme « singulier|pluriel » choisie par `n`. Cette fonction `format` est extraite
+  dans un module pur partagé, pour éviter une deuxième implémentation.
 - **R6 (bandeau et `StaleReading`) :** nouveaux textes, « Prix {pays} non rafraîchis : relevé du
   {date heure} ({âge}) ». On retire la mention « 48 h » de `stale.country`. La mécanique de masquage
   ne change pas.
@@ -271,7 +298,8 @@ export function isCountryLate(meta: Meta, country: CountryCode, now: number = Da
 | S7 | Rendu SSR : `StationListItem` (Burgos) contient « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la station fraîche n'a pas d'icône ; `PriceSourceLine` (ES `stale`) contient « MITECO », l'hôte et « il y a 32 h » ; PT → « DGEG » | `node --test apps/web/scripts/test/render-age.test.mjs` |
 | S8 | Chaque nouvelle clé i18n existe dans les 4 langues, avec les mêmes placeholders | `node --test apps/web/scripts/test/price-age.test.mjs` |
 | S9 | Types, lint et build propres | `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build` |
-| S10 | Pipeline, workflows et Android intacts (R8) | `git diff --quiet main -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs` |
+| S7 bis | Un seul indicateur pays par vue (A4) : la fiche n'importe plus `StaleReading` ; la carte de station et le popover passent `countryShownElsewhere` ; `priceAgeView(…, { countryShownElsewhere: true })` pour Burgos → `warn = null` | `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -q "StaleReading" apps/web/src/screens/StationDetailScreen.tsx && grep -q "countryShownElsewhere" apps/web/src/components/StationCard.tsx apps/web/src/components/StationPopover.tsx` |
+| S10 | Pipeline, workflows et Android intacts (R8). On compare à la base de la branche, car `main` reçoit chaque jour des commits du robot de données | `git diff --quiet $(git merge-base main HEAD) -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs` |
 | S11 | Suite complète verte ; tests du push verts | `npm --prefix apps/web test && node --test .github/checks/` |
 
 À contrôler en revue, sur le rendu réel : un `meta.json` local avec ES `stale` à J−32 h, à 390 px et

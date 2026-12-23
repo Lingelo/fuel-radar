@@ -15,7 +15,7 @@ le relevé a plus de 48 h. `staleCountries` et `stationReading` passent sur `isC
 - [ ] `staleCountries` contient ES pour ES `stale` à 32 h (cas Burgos) ; `stationReading` renvoie le relevé ES pour une station ES
   verify: `node --test apps/web/scripts/test/freshness.test.mjs`
 - [ ] Les tests existants de `freshness.test.mjs` passent sans aucune modification de leurs assertions
-  verify: `git diff main -- apps/web/scripts/test/freshness.test.mjs | grep -c '^-[^-]' | grep -qx 0`
+  verify: `git diff $(git merge-base main HEAD) -- apps/web/scripts/test/freshness.test.mjs | grep -c '^-[^-]' | grep -qx 0`
 
 **Verification:**
 - [ ] Test rouge d'abord, puis vert : `node --test apps/web/scripts/test/freshness.test.mjs`
@@ -38,7 +38,10 @@ le relevé a plus de 48 h. `staleCountries` et `stationReading` passent sur `isC
   `d` ;
 - `formatInstantAge(ms, tr)` : « il y a N h » jusqu'à 48 h ;
 - `formatPriceAge(age, messages, localeTag, timeZone?)` ;
-- `priceAgeView(age, { showStaleWarning }, messages, localeTag)` → `{ label, title, warn }`.
+- `priceAgeView(age, { showStaleWarning, countryShownElsewhere }, messages, localeTag)` →
+  `{ label, title, warn, reason }`, avec la raison déjà traduite (R5 bis) ;
+- l'interpolation, y compris « singulier|pluriel », vient de `format` extraite de
+  `i18n/index.tsx` vers un module pur (R5 ter).
 
 Ajouter les clés i18n (`time.dayAgo`, raisons d'alerte) dans les 4 langues. `timeAgo`
 (`lib/data.ts`) délègue ses instants à `formatInstantAge`. Écrire `price-age.test.mjs`, qui rejoue
@@ -120,7 +123,7 @@ arrêter, le noter dans `tasks/todo.md`, et appliquer le repli d'A7.**
 - [ ] `PriceSourceLine` : ES `stale` → « MITECO », `energia.serviciosmin.gob.es` et « il y a 32 h » ; PT → « DGEG » ; `preciosgasolina.es` → « source non officielle » (S7)
   verify: `node --test apps/web/scripts/test/render-age.test.mjs`
 - [ ] Aucune dépendance ajoutée
-  verify: `git diff --quiet main -- apps/web/package.json apps/web/package-lock.json`
+  verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/package.json apps/web/package-lock.json`
 
 **Verification:**
 - [ ] `node --test apps/web/scripts/test/render-age.test.mjs`
@@ -167,9 +170,13 @@ l'affiche avec `PriceAgeText`. `MapScreen` calcule cette valeur avec `useMeta()`
 **Description:** `StationPopover` et `StationCard` remplacent `timeAgo(main.d)` et la logique
 `isStale` locale par `priceAgeView` + `PriceAgeText`. Dans `StationDetailScreen`, chaque carburant
 affiche son âge **en plus** de la variation hebdomadaire (C5). `PriceSourceLine` est ajoutée en tête
-du bloc des prix, avec le pays de `stationCountry(station.id)`.
+du bloc des prix, avec le pays de `stationCountry(station.id)`, et **remplace** `StaleReading` sur la
+fiche. Règle d'A4 : un seul indicateur pays par vue. La carte et le popover gardent `StaleReading`
+et passent `countryShownElsewhere: true`.
 
 **Acceptance criteria:**
+- [ ] Un seul indicateur pays par vue (S7 bis) : Burgos avec `countryShownElsewhere: true` → `warn = null` ; la fiche n'utilise plus `StaleReading`
+  verify: `node --test apps/web/scripts/test/price-age.test.mjs && ! grep -q "StaleReading" apps/web/src/screens/StationDetailScreen.tsx && grep -q "countryShownElsewhere" apps/web/src/components/StationCard.tsx apps/web/src/components/StationPopover.tsx`
 - [ ] La fiche affiche l'âge de chaque carburant même quand `delta ≠ 0` : la branche `delta !== null && delta !== 0 ? … : timeAgo` n'existe plus
   verify: `! grep -n "timeAgo(fp.d)" apps/web/src/screens/StationDetailScreen.tsx && grep -q "PriceSourceLine" apps/web/src/screens/StationDetailScreen.tsx`
 - [ ] Popover et carte : l'icône 72 h garde son comportement (`showStaleWarning`) ; l'alerte « non rafraîchi » n'en dépend pas (logique testée en T2)
@@ -232,7 +239,7 @@ revue : `meta.json` local avec ES `stale` à J−32 h, liste, popover, fiche et 
 
 **Acceptance criteria:**
 - [ ] Pipeline, workflows et Android intacts (S10)
-  verify: `git diff --quiet main -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs`
+  verify: `git diff --quiet $(git merge-base main HEAD) -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs`
 - [ ] Suite complète et tests du push verts (S11)
   verify: `npm --prefix apps/web test && node --test .github/checks/`
 - [ ] Types, lint et build propres (S9)
