@@ -46,14 +46,14 @@ push refuse les modifications de `.github/workflows/`.
 contre le dernier relevé daté d'au moins 7 jours avant, `null` sinon, `round3`). Tests rouges d'abord.
 
 **Acceptance criteria:**
-- [ ] S1 : relevé placé à son jour ; courant plus récent / même jour / plus ancien que l'historique ; doublons d'epoch ; prix ≤ 0 ou non fini et `d` illisible ignorés ; fiche ES/PT (historique vide) → 1 relevé daté de `d` ; aucun point à `NOW`
+- [x] S1 : relevé placé à son jour ; courant plus récent / même jour / plus ancien que l'historique ; doublons d'epoch ; prix ≤ 0 ou non fini et `d` illisible ignorés ; fiche ES/PT (historique vide) → 1 relevé daté de `d` ; aucun point à `NOW`
   verify: `node --test apps/web/scripts/test/station-history.test.mjs`
-- [ ] S3 : exemple chiffré exact ; 1 relevé → `null` ; tous à < 7 j → `null` ; `delta = 0` conservé (stable) ; `from` hors fenêtre ignoré
+- [x] S3 : exemple chiffré exact ; 1 relevé → `null` ; tous à < 7 j → `null` ; `delta = 0` conservé (stable) ; `from` hors fenêtre ignoré
   verify: `node --test apps/web/scripts/test/station-history.test.mjs`
 
 **Verification:**
-- [ ] Test rouge puis vert : `node --test apps/web/scripts/test/station-history.test.mjs`
-- [ ] Types : `cd apps/web && npx tsc -b`
+- [x] Test rouge puis vert : `node --test apps/web/scripts/test/station-history.test.mjs`
+- [x] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None
 
