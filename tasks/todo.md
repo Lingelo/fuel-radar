@@ -145,16 +145,16 @@ l'affiche avec `PriceAgeText`. `MapScreen` calcule cette valeur avec `useMeta()`
 `settings.showStaleWarning`. Aucune requête n'est faite par station.
 
 **Acceptance criteria:**
-- [ ] Rendu SSR de `StationListItem` avec la station de Burgos : « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la station fraîche n'a pas d'icône (S7)
+- [x] Rendu SSR de `StationListItem` avec la station de Burgos : « il y a 32 h », l'icône d'alerte et la raison `sr-only` ; la station fraîche n'a pas d'icône (S7)
   verify: `node --test apps/web/scripts/test/render-age.test.mjs`
-- [ ] Plus aucun appel `timeAgo(` dans `MapScreen.tsx` pour l'âge d'un prix
+- [x] Plus aucun appel `timeAgo(` dans `MapScreen.tsx` pour l'âge d'un prix
   verify: `! grep -n "timeAgo(p.station" apps/web/src/screens/MapScreen.tsx`
-- [ ] Types, lint et build propres (S9)
+- [x] Types, lint et build propres (S9)
   verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Verification:**
-- [ ] `node --test apps/web/scripts/test/render-age.test.mjs`
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `node --test apps/web/scripts/test/render-age.test.mjs`
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Dependencies:** Task 4
 

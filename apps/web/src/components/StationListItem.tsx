@@ -1,9 +1,11 @@
 import type { Station } from '../types';
 import { formatDistance } from '../lib/distance';
 import { formatPrice } from '../lib/format';
+import type { PriceAgeView } from '../lib/priceAge';
 import { useI18n } from '../i18n';
 import { BrandAvatar } from './BrandAvatar';
 import { Icon } from './Icon';
+import { PriceAgeText } from './PriceAgeText';
 
 interface Props {
   station: Station;
@@ -15,7 +17,12 @@ interface Props {
   /** Cheapest of the current list → accent badge. */
   cheapest: boolean;
   isFavorite: boolean;
-  freshness: string;
+  /**
+   * Age of the listed price (priceAgeView). The list is where nearby stations
+   * are compared, so it carries both alerts: price older than 72 h and
+   * country not refreshed (no other country indicator on a row, SPEC A4).
+   */
+  age: PriceAgeView;
   onSelect: () => void;
   onToggleFavorite: () => void;
   onLocate: () => void;
@@ -34,7 +41,7 @@ export function StationListItem({
   selected,
   cheapest,
   isFavorite,
-  freshness,
+  age,
   onSelect,
   onToggleFavorite,
   onLocate,
@@ -80,7 +87,9 @@ export function StationListItem({
             </span>
           )}
         </p>
-        <p className="text-[11px] text-outline truncate">{freshness}</p>
+        <p className="text-[11px] text-outline flex min-w-0">
+          <PriceAgeText view={age} iconSize={12} />
+        </p>
       </div>
       {/* Stacked vertically like the reference design — frees ~34 px of
           text width so `distance • price • 24h/24` fits without clipping. */}

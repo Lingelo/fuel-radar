@@ -11,7 +11,7 @@ import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useI18n } from '../i18n';
 import { haversineKm, formatDistance } from '../lib/distance';
 import { darkTiles } from '../lib/tiles';
-import { timeAgo } from '../lib/data';
+import { usePriceAgeView } from '../hooks/usePriceAgeView';
 import { formatPrice } from '../lib/format';
 import { getBrowserLocation, reverseGeocodeLabel } from '../lib/geocode';
 import { cheapestStationId, priceStations, sortStations, type PricedStation } from '../lib/stationList';
@@ -434,6 +434,8 @@ function DropdownChip<T extends string>({
 }
 
 export function MapScreen() {
+  // The list rows carry the country alert themselves (no StaleReading on a row).
+  const ageOf = usePriceAgeView(false);
   const f = useFilters();
   const { t } = useI18n();
   const nav = useViewNav();
@@ -775,7 +777,7 @@ export function MapScreen() {
       selected={selectedId === p.station.id}
       cheapest={cheapestId === p.station.id}
       isFavorite={fav.isFavorite(p.station.id)}
-      freshness={p.station.fuels[f.selectedFuel] ? timeAgo(p.station.fuels[f.selectedFuel]!.d) : '—'}
+      age={ageOf(p.station.id, p.station.fuels[f.selectedFuel])}
       onSelect={() => selectStation(p)}
       onToggleFavorite={() => fav.toggle(p.station.id)}
       onLocate={() => {

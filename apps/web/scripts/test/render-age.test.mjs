@@ -90,6 +90,68 @@ test('PriceAgeText : icône neutre facultative, remplacée par l’alerte quand 
   assert.match(late, WARNING_ICON);
 });
 
+// ─── StationListItem : la liste de la carte (T5) ────────
+
+/*
+ * StationListItem translates its own buttons (useI18n), so it is wrapped in the
+ * real provider. Its locale is read from localStorage: a stub holding 'fr'
+ * makes it deterministic (and spares Node's « localStorage is not available »
+ * warning) instead of depending on the runner's `navigator.language`.
+ */
+const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+before(() => {
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => 'fr', setItem: () => {} } });
+});
+after(() => {
+  if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage);
+  else delete globalThis.localStorage;
+});
+
+async function renderListItem(station, age) {
+  const { StationListItem } = await load('/src/components/StationListItem.tsx');
+  const { I18nProvider } = await load('/src/i18n/index.tsx');
+  const noop = () => {};
+  const item = createElement(StationListItem, {
+    station: { lat: 42.34, lng: -3.7, addr: '', city: 'Burgos', cp: '09001', brand: 'Repsol', ...station },
+    price: station.fuels.Gazole.p,
+    distanceKm: 1,
+    priceColor: '#fff',
+    selected: false,
+    cheapest: false,
+    isFavorite: false,
+    age,
+    onSelect: noop,
+    onToggleFavorite: noop,
+    onLocate: noop,
+  });
+  return renderToString(createElement(I18nProvider, null, item));
+}
+
+test('StationListItem (Burgos) : « il y a 32 h », icône d’alerte et raison sr-only dans la ligne de liste', async () => {
+  const html = await renderListItem(BURGOS, viewOf(BURGOS));
+  assert.match(html, /il y a 32 h/);
+  assert.doesNotMatch(html, /hier/);
+  assert.match(html, /data-warn="countryLate"/);
+  assert.match(html, WARNING_ICON);
+  assert.match(html, SR);
+  assert.match(html, /aria-label="Ajouter aux favoris"/, 'rendu dans le vrai provider, en français');
+});
+
+test('StationListItem (PT du jour) : « aujourd’hui », aucune alerte', async () => {
+  const html = await renderListItem(PT_FRAICHE, viewOf(PT_FRAICHE));
+  assert.match(html, /aujourd&#x27;hui/);
+  assert.doesNotMatch(html, WARNING_ICON);
+  assert.doesNotMatch(html, /data-warn/);
+});
+
+test('StationListItem (Melgaço, PT du 14/12) : « 14 déc. · il y a 8 j » en alerte 72 h', async () => {
+  const beq = { id: 200_000_001, fuels: { Gazole: { p: 1.689, d: '2026-12-14' } } };
+  const html = await renderListItem(beq, viewOf(beq));
+  assert.match(html, /14 déc\. · il y a 8 j/);
+  assert.match(html, /data-warn="old"/);
+  assert.match(html, WARNING_ICON);
+});
+
 // ─── PriceSourceLine ────────────────────────────────────
 
 test('PriceSourceLine (ES stale) : MITECO, l’hôte, « il y a 32 h », alerte et raison', async () => {
