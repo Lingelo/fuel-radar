@@ -1,6 +1,7 @@
 import { activeLocaleTag, translate } from '../i18n';
 import type { MetaData, Station, StationHistoryData } from '../types';
-import { calendarDaysAgo, localDay } from './dayLabel';
+import { calendarDaysAgo } from './dayLabel';
+import { formatDayAge, formatInstantAge } from './priceAge';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -129,13 +130,6 @@ export async function fetchCountriesHistory(): Promise<CountriesHistory | null> 
   return countriesPromise;
 }
 
-/** Returns true if a fuel price's last update is older than thresholdHours. */
-export function isStale(updateDate: string, thresholdHours = 72): boolean {
-  const t = new Date(updateDate).getTime();
-  if (Number.isNaN(t)) return false;
-  return Date.now() - t > thresholdHours * 60 * 60 * 1000;
-}
-
 /** Fetch per-station price history for a whole department. Returns {} if missing or non-JSON. */
 export async function fetchDeptHistory(dept: string): Promise<StationHistoryData> {
   const hit = historyCache.get(dept);
@@ -149,23 +143,15 @@ export async function fetchDeptHistory(dept: string): Promise<StationHistoryData
   }
 }
 
+/**
+ * Age of a reading (Settings, Trends). Same rules as the station prices
+ * (lib/priceAge.ts): a bare day says which day, never hours since a made-up
+ * midnight; an instant reads in hours up to 48 h (« il y a 32 h », not « 1 j »).
+ */
 export function timeAgo(isoOrYmd: string): string {
-  // A bare day: say which day, never hours since a made-up midnight.
   const calendarDays = calendarDaysAgo(isoOrYmd, new Date());
-  if (calendarDays !== null) {
-    if (calendarDays === 0) return translate('time.dayToday');
-    if (calendarDays === 1) return translate('time.dayYesterday');
-    return localDay(isoOrYmd)!.toLocaleDateString(activeLocaleTag(), { day: 'numeric', month: 'short' });
-  }
-  const d = new Date(isoOrYmd);
-  if (Number.isNaN(d.getTime())) return isoOrYmd;
-  const diffMs = Date.now() - d.getTime();
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 1) return translate('time.now');
-  if (mins < 60) return translate('time.minAgo', { n: mins });
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return translate('time.hoursAgo', { n: hours });
-  const days = Math.round(hours / 24);
-  if (days < 7) return translate('time.daysAgo', { n: days });
-  return d.toLocaleDateString(activeLocaleTag());
+  if (calendarDays !== null) return formatDayAge(isoOrYmd, calendarDays, translate, activeLocaleTag());
+  const t = new Date(isoOrYmd).getTime();
+  if (Number.isNaN(t)) return isoOrYmd;
+  return formatInstantAge(Date.now() - t, t, translate, activeLocaleTag());
 }

@@ -7,7 +7,7 @@
  * station's `d`: in France that is when the station itself last entered its
  * price, and about half of the French prices are older than 48 h without any
  * outage (measured 23/12/2026) — that per-station signal stays the 72 h icon
- * (isStale in data.ts, setting showStaleWarning).
+ * (priceAge's `old` in lib/priceAge.ts, setting showStaleWarning).
  *
  * Never warn without proof: a missing, unreadable or future date, or a
  * country absent from meta.json, means no indicator.
@@ -17,6 +17,14 @@ import type { CountryCode, MetaData } from '../types';
 
 /** Same threshold as the data run's report (scripts/lib/meta.mjs). Strict: exactly 48 h is not old. */
 export const COUNTRY_STALE_MS = 48 * 3600_000;
+
+/**
+ * A country marked `stale` by the data run (its source failed: proof, not a
+ * guess) is shown as "not refreshed" once its reading is older than this:
+ * 3× the robot's ~2 h cadence, so one missed run never raises an alert.
+ * Strict: exactly 6 h is not late.
+ */
+export const COUNTRY_LATE_STALE_MS = 6 * 3600_000;
 
 /** Station id offsets of scripts/lib/iberia.mjs (equality checked by a test). */
 export const ES_ID_OFFSET = 100_000_000;
@@ -58,15 +66,29 @@ export function isCountryStale(meta: Meta, country: CountryCode, now: number = D
   return age > COUNTRY_STALE_MS; // a future date has a negative age: never old
 }
 
-/** Countries whose reading is older than COUNTRY_STALE_MS, in FR, ES, PT order. */
-export function staleCountries(meta: Meta, now: number = Date.now()): CountryReading[] {
-  return COUNTRIES.flatMap((country) => (isCountryStale(meta, country, now) ? [{ country, lastUpdate: readingOf(meta, country)! }] : []));
+/**
+ * "Prices not refreshed" for the user: `stale` for more than 6 h, or a reading
+ * older than 48 h whatever the status (safety net when the data run stops
+ * altogether). Never without a readable date. isCountryStale (48 h, age only)
+ * stays the workflow report's rule and the Settings red icon.
+ */
+export function isCountryLate(meta: Meta, country: CountryCode, now: number = Date.now()): boolean {
+  const iso = readingOf(meta, country);
+  if (iso === null) return false;
+  const age = now - Date.parse(iso);
+  const failed = meta?.countries?.[country]?.status === 'stale';
+  return age > COUNTRY_STALE_MS || (failed && age > COUNTRY_LATE_STALE_MS);
 }
 
-/** The old reading to show on a station, or null when its country is up to date (or unknown). */
+/** Countries whose prices are not refreshed (isCountryLate), in FR, ES, PT order. */
+export function staleCountries(meta: Meta, now: number = Date.now()): CountryReading[] {
+  return COUNTRIES.flatMap((country) => (isCountryLate(meta, country, now) ? [{ country, lastUpdate: readingOf(meta, country)! }] : []));
+}
+
+/** The reading to show on a station whose country is not refreshed (isCountryLate), else null. */
 export function stationReading(meta: Meta, stationId: number, now: number = Date.now()): CountryReading | null {
   const country = stationCountry(stationId);
-  return isCountryStale(meta, country, now) ? { country, lastUpdate: readingOf(meta, country)! } : null;
+  return isCountryLate(meta, country, now) ? { country, lastUpdate: readingOf(meta, country)! } : null;
 }
 
 /** Settings › Data: always the three countries. */

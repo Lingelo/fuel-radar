@@ -4,14 +4,19 @@ import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
-import { fetchDepartment, fetchDeptHistory, timeAgo } from '../lib/data';
+import { fetchDepartment, fetchDeptHistory } from '../lib/data';
 import { deptsAround } from '../lib/deptIndex';
 import { haversineKm, formatDistance } from '../lib/distance';
+import { stationCountry } from '../lib/freshness';
+import { sourceLineView } from '../lib/source';
 import { useI18n } from '../i18n';
+import { MESSAGES } from '../i18n/messages';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
+import { useFreshnessClock, usePriceAgeView } from '../hooks/usePriceAgeView';
 import { Icon } from '../components/Icon';
 import { BrandAvatar } from '../components/BrandAvatar';
-import { StaleReading } from '../components/StaleReading';
+import { PriceAgeText } from '../components/PriceAgeText';
+import { PriceSourceLine } from '../components/PriceSourceLine';
 import { PriceTrendBars } from '../components/PriceTrendBars';
 import { formatPrice, formatPriceDelta } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
@@ -50,7 +55,10 @@ function MapInvalidator() {
 
 export function StationDetailScreen({ stationId }: Props) {
   const f = useFilters();
-  const { t } = useI18n();
+  const { t, locale, localeTag } = useI18n();
+  // PriceSourceLine carries the country indicator: prices only warn about their own age.
+  const ageOf = usePriceAgeView({ countryShownElsewhere: true });
+  const { meta, now } = useFreshnessClock();
   const nav = useViewNav();
   const fav = useFavorites();
   const [station, setStation] = useState<Station | null>(null);
@@ -255,7 +263,6 @@ export function StationDetailScreen({ stationId }: Props) {
                     {distance !== null && ` • ${formatDistance(distance)}`}
                   </span>
                 </p>
-                <StaleReading stationId={station.id} className="mt-1" />
               </div>
             </div>
             <a
@@ -276,6 +283,11 @@ export function StationDetailScreen({ stationId }: Props) {
               <Icon name="local_gas_station" className="text-primary" />
               {t('station.currentPrices')}
             </h2>
+            {/* Where the prices come from, and the screen's one country indicator (SPEC A4, A5). */}
+            <PriceSourceLine
+              view={sourceLineView(meta, stationCountry(station.id), now, MESSAGES[locale], localeTag)}
+              className="mb-md"
+            />
             <div className="space-y-sm">
               {(() => {
                 const fuelsAvail = FUEL_TYPES.filter((fl) => station.fuels[fl]);
@@ -317,7 +329,7 @@ export function StationDetailScreen({ stationId }: Props) {
                       >
                         {formatPrice(fp.p)} €
                       </div>
-                      {delta !== null && delta !== 0 ? (
+                      {delta !== null && delta !== 0 && (
                         <div
                           className={[
                             'text-[11px] flex items-center justify-end gap-1',
@@ -330,11 +342,11 @@ export function StationDetailScreen({ stationId }: Props) {
                           />
                           {t('station.perWeek', { delta: formatPriceDelta(delta) })}
                         </div>
-                      ) : (
-                        <div className="text-body-sm text-on-surface-variant">
-                          {timeAgo(fp.d)}
-                        </div>
                       )}
+                      {/* Always the age, also next to a weekly change (SPEC C5). */}
+                      <div className="text-body-sm text-on-surface-variant flex justify-end">
+                        <PriceAgeText view={ageOf(station.id, fp)} />
+                      </div>
                     </div>
                   </div>
                 );
