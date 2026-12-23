@@ -81,14 +81,14 @@ D1 et D2 avec les fixtures Burgos et Melgaço (`NOW = 2026-12-22T20:00:00Z`).
 dans les 4 langues (`source.name.FR|ES|PT`, `source.label`, `source.unofficial`).
 
 **Acceptance criteria:**
-- [ ] Chaque ligne du tableau d'A5 ; `energia.serviciosmin.gob.es (FiltroProvincia)` → MITECO, avec l'hôte `energia.serviciosmin.gob.es` ; `preciosgasolina.es` → `official: false` ; id inconnu → hôte brut et nom brut ; `feed` absent ou `meta` nul → organisme par défaut du pays, avec `host: null` (S6)
+- [x] Chaque ligne du tableau d'A5 ; `energia.serviciosmin.gob.es (FiltroProvincia)` → MITECO, avec l'hôte `energia.serviciosmin.gob.es` ; `preciosgasolina.es` → `official: false` ; id inconnu → hôte brut et nom brut ; `feed` absent ou `meta` nul → organisme par défaut du pays, avec `host: null` (S6)
   verify: `node --test apps/web/scripts/test/source.test.mjs`
-- [ ] Les nouvelles clés existent dans les 4 langues (S8)
+- [x] Les nouvelles clés existent dans les 4 langues (S8)
   verify: `node --test apps/web/scripts/test/source.test.mjs`
 
 **Verification:**
-- [ ] Tests rouges, puis verts : `node --test apps/web/scripts/test/source.test.mjs`
-- [ ] Types : `cd apps/web && npx tsc -b`
+- [x] Tests rouges, puis verts : `node --test apps/web/scripts/test/source.test.mjs`
+- [x] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None (après T2 en séquence, à cause de `messages.ts`)
 
@@ -100,8 +100,8 @@ dans les 4 langues (`source.name.FR|ES|PT`, `source.label`, `source.unofficial`)
 **Estimated scope:** S
 
 ## Checkpoint A: logique (après T1-T3)
-- [ ] `npm --prefix apps/web test` vert
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint` propre
+- [x] `npm --prefix apps/web test` vert
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint` propre
 - [ ] S1-S6 et S8 prouvés en logique pure
 
 ## Task 4: `PriceAgeText`, `PriceSourceLine` et le harnais de rendu SSR (A7)
