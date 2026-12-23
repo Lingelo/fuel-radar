@@ -201,6 +201,11 @@ const fr = {
   'settings.sources':
     'Sources : prix-carburants.gouv.fr (France), Ministerio para la Transición Ecológica (Espagne) et DGEG (Portugal) — rafraîchissement environ toutes les 2 h.',
   'settings.countryLagging': 'Pas de mise à jour récente pour ce pays (source indisponible) : derniers prix connus affichés.',
+  'settings.reading': '{date} · {ago}',
+  'stale.banner': 'Prix {country} : relevé du {date}',
+  'stale.reading': 'Relevé {country} du {date}',
+  'stale.country': 'Relevé de plus de 48 h : la source de ce pays ne répond pas, derniers prix connus affichés.',
+  'stale.dismiss': 'Masquer',
   'settings.about': 'À propos',
   'settings.aboutText':
     'FuelRadar — données ouvertes des gouvernements français, espagnol et portugais + OpenStreetMap.',
@@ -482,6 +487,11 @@ const es: Messages = {
   'settings.sources':
     'Fuentes: prix-carburants.gouv.fr (Francia), Ministerio para la Transición Ecológica (España) y DGEG (Portugal) — actualización aproximadamente cada 2 h.',
   'settings.countryLagging': 'Sin actualización reciente para este país (fuente no disponible): se muestran los últimos precios conocidos.',
+  'settings.reading': '{date} · {ago}',
+  'stale.banner': 'Precios de {country}: datos del {date}',
+  'stale.reading': 'Datos de {country} del {date}',
+  'stale.country': 'Datos de hace más de 48 h: la fuente de este país no responde, se muestran los últimos precios conocidos.',
+  'stale.dismiss': 'Ocultar',
   'settings.about': 'Acerca de',
   'settings.aboutText':
     'FuelRadar — datos abiertos de los gobiernos francés, español y portugués + OpenStreetMap.',
@@ -759,6 +769,11 @@ const pt: Messages = {
   'settings.sources':
     'Fontes: prix-carburants.gouv.fr (França), Ministerio para la Transición Ecológica (Espanha) e DGEG (Portugal) — atualização aproximadamente a cada 2 h.',
   'settings.countryLagging': 'Sem atualização recente para este país (fonte indisponível): são mostrados os últimos preços conhecidos.',
+  'settings.reading': '{date} · {ago}',
+  'stale.banner': 'Preços ({country}): dados de {date}',
+  'stale.reading': 'Dados ({country}) de {date}',
+  'stale.country': 'Dados com mais de 48 h: a fonte deste país não responde, são mostrados os últimos preços conhecidos.',
+  'stale.dismiss': 'Ocultar',
   'settings.about': 'Sobre',
   'settings.aboutText':
     'FuelRadar — dados abertos dos governos francês, espanhol e português + OpenStreetMap.',
@@ -1032,6 +1047,11 @@ const en: Messages = {
   'settings.sources':
     'Sources: prix-carburants.gouv.fr (France), Ministerio para la Transición Ecológica (Spain) and DGEG (Portugal) — refreshed roughly every 2 h.',
   'settings.countryLagging': 'No recent update for this country (source unavailable): showing the last known prices.',
+  'settings.reading': '{date} · {ago}',
+  'stale.banner': '{country} prices: reading from {date}',
+  'stale.reading': '{country} reading from {date}',
+  'stale.country': 'Reading older than 48 h: this country’s source is not responding, showing the last known prices.',
+  'stale.dismiss': 'Hide',
   'settings.about': 'About',
   'settings.aboutText':
     'FuelRadar — open data from the French, Spanish and Portuguese governments + OpenStreetMap.',

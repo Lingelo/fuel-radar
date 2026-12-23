@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipelineConfig } from '../lib/config.mjs';
 import { validateCountry } from '../lib/validate.mjs';
-import { annotate, readStatuses, runCountry } from '../lib/publish.mjs';
-import { buildMeta, checkPublication, runBlockers } from '../lib/meta.mjs';
+import { annotate, readStatuses, runCountriesIsolated, runCountry } from '../lib/publish.mjs';
+import { buildMeta, checkPublication, runBlockers, sourceReport } from '../lib/meta.mjs';
+import { ES_DEADLINE_MS, fetchSpain, spainSources } from '../lib/spain-sources.mjs';
 
 const silent = { log() {}, warn() {}, error() {} };
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -308,4 +309,197 @@ test('runBlockers : statut manquant ou repli checkout = pas de déploiement', ()
   assert.match(runBlockers({ FR: ok, ES: ok, PT: ok, history: { status: 'stale', source: 'checkout' } }).join(), /history/);
   // Run local sans site en ligne : le checkout est la seule source attendue.
   assert.deepEqual(runBlockers({ FR: ok, ES: { status: 'stale', source: 'checkout' }, PT: ok }, { liveConfigured: false }), []);
+});
+
+// ─── Garde-fou : aucune province ni aucun département perdu (D7, S6) ──
+
+/** perKey stations espagnoles par clé (ids ES uniques). */
+function esGroups(keys, perKey) {
+  return Object.fromEntries(keys.map((k, i) => [k, stations(perKey, { start: 100_000_001 + i * 10_000 })]));
+}
+
+test('validateCountry refuse un jeu qui garde 90 % des stations mais perd une province publiée', () => {
+  const groups = { 'ES-01': stations(5400, { start: 100_000_001 }) };
+  const v = validateCountry('ES', groups, { previousStations: 6000, previousKeys: ['ES-01', 'ES-52'] });
+  assert.equal(v.ok, false);
+  assert.deepEqual(v.reasons, ['missing departments vs the last publication: ES-52']);
+});
+
+test('validateCountry : une province publiée mais vide compte comme perdue', () => {
+  const v = validateCountry('ES', { 'ES-01': stations(5400, { start: 100_000_001 }), 'ES-52': [] }, { previousKeys: ['ES-01', 'ES-52'] });
+  assert.equal(v.ok, false);
+  assert.match(v.reasons.join(), /missing departments vs the last publication: ES-52/);
+});
+
+test('validateCountry : la raison liste 5 clés au plus, puis « +N »', () => {
+  const previousKeys = ['ES-01', 'ES-02', 'ES-03', 'ES-04', 'ES-05', 'ES-06', 'ES-07', 'ES-08'];
+  const v = validateCountry('ES', { 'ES-01': stations(5400, { start: 100_000_001 }) }, { previousKeys });
+  assert.deepEqual(v.reasons, ['missing departments vs the last publication: ES-02, ES-03, ES-04, ES-05, ES-06 +2']);
+});
+
+test('validateCountry : clés précédentes inconnues → garde-fou non appliqué, plancher et ratio toujours', () => {
+  const groups = { 'ES-01': stations(5400, { start: 100_000_001 }) };
+  assert.equal(validateCountry('ES', groups, { previousStations: 6000, previousKeys: null }).ok, true);
+  assert.equal(validateCountry('ES', groups, { previousStations: 9000, previousKeys: null }).ok, false, 'ratio');
+  assert.equal(validateCountry('ES', {}, { previousKeys: null }).ok, false, 'jeu vide');
+});
+
+test('validateCountry : la soupape FUEL_ACCEPT_COUNT_CHANGE lève aussi ce garde-fou, pas le plancher', () => {
+  const groups = { 'ES-01': stations(5400, { start: 100_000_001 }) };
+  assert.equal(validateCountry('ES', groups, { previousKeys: ['ES-01', 'ES-52'], acceptCountChange: true }).ok, true);
+  assert.equal(validateCountry('ES', { 'ES-01': stations(100, { start: 100_000_001 }) }, { previousKeys: ['ES-01', 'ES-52'], acceptCountChange: true }).ok, false);
+});
+
+/** Site en ligne avec ES publié sur ES-01 et ES-52 (6 000 stations). */
+function liveSpain() {
+  const published = esGroups(['ES-01', 'ES-52'], 3000);
+  return {
+    published,
+    site: liveSite({
+      'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { ES: { stations: 6000, lastUpdate: '2026-11-29T10:00:00Z' } } },
+      'dept-bbox.json': { '75': [9, 9, 9, 9], 'ES-01': [42, 43, -3, -2], 'ES-52': [35, 35.4, -3, -2.9] },
+      'departments/ES-01.json': published['ES-01'],
+      'departments/ES-52.json': published['ES-52'],
+    }),
+  };
+}
+
+function capture() {
+  const lines = [];
+  return { lines, log: { log() {}, warn: (l) => lines.push(l), error: (l) => lines.push(l) } };
+}
+
+test('runCountry : un jeu qui perd une province (90 % des stations) n’est pas publié, les fichiers en ligne sont gardés', async () => {
+  const { published, site } = liveSpain();
+  const partial = { 'ES-01': stations(5400, { start: 100_000_001 }) };
+  const st = await runCountry('ES', async () => ({ groups: partial }), opts(site.impl));
+  assert.equal(st.status, 'stale');
+  assert.match(st.error, /missing departments vs the last publication: ES-52/);
+  assert.equal(st.source, 'live');
+  assert.deepEqual(readJson(join(cfg.deptDir, 'ES-01.json')), published['ES-01']);
+  assert.deepEqual(readJson(join(cfg.deptDir, 'ES-52.json')), published['ES-52']);
+  assert.deepEqual(readJson(join(cfg.dataDir, 'dept-bbox.json'))['ES-52'], [35, 35.4, -3, -2.9]);
+});
+
+test('runCountry : un jeu vide ou sous le plancher n’est jamais publié', async () => {
+  const { published, site } = liveSpain();
+  for (const groups of [{}, { 'ES-01': stations(10, { start: 100_000_001 }), 'ES-52': stations(10, { start: 100_100_001 }) }]) {
+    const st = await runCountry('ES', async () => ({ groups }), opts(site.impl));
+    assert.equal(st.status, 'stale');
+    assert.match(st.error, /below the floor/);
+    assert.deepEqual(readJson(join(cfg.deptDir, 'ES-52.json')), published['ES-52']);
+  }
+});
+
+test('runCountry : clés en ligne inconnues → garde-fou sauté avec un avertissement, ratio toujours appliqué', async () => {
+  const live = liveSite({ 'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { ES: { stations: 6000, lastUpdate: '2026-11-29T10:00:00Z' } } } });
+  const { lines, log } = capture();
+  const st = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(5400, { start: 100_000_001 }) } }), { ...opts(live.impl), log });
+  assert.equal(st.status, 'ok');
+  assert.ok(lines.some((l) => /ES: published departments unknown .*missing-department check skipped/.test(l)), lines.join('\n'));
+  const shrunk = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(4000, { start: 100_000_001 }) } }), { ...opts(live.impl), log });
+  assert.equal(shrunk.status, 'stale');
+  assert.match(shrunk.error, /×0\.67/);
+});
+
+test('runCountry : FUEL_ACCEPT_COUNT_CHANGE=ES lève le garde-fou pour ES seulement', async () => {
+  const prev = process.env.FUEL_ACCEPT_COUNT_CHANGE;
+  process.env.FUEL_ACCEPT_COUNT_CHANGE = 'ES';
+  try {
+    const { site } = liveSpain();
+    const es = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(5400, { start: 100_000_001 }) } }), opts(site.impl));
+    assert.equal(es.status, 'ok');
+    assert.equal(existsSync(join(cfg.deptDir, 'ES-52.json')), false, 'province retirée sur décision manuelle');
+
+    const ptSite = liveSite({
+      'meta.json': { lastUpdate: '2026-11-29T10:00:00Z' },
+      'dept-bbox.json': { 'PT-lisboa': [0, 0, 0, 0], 'PT-porto': [0, 0, 0, 0] },
+      'departments/PT-lisboa.json': stations(1600, { start: 200_000_001 }),
+      'departments/PT-porto.json': stations(100, { start: 200_100_001 }),
+    });
+    const pt = await runCountry('PT', async () => ({ groups: { 'PT-lisboa': stations(1600, { start: 200_000_001 }) } }), opts(ptSite.impl));
+    assert.equal(pt.status, 'stale');
+    assert.match(pt.error, /missing departments vs the last publication: PT-porto/);
+  } finally {
+    if (prev === undefined) delete process.env.FUEL_ACCEPT_COUNT_CHANGE; else process.env.FUEL_ACCEPT_COUNT_CHANGE = prev;
+  }
+});
+
+// ─── Isolation ES/PT et rejeu du 22/12 (D8, S1, S7) ─────
+
+test('runCountriesIsolated : une exception inattendue côté ES n’empêche pas PT de tourner, le plantage est rendu', async () => {
+  const ran = [];
+  const { lines, log } = capture();
+  const { results, crashes } = await runCountriesIsolated([
+    { country: 'ES', run: async () => { ran.push('ES'); throw new TypeError('bug: groups is undefined'); } },
+    { country: 'PT', run: async () => { ran.push('PT'); return { country: 'PT', status: 'ok' }; } },
+  ], { log });
+  assert.deepEqual(ran, ['ES', 'PT']);
+  assert.deepEqual(results, { PT: { country: 'PT', status: 'ok' } });
+  assert.equal(crashes.length, 1);
+  assert.equal(crashes[0].country, 'ES');
+  assert.match(crashes[0].error.message, /groups is undefined/);
+  assert.ok(lines.some((l) => /ES: unexpected crash .*groups is undefined/.test(l)), lines.join('\n'));
+});
+
+test('runCountriesIsolated : aucun plantage → liste vide (le script sort en 0)', async () => {
+  const { crashes } = await runCountriesIsolated([{ country: 'PT', run: async () => ({ status: 'stale' }) }], { log: silent });
+  assert.deepEqual(crashes, []);
+});
+
+test('22/12 rejoué : toutes les sources ES en panne → ES stale, fichiers en ligne gardés à l’octet, PT publié, run en avertissement', async () => {
+  const publishedEs = esGroups(['ES-01', 'ES-52'], 3000);
+  const live = liveSite({
+    'meta.json': {
+      lastUpdate: '2026-11-29T10:00:00Z',
+      countries: { ES: { stations: 6000, lastUpdate: '2026-11-29T10:00:00Z', status: 'ok' }, PT: { stations: 1600, lastUpdate: '2026-11-30T10:00:00Z', status: 'ok' } },
+    },
+    'dept-bbox.json': { 'ES-01': [42, 43, -3, -2], 'ES-52': [35, 35.4, -3, -2.9], 'PT-lisboa': [38, 39, -10, -9] },
+    'departments/ES-01.json': publishedEs['ES-01'],
+    'departments/ES-52.json': publishedEs['ES-52'],
+  });
+  const spanish = [];
+  const fetchImpl = async (url, init) => {
+    if (url.startsWith(LIVE)) return live.impl(url, init);
+    const { host, pathname } = new URL(url);
+    spanish.push(host);
+    if (host === 'energia.serviciosmin.gob.es' && !pathname.includes('FiltroProvincia')) {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); // délai dépassé
+    }
+    return new Response('Service Unavailable', { status: 503 }); // sedeaplicaciones, XLS, provinces
+  };
+  const run = { cfg, fetchImpl, log: silent, now: NOW, sleep: async () => {} };
+  const produceSpain = ({ signal, previous }) => fetchSpain({
+    sources: spainSources({}), signal, fetchImpl, sleep: async () => {}, log: silent, now: NOW,
+    previousLastUpdate: previous.lastUpdate, loadReference: () => { throw new Error('XLS 503: never loaded'); },
+  });
+  const producePortugal = async () => ({ groups: { 'PT-lisboa': stations(1600, { start: 200_000_001 }) }, feed: { id: 'precoscombustiveis.dgeg.gov.pt', official: true } });
+
+  const { results, crashes } = await runCountriesIsolated([
+    { country: 'ES', run: () => runCountry('ES', produceSpain, { ...run, deadlineMs: ES_DEADLINE_MS }) },
+    { country: 'PT', run: () => runCountry('PT', producePortugal, run) },
+  ], { log: silent });
+
+  assert.deepEqual(crashes, [], 'script en sortie 0');
+  const es = results.ES;
+  assert.equal(es.status, 'stale');
+  assert.equal(es.source, 'live');
+  assert.equal(es.lastUpdate, '2026-11-29T10:00:00Z');
+  for (const reason of [/energia\.serviciosmin\.gob\.es: .*timeout/, /sedeaplicaciones\.minetur\.gob\.es: HTTP 503/, /geoportalgasolineras\.es: HTTP 503/, /\(FiltroProvincia\): province \d{2}: HTTP 503/, /preciosgasolina\.es: disabled/]) {
+    assert.match(es.error, reason);
+  }
+  assert.ok(!spanish.includes('preciosgasolina.es'), 'tiers jamais appelé');
+  assert.equal(readFileSync(join(cfg.deptDir, 'ES-01.json'), 'utf8'), JSON.stringify(publishedEs['ES-01']), 'octet pour octet');
+  assert.equal(readFileSync(join(cfg.deptDir, 'ES-52.json'), 'utf8'), JSON.stringify(publishedEs['ES-52']));
+  assert.equal(results.PT.status, 'ok');
+  assert.equal(readJson(join(cfg.deptDir, 'PT-lisboa.json')).length, 1600);
+
+  const statuses = readStatuses(cfg);
+  assert.equal(statuses.ES.status, 'stale');
+  assert.equal(statuses.PT.status, 'ok');
+  // Rapport de fin de run (FR à jour) : un avertissement nommant l'Espagne, run vert.
+  const report = sourceReport({ ...statuses, FR: { status: 'ok', lastUpdate: NOW.toISOString() } }, { now: NOW });
+  assert.equal(report.errors.length, 0);
+  assert.equal(report.warnings.length, 1);
+  assert.match(report.warnings[0], /^ES: prices not updated this run, published data 26\.0 h old/);
 });

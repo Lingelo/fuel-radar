@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// ARCHIVED (23/12/2026) from tasks/check-unchanged.mjs: paths below resolve from
+// tasks/, so it no longer runs from here. Kept as a record of the 22/12 proof.
 // One-off proof of R3 (SPEC.md, S4 + S5): compared with the base commit, the
 // only changes in .github/workflows/ are, in update-data.yml,
 //   - permissions.contents,

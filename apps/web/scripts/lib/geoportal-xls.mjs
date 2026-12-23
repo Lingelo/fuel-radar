@@ -51,6 +51,9 @@ const PROVINCES = {
   ZAMORA: '49', ZARAGOZA: '50', CEUTA: '51', MELILLA: '52',
 };
 
+/** The 52 IDProvincia codes ('01'…'52'), e.g. for the per-province REST endpoint. */
+export const ES_PROVINCE_CODES = Object.freeze([...new Set(Object.values(PROVINCES))].sort());
+
 /** Lower case, no accents, single spaces: the header has tabs and double spaces ("Precio  amoniaco\t"). */
 export function normalizeLabel(raw) {
   return String(raw ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();

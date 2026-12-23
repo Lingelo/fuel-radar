@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
@@ -25,6 +25,7 @@ import { FilterSheet } from '../components/FilterSheet';
 import { StationPopover } from '../components/StationPopover';
 import { StationListItem } from '../components/StationListItem';
 import { InstallButton } from '../components/InstallButton';
+import { StaleDataBanner } from '../components/StaleDataBanner';
 import { Icon } from '../components/Icon';
 import { useEv } from '../state/EvContext';
 import { ModeSwitch } from '../components/ModeSwitch';
@@ -443,6 +444,10 @@ export function MapScreen() {
   const [popupId, setPopupId] = useState<number | null>(null);
   const [panTarget, setPanTarget] = useState<{ lat: number; lng: number; key: number } | null>(null);
   const [openMenu, setOpenMenu] = useState<'fuel' | 'sort' | 'kw' | 'network' | null>(null);
+  // Mobile: height of the « old prices » banner in the floating top column, so
+  // the status chips anchored under that column (top-32…) move down instead of
+  // covering it. 0 when hidden, and always 0 on desktop (banner in the sidebar).
+  const [staleBannerH, setStaleBannerH] = useState(0);
   /** 'hidden' = sheet is fully tucked away (default; small pill to reopen).
    *  'collapsed' = ~200 px peek with horizontal carousel.
    *  'expanded'  = ~60vh full vertical scrollable list. */
@@ -870,6 +875,9 @@ export function MapScreen() {
           </button>
         </div>
 
+        {/* Old prices (a country's reading > 48 h), above the list it concerns */}
+        <StaleDataBanner className="mx-4 mb-3 shrink-0" />
+
         {/* List header */}
         <div className="px-4 pb-2 flex items-center justify-between gap-2 shrink-0">
           <span className="text-body-sm text-on-surface-variant truncate">
@@ -947,7 +955,11 @@ export function MapScreen() {
       </aside>
 
       {/* ============ Map area ============ */}
-      <div className="flex-1 relative min-w-0 h-full">
+      <div
+        className="flex-1 relative min-w-0 h-full"
+        // + the column's gap-2 (8 px) when the banner is shown.
+        style={{ '--stale-h': `${staleBannerH ? staleBannerH + 8 : 0}px` } as CSSProperties}
+      >
         <MapContainer
           center={center}
           zoom={zoom}
@@ -1077,16 +1089,17 @@ export function MapScreen() {
               </div>
             );
           })()}
+          <StaleDataBanner onHeightChange={setStaleBannerH} />
         </div>
 
         {listLoading && hasLocation && (
-          <div className="absolute top-32 md:top-6 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-1 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant whitespace-nowrap">
+          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-1 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant whitespace-nowrap">
             {t(view.evPins ? 'ev.loading' : 'map.loadingStations')}
           </div>
         )}
 
         {view.fuelPins && !loading && stations.length > 0 && priced.length === 0 && hasLocation && (
-          <div className="absolute top-32 md:top-6 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant max-w-[90%] text-center">
+          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant max-w-[90%] text-center">
             {f.openH24Only
               ? t('map.noStationsH24', { fuel: FUEL_LABELS[f.selectedFuel] })
               : t('map.noStationsFuel', { fuel: FUEL_LABELS[f.selectedFuel] })}
@@ -1094,7 +1107,7 @@ export function MapScreen() {
         )}
 
         {!hasLocation && (
-          <div className="absolute top-32 md:top-6 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant flex items-center gap-2 max-w-[90%]">
+          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant flex items-center gap-2 max-w-[90%]">
             <Icon name="location_searching" size={16} className="text-primary shrink-0" />
             <span className="truncate">{t('map.welcome')}</span>
           </div>
@@ -1102,7 +1115,7 @@ export function MapScreen() {
 
         {/* Route summary chip */}
         {activeRoute && (
-          <div className="absolute top-32 md:top-6 left-1/2 -translate-x-1/2 z-[450] bg-surface-container border border-primary/40 rounded-full pl-4 pr-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center gap-2 whitespace-nowrap">
+          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[450] bg-surface-container border border-primary/40 rounded-full pl-4 pr-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center gap-2 whitespace-nowrap">
             <Icon name="directions" size={18} className="text-primary" />
             <span className="text-body-sm font-semibold text-on-surface tabular-nums">
               {formatDistance(activeRoute.distanceM / 1000)} • {formatDuration(activeRoute.durationS)}
@@ -1296,7 +1309,7 @@ export function MapScreen() {
         {view.evPins && hasLocation && !evData.loading && evVisible.length === 0 && !activeRoute && (
           <div
             role="status"
-            className="absolute top-[10.5rem] md:top-16 left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
+            className="absolute top-[10.5rem] md:top-16 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
           >
             <Icon name="bolt" size={14} filled className="text-[#2dd4bf] shrink-0" />
             {evData.failed ? t('ev.unavailable') : t('ev.noneWith', { filters: evFilterSummary })}

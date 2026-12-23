@@ -1,0 +1,96 @@
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useMeta } from '../hooks/useMeta';
+import { useI18n } from '../i18n';
+import { bannerDismissKey, formatReading, isBannerVisible, staleCountries } from '../lib/freshness';
+import { Icon } from './Icon';
+
+const COUNTRY_KEYS = { FR: 'trends.countryFR', ES: 'trends.countryES', PT: 'trends.countryPT' } as const;
+const STORAGE_KEY = 'stale-banner-dismissed';
+
+/*
+ * Dismissal is per session and per LIST of old countries (bannerDismissKey):
+ * shared by the two instances (desktop sidebar, mobile map overlay) so hiding
+ * one hides both, and back as soon as another country lags.
+ */
+function readDismissed(): string | null {
+  try {
+    return sessionStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null; // storage unavailable (private mode): dismissal lasts until reload
+  }
+}
+let dismissed = readDismissed();
+const listeners = new Set<() => void>();
+
+function dismiss(key: string) {
+  dismissed = key;
+  try {
+    sessionStorage.setItem(STORAGE_KEY, key);
+  } catch {
+    // ignore: the in-memory value still hides it
+  }
+  listeners.forEach((l) => l());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+const getDismissed = () => dismissed;
+
+interface Props {
+  className?: string;
+  /** Rendered height in px (0 when hidden), so overlays below it can move down. */
+  onHeightChange?: (px: number) => void;
+}
+
+/** « Prix Espagne : relevé du 21/12/2026 02:30 » for each country whose reading is older than 48 h. */
+export function StaleDataBanner({ className = '', onHeightChange }: Props) {
+  const { t, localeTag } = useI18n();
+  const { meta, at } = useMeta();
+  const dismissedKey = useSyncExternalStore(subscribe, getDismissed, getDismissed);
+  const list = staleCountries(meta, at);
+  const visible = isBannerVisible(list, dismissedKey);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!onHeightChange) return;
+    const el = ref.current;
+    if (!visible || !el) {
+      onHeightChange(0);
+      return;
+    }
+    const ro = new ResizeObserver(() => onHeightChange(el.offsetHeight));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      onHeightChange(0);
+    };
+  }, [visible, onHeightChange]);
+
+  if (!visible) return null;
+  return (
+    <div
+      ref={ref}
+      role="status"
+      className={`bg-surface-container text-on-surface border border-error rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)] px-3 py-2 flex items-start gap-2 text-body-sm ${className}`}
+    >
+      <Icon name="warning" size={18} filled className="text-error shrink-0 mt-px" />
+      <div className="min-w-0 flex-1" title={t('stale.country')}>
+        {list.map((r) => (
+          <p key={r.country} className="leading-5">
+            {t('stale.banner', { country: t(COUNTRY_KEYS[r.country]), date: formatReading(r.lastUpdate, localeTag) })}
+          </p>
+        ))}
+        <span className="sr-only">{t('stale.country')}</span>
+      </div>
+      <button
+        type="button"
+        onClick={() => dismiss(bannerDismissKey(list))}
+        className="shrink-0 -my-1 -mr-1 px-2 py-1 rounded-lg text-body-sm font-semibold text-primary hover:bg-surface-container-high active:scale-95 transition-transform"
+      >
+        {t('stale.dismiss')}
+      </button>
+    </div>
+  );
+}

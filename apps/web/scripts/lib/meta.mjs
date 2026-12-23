@@ -70,6 +70,96 @@ export function runBlockers(statuses, { liveConfigured = true } = {}) {
 }
 
 /**
+ * Age beyond which a country's published prices are "old" — the same 48 h
+ * threshold as the web app's banner (src/lib/freshness.ts), so the run turns
+ * red exactly when users start seeing the warning. Strict: 48 h is not old.
+ */
+export const COUNTRY_STALE_MS = 48 * 3600_000;
+
+/**
+ * One reason per source out of a country's status error. Spain's chain
+ * reports "no usable Spanish source — a: … ; b: …", possibly wrapped by the
+ * country deadline ("source deadline of N s exceeded (…)").
+ * @returns {string[]}
+ */
+export function splitSourceReasons(error) {
+  const text = String(error ?? '').trim();
+  if (!text) return ['unknown reason'];
+  const wrapped = /^(source deadline of \d+ s exceeded) \(no usable \w+ source — (.*)\)$/s.exec(text);
+  if (wrapped) return [wrapped[1], ...wrapped[2].split(' ; ')];
+  const chain = /^no usable \w+ source — (.*)$/s.exec(text);
+  return chain ? chain[1].split(' ; ') : [text];
+}
+
+/** Remote text inside a markdown list item: one line, no HTML, no table pipes. */
+function mdSafe(text) {
+  return String(text).replace(/\s+/g, ' ').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('|', '/').trim();
+}
+
+/**
+ * End-of-run report (finalize-meta.mjs --check-sources), run AFTER the deploy
+ * — it guards no merge and no publication, it only tells:
+ *  - a country not updated whose published data is at most COUNTRY_STALE_MS
+ *    old → warning (a source outage: the other countries were deployed and
+ *    the next cron retries);
+ *  - older data, a country without status or a status without a valid date
+ *    → error (red run: users now see the "old prices" banner).
+ * Optional sources (brands, history) and a non-official feed stay warnings.
+ * @returns {{ warnings: string[], errors: string[], summary: string[] }}
+ *   `summary`: markdown lines of the « Pays non mis à jour » section, empty when every country was updated.
+ */
+export function sourceReport(statuses, { now = new Date(), maxAgeMs = COUNTRY_STALE_MS } = {}) {
+  const warnings = [];
+  const errors = [];
+  const items = [];
+  for (const optional of ['brands', 'history']) {
+    if (statuses?.[optional] && statuses[optional].status !== 'ok') {
+      warnings.push(`${optional}: ${statuses[optional].error ?? 'not updated'} (previous data kept)`);
+    }
+  }
+  for (const c of COUNTRIES) {
+    const feed = statuses?.[c]?.status === 'ok' ? statuses[c].feed : null;
+    if (feed && feed.official === false) warnings.push(`${c}: published from the NON-OFFICIAL source ${feed.id} (official sources unavailable)`);
+  }
+  const limitH = maxAgeMs / 3600_000;
+  for (const c of COUNTRIES) {
+    const st = statuses?.[c];
+    if (st?.status === 'ok') continue;
+    if (!st) {
+      errors.push(`${c}: no status — script did not run`);
+      items.push(`- **${c}** — erreur : aucun statut, le script du pays n’a pas tourné.`);
+      continue;
+    }
+    const reasons = splitSourceReasons(st.error);
+    const kept = `kept ${st.source ?? 'unknown'} files from ${st.lastUpdate ?? 'an unknown date'}`;
+    const time = Date.parse(st.lastUpdate ?? '');
+    let level;
+    let ageText;
+    if (!Number.isFinite(time)) {
+      level = 'erreur';
+      ageText = 'âge inconnu';
+      errors.push(`${c}: prices not updated this run and the kept data has no valid date (${st.error ?? 'unknown reason'}; ${kept})`);
+    } else {
+      const ageH = ((now.getTime() - time) / 3600_000).toFixed(1);
+      ageText = `${ageH} h`;
+      if (now.getTime() - time > maxAgeMs) {
+        level = 'erreur';
+        errors.push(`${c}: published prices are ${ageH} h old (more than ${limitH} h) — ${st.error ?? 'unknown reason'}; ${kept}`);
+      } else {
+        level = 'avertissement';
+        warnings.push(`${c}: prices not updated this run, published data ${ageH} h old (red beyond ${limitH} h) — ${st.error ?? 'unknown reason'}; ${kept}`);
+      }
+    }
+    items.push(`- **${c}** — ${level} : données gardées du ${mdSafe(st.lastUpdate ?? '—')} (${ageText}, fichiers ${mdSafe(st.source ?? 'inconnus')}).`);
+    for (const r of reasons) items.push(`  - ${mdSafe(r)}`);
+  }
+  const summary = items.length
+    ? ['### Pays non mis à jour', '', `Rouge au-delà de ${limitH} h ; avant, la mise à jour suivante (toutes les 30 min environ) réessaie.`, '', ...items]
+    : [];
+  return { warnings, errors, summary };
+}
+
+/**
  * Whole-publication coherence, run right before the build. Errors block the
  * deploy (the previous site stays online); warnings are only reported.
  * @returns {{ errors: string[], warnings: string[] }}
