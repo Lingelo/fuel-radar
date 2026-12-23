@@ -16,7 +16,7 @@ les 4 langues. Tests rouges d'abord.
   verify: `node --test apps/web/scripts/test/reading-time.test.mjs`
 - [ ] S2 (format) : Portugal en été (12:40Z → 13:40), Canaries, Madère, Açores, passage de minuit, « heure locale » seulement si les horloges diffèrent ; vert sous 3 fuseaux de machine
   verify: `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/reading-time.test.mjs || exit 1; done`
-- [ ] S8 (clés `time.*`) : 4 langues, mêmes placeholders ; « a la / a las » et « à / às » selon l'heure
+- [ ] S8 (clés `time.*`) : 4 langues, mêmes placeholders ; « a la / a las » et « à / às » selon l'heure, dont 00:30 et 01:05 en es et pt
   verify: `node --test apps/web/scripts/test/reading-time.test.mjs`
 
 **Verification:**
@@ -199,8 +199,9 @@ Les épingles ne changent pas.
 
 **Description:** Créer `e2e/reading-time.spec.ts` sur les stubs existants (`stubs.ts`, `map.ts`) :
 `page.clock.install`, `page.route` pour `meta.json`, un fichier de stations et une tuile de bornes simulés
-près de Bayonne. Trois scénarios de la spec, dans les deux tailles, plus un contrôle de largeur (aucun texte
-de la bulle ni heure de la liste coupés). Installer Chromium d'abord ; si c'est impossible, écrire ici le
+près de Bayonne. Trois scénarios de la spec, dans les deux tailles, plus un contrôle de largeur (puce du prix
+principal, puce de date et ligne de source de la bulle, heure de la liste : rien de coupé ; le nom, l'adresse
+et la rangée défilante des autres carburants ne sont pas concernés). Installer Chromium d'abord ; si c'est impossible, écrire ici le
 message d'erreur exact, sans cocher.
 
 **Acceptance criteria:**

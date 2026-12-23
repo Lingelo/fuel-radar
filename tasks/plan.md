@@ -45,6 +45,10 @@ T2 est parallélisable avec T3 à T7 (fichiers disjoints, sauf `messages.ts` et
 
 - **Signature du hook.** `ageOf(station.id, fp)` devient `ageOf(station, fp)` : les Canaries se
   reconnaissent aux coordonnées, pas à l'identifiant.
+- **`sourceLineView` garde sa signature et sa forme** `{ source, reading, late, reason }` : un test existant
+  la compare entière, et trois rendus de `PriceSourceLine` ne reçoivent que `view`. `detailHeaderView` la
+  compose, et porte seule la règle « ne pas répéter la date en Espagne ». La ligne principale est une prop
+  facultative de `PriceSourceLine`.
 - **Fuseau par défaut dans `priceAge`.** Paramètre facultatif ; sans lui, le fuseau principal du pays de
   l'identifiant, jamais celui de la machine. Les tests existants gardent leurs appels.
 - **Fuseau de l'appareil.** Lu une fois par le hook (`Intl.DateTimeFormat().resolvedOptions().timeZone`)

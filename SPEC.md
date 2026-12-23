@@ -164,8 +164,10 @@ Ce que l'utilisateur doit constater après ce lot :
 - **R7 (i18n)** : clés `time.atToday`, `time.atYesterday`, `time.atDate`, `time.onDate`,
   `time.withAge`, `time.localTime`, `ev.readingAt`, `ev.availabilityOld`, `source.tariffLead`,
   `source.snapshotLead`, `source.snapshotNote`, `source.reading`, `source.fetched` en fr, es, pt et en,
-  avec les mêmes `{placeholders}`. En espagnol et en portugais, « a la / a las » et « à / às » suivent
-  l'heure (1 h au singulier).
+  avec le même ensemble de `{placeholders}` (sans compter les doublons d'une forme « singulier|pluriel »).
+  En espagnol et en portugais, « a la / a las » et « à / às » suivent l'heure : singulier à 1 h
+  seulement. `format()` ne choisit le pluriel que si `n > 1` : passer `n = 1` à 1 h et `n = 2` sinon, y
+  compris à 0 h (« a las 00:30 », « a la 01:05 »).
 - **R8 (inchangé)** : robots et format des données (`apps/web/scripts/lib`, `apps/web/scripts/*.mjs`,
   `apps/web/public/data`), workflows, `apps/android`, HTML des épingles.
 
@@ -237,7 +239,8 @@ export function stationTimeZone(country: CountryCode, lat: number, lng: number):
   l'organisme source.
 - **Bout en bout** (`e2e/reading-time.spec.ts`, 1280×800 et 390×844, `page.route` pour `meta.json`, un
   fichier de stations et une tuile de bornes, horloge fixée par `page.clock.install`) :
-  1. bulle ouverte depuis une épingle : « €/L », organisme source, aucun texte coupé ;
+  1. bulle ouverte depuis une épingle : « €/L », organisme source ; puce du prix principal, puce de date et
+     ligne de source entières (le nom, l'adresse et la rangée défilante gardent leur comportement) ;
   2. fiche portugaise au tarif de 9 jours : la date du tarif est au-dessus de celle du fichier national ;
   3. fiche d'une borne : l'heure exacte est visible.
 - **Non-régression** : suite complète ; seules les attentes d'A7 changent.
@@ -247,7 +250,7 @@ export function stationTimeZone(country: CountryCode, lat: number, lng: number):
 | # | Critère | Vérification |
 |---|---|---|
 | S1 | **Format** : aujourd'hui, hier, plus ancien, autre année, jour seul (jamais d'heure), date illisible, 4 langues | `node --test apps/web/scripts/test/reading-time.test.mjs` |
-| S2 | **Fuseau** : Portugal (été), Canaries, Madère, Açores, minuit, « heure locale » ; résultat indépendant du fuseau de la machine | `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/reading-time.test.mjs apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/source.test.mjs \|\| exit 1; done` |
+| S2 | **Fuseau** : Portugal (été), Canaries, Madère, Açores, minuit, « heure locale » ; résultat indépendant du fuseau de la machine | `set -e; for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/reading-time.test.mjs apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/source.test.mjs; done` |
 | S3 | **Bornes** : « Relevé à HH:MM · il y a … » et « Disponibilité relevée à HH:MM (il y a N h), peut avoir changé » ; plus de durée seule | `node --test apps/web/scripts/test/render-reading.test.mjs && ! grep -q agoLabel apps/web/src/components/ev/EvStationCard.tsx` |
 | S4 | **D2 rejoué** : « Tarif Gazole mis à jour par la station le 14 déc. · il y a 9 j » en ligne principale ; « fichier national récupéré le … » en secondaire | `node --test apps/web/scripts/test/source.test.mjs apps/web/scripts/test/render-reading.test.mjs` |
 | S5 | **Espagne** : jamais « mis à jour par la station » ; date nationale non répétée ; alerte gardée si le pays n'est pas rafraîchi | `node --test apps/web/scripts/test/source.test.mjs` |
