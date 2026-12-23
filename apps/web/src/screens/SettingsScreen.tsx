@@ -19,7 +19,8 @@ export function SettingsScreen() {
   const { t, locale, setLocale, localeTag } = useI18n();
   const f = useFilters();
   const permission = useGeolocationPermission();
-  // Shared copy of meta.json, re-read on mount and on every foreground return.
+  // Shared copy of meta.json, re-read on each app refresh (foreground return,
+  // every 30 min on screen — useForegroundRefresh), not on every mount.
   const { meta, at } = useMeta();
   const [refreshing, setRefreshing] = useState(false);
 
