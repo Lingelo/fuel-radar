@@ -67,13 +67,13 @@ fuseau principal du pays) ; `formatPriceAge` et `priceAgeView` prennent leurs li
 exactes.
 
 **Acceptance criteria:**
-- [ ] S6 : prix espagnol → « hier à 13:00 · il y a 32 h » ; prix FR et PT → jour seul, jamais d'heure
+- [x] S6 : prix espagnol → « hier à 13:00 · il y a 32 h » ; prix FR et PT → jour seul, jamais d'heure
   verify: `node --test apps/web/scripts/test/price-age.test.mjs apps/web/scripts/test/render-age.test.mjs`
-- [ ] À 00 h 30 à Paris, un tarif portugais du jour (au Portugal) est « aujourd'hui »
+- [x] À 00 h 30 à Paris, un tarif portugais du jour (au Portugal) est « aujourd'hui »
   verify: `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/price-age.test.mjs || exit 1; done`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b)`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** Task 1
 

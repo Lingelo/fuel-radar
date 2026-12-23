@@ -15,8 +15,8 @@ import { formatReading } from './freshness.ts';
 
 const HOUR_MS = 3600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** Up to this age the elapsed time reads in hours (« il y a 32 h »). */
-const HOURS_MAX_MS = 48 * HOUR_MS;
+/** Up to this age the elapsed time reads in hours (« il y a 32 h »), not in rounded days. */
+export const HOURS_MAX_MS = 48 * HOUR_MS;
 /** Clocks a few minutes apart: such a « future » reading is « à l'instant ». */
 const FUTURE_SKEW_MS = 5 * 60_000;
 
@@ -196,6 +196,12 @@ export function dayLabels(ymd: string, ctx: ReadingContext): ReadingLabels {
   }
   const date = shortDate(ymd, ctx);
   return labels(date, tr('time.onDate', { date }), daysAgo === null ? null : tr('time.daysAgo', { n: daysAgo }), ctx);
+}
+
+/** « 14 déc. 2026 », for the tooltip of a bare day; empty when unreadable. */
+export function longDay(ymd: string, localeTag: string): string {
+  const t = utcOfDay(ymd);
+  return t === null ? '' : new Intl.DateTimeFormat(localeTag, { dateStyle: 'medium', timeZone: 'UTC' }).format(t);
 }
 
 /** « 21/12/2026 13:00 »: the full date, for tooltips and country readings; « — » when unreadable. */

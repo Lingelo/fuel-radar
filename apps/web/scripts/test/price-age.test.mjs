@@ -40,7 +40,7 @@ const view = (id, fp, meta = META_PANNE, opts = ON, messages = fr, tag = 'fr-FR'
 
 // ─── D1 : Burgos ────────────────────────────────────────
 
-test('D1 Burgos : « il y a 32 h » (jamais « hier »), titre = date et heure du relevé, alerte pays', () => {
+test('D1 Burgos : « hier à 13:00 · il y a 32 h » (jamais « hier » seul), titre = date et heure du relevé, alerte pays', () => {
   const age = priceAge(ES(9001), { p: 1.459, d: '2026-12-21' }, META_PANNE, NOW);
   assert.equal(age.precision, 'instant');
   assert.equal(age.at, NOW - 32 * H);
@@ -49,7 +49,7 @@ test('D1 Burgos : « il y a 32 h » (jamais « hier »), titre = date et heure d
   assert.equal(age.countryLate, true);
 
   const v = view(ES(9001), { p: 1.459, d: '2026-12-21' });
-  assert.equal(v.label, 'il y a 32 h');
+  assert.equal(v.label, 'hier à 13:00 · il y a 32 h');
   assert.notEqual(v.label, fr['time.dayYesterday']);
   assert.ok(v.title.startsWith('21/12/2026 13:00'), v.title);
   assert.equal(v.warn, 'countryLate');
@@ -82,7 +82,7 @@ test('D2 Melgaço : 2 PT du 14/12 anciennes, 4 ES non rafraîchies, 1 seule stat
   }
   for (const s of stations.slice(0, 2)) assert.equal(priceAge(s.id, s.fp, META_PANNE, NOW).old, true);
   for (const v of views.slice(2, 6)) {
-    assert.equal(v.label, 'il y a 32 h');
+    assert.equal(v.label, 'hier à 13:00 · il y a 32 h');
     assert.equal(v.warn, 'countryLate');
   }
   assert.equal(views[6].label, "aujourd'hui");
@@ -103,7 +103,7 @@ test('countryShownElsewhere (carte, popover, fiche) : Burgos sans alerte sur le 
   const elsewhere = { showStaleWarning: true, countryShownElsewhere: true };
   const v = view(ES(9001), { p: 1.459, d: '2026-12-21' }, META_PANNE, elsewhere);
   assert.equal(v.warn, null);
-  assert.equal(v.label, 'il y a 32 h', 'l’âge exact reste affiché');
+  assert.equal(v.label, 'hier à 13:00 · il y a 32 h', 'l’âge exact reste affiché');
   assert.equal(view(PT(1), { p: 1.689, d: '2026-12-14' }, META_PANNE, elsewhere).warn, 'old');
 });
 
@@ -152,6 +152,46 @@ test('d avec heure (ISO) : instant lu tel quel, quel que soit le pays', () => {
   const age = priceAge(75_000_001, { p: 1.8, d: '2026-12-22T14:00:00Z' }, null, NOW);
   assert.equal(age.precision, 'instant');
   assert.equal(age.ageMs, 6 * H);
+});
+
+// ─── R3 : fuseau de la station ──────────────────────────
+
+test('sans fuseau donné : celui du pays de la station, jamais celui de la machine', () => {
+  // 22/12 23:30Z : 00 h 30 le 23 à Paris, encore le 22 au Portugal.
+  const minuit = Date.parse('2026-12-22T23:30:00Z');
+  const label = (id) => priceAgeView(priceAge(id, { p: 1.7, d: '2026-12-22' }, null, minuit), ON, fr, 'fr-FR').label;
+  assert.equal(label(PT(1)), "aujourd'hui");
+  assert.equal(label(75_001_234), 'hier');
+});
+
+test('d avec heure, station portugaise en été : 12:40Z s’écrit 13:40, signalé sur un téléphone à l’heure de Paris', () => {
+  const now = Date.parse('2026-07-14T13:05:00Z');
+  const age = priceAge(PT(1), { p: 1.7, d: '2026-07-14T12:40:00Z' }, null, now);
+  const v = priceAgeView(age, ON, fr, 'fr-FR');
+  assert.equal(v.label, 'à 13:40 · il y a 25 min');
+  assert.equal(v.title, '14/07/2026 13:40');
+  const away = priceAgeView(age, ON, fr, 'fr-FR', undefined, 'Europe/Paris');
+  assert.equal(away.label, 'à 13:40 (heure locale) · il y a 25 min');
+  assert.equal(away.title, '14/07/2026 13:40 (heure locale)');
+});
+
+test('Canaries : le jour du relevé se vérifie à Madrid, l’heure s’affiche aux Canaries', () => {
+  // 21/12 00:30 à Madrid = 20/12 23:30 aux Canaries.
+  const meta = { lastUpdate: 'x', countries: { ES: { lastUpdate: '2026-12-20T23:30:00Z', stations: 1, status: 'ok' } } };
+  const age = priceAge(ES(1), { p: 1.2, d: '2026-12-21' }, meta, Date.parse('2026-12-21T12:00:00Z'), 'Atlantic/Canary');
+  assert.equal(age.precision, 'instant');
+  assert.equal(priceAgeView(age, ON, fr, 'fr-FR').label, 'hier à 23:30 · il y a 12 h');
+});
+
+test('prix FR et PT : un jour, jamais une heure ; forme « dans une phrase » fournie', () => {
+  for (const id of [75_001_234, PT(1)]) {
+    for (const d of ['2026-12-22', '2026-12-21', '2026-12-14']) {
+      const v = view(id, { p: 1.7, d });
+      assert.doesNotMatch(v.label + v.sentence + v.title, /\d{1,2}:\d{2}/, `${id} ${d}`);
+    }
+  }
+  assert.equal(view(PT(1), { p: 1.7, d: '2026-12-14' }).sentence, 'le 14 déc. · il y a 8 j');
+  assert.equal(view(PT(1), { p: 1.7, d: '2026-12-21' }).sentence, 'hier');
 });
 
 // ─── Cas limites du prix lui-même ───────────────────────
@@ -210,7 +250,7 @@ test('formatInstantAge : 59 s, 59 min, 47 h, 49 h, 8 j', () => {
 
 test('formatPriceAge : instant → libellé + absolu ; jour → libellé + date longue', () => {
   const inst = formatPriceAge(priceAge(ES(1), { p: 1, d: '2026-12-21' }, META_PANNE, NOW), fr, 'fr-FR', TZ);
-  assert.deepEqual(inst, { label: 'il y a 32 h', title: '21/12/2026 13:00' });
+  assert.deepEqual(inst, { label: 'hier à 13:00 · il y a 32 h', title: '21/12/2026 13:00' });
   const day = formatPriceAge(priceAge(PT(1), { p: 1, d: '2026-12-14' }, META_PANNE, NOW), fr, 'fr-FR', TZ);
   assert.equal(day.label, '14 déc. · il y a 8 j');
   assert.equal(day.title, '14 déc. 2026');
