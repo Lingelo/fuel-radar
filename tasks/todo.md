@@ -22,7 +22,7 @@ push refuse les modifications de `.github/workflows/`.
   verify: `cd apps/web && git check-ignore -q .playwright-browsers test-results playwright-report`
 - [x] `npm test` ne ramasse pas `e2e/` (glob inchangé) et reste vert
   verify: `npm --prefix apps/web test`
-- [ ] T1b : job `e2e` dans `ci.yml`, sans `continue-on-error` (S9)
+- [x] T1b : job `e2e` dans `ci.yml`, sans `continue-on-error` (S9)
   verify: `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml`
 
 **Verification:**

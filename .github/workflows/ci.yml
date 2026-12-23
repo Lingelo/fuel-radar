@@ -46,3 +46,43 @@ jobs:
       # `tsc -b` inside the build is the typecheck.
       - name: Typecheck and build
         run: npm run build
+
+  e2e:
+    name: End-to-end (Playwright, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # System libraries first (apt, needs the runner's sudo), then the browser
+      # itself into apps/web/.playwright-browsers, where test:e2e looks for it.
+      - name: Install Chromium
+        run: |
+          npx playwright install-deps chromium
+          npm run test:e2e:install
+
+      # Every external host is stubbed by the tests: no network, no secret.
+      - name: End-to-end tests
+        run: npm run test:e2e
+
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
