@@ -238,15 +238,31 @@ revue : `meta.json` local avec ES `stale` à J−32 h, liste, popover, fiche et 
 1280 px.
 
 **Acceptance criteria:**
-- [ ] Pipeline, workflows et Android intacts (S10)
+- [x] Pipeline, workflows et Android intacts (S10)
   verify: `git diff --quiet $(git merge-base main HEAD) -- .github apps/android apps/web/scripts/lib apps/web/scripts/process-data.mjs apps/web/scripts/process-data-iberia.mjs apps/web/scripts/finalize-meta.mjs`
-- [ ] Suite complète et tests du push verts (S11)
+- [x] Suite complète et tests du push verts (S11)
   verify: `npm --prefix apps/web test && node --test .github/checks/`
-- [ ] Types, lint et build propres (S9)
+- [x] Types, lint et build propres (S9)
   verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Verification:**
-- [ ] Les commandes S1-S11 sont toutes lancées, et leur résultat est noté sous cette tâche
+- [x] Les commandes S1-S11 sont toutes lancées, et leur résultat est noté sous cette tâche
+
+**Résultats (23/12/2026, sur le commit de T7) :**
+- S1-S5, S7 bis, S8 : `price-age.test.mjs` + `freshness.test.mjs` → 42/42 verts. S6 : `source.test.mjs` → 10/10.
+  S7 : `render-age.test.mjs` → 9/9 (`PriceAgeText`, `PriceSourceLine`, `StationListItem` rendus en SSR par Vite,
+  sans dépendance ajoutée). Les 4 fichiers ensemble : 61/61.
+- S7 bis (grep) : `StaleReading` absent de `StationDetailScreen.tsx` ; `countryShownElsewhere` présent dans
+  `StationCard.tsx` et `StationPopover.tsx`.
+- S9 : `tsc -b` propre ; lint 0 erreur, 15 avertissements, tous dans des fichiers existants (dette notée dans
+  `eslint.config.js`), aucun dans le code de ce lot ; `vite build` OK.
+- S10 : diff vide contre la base réelle de la branche, `origin/main` = `a9d38d3`. **Écart :** la ref locale
+  `main` de ce dépôt est en retard (`d4869e1`, avant #53 et #54). `git merge-base main HEAD` renvoie donc ce
+  vieux commit, et la commande telle qu'écrite verrait les changements de #53/#54 (7 fichiers dans `.github` et
+  `scripts/lib`), pas ceux de ce lot. Avec `main` à jour, elle passe. La ref n'a pas été touchée (partagée avec les
+  autres worktrees).
+- S11 : `npm --prefix apps/web test` → 320/320 ; `node --test .github/checks/` → 12/12.
+- Reste à la revue : le contrôle visuel (390 px et 1280 px, `meta.json` local avec ES `stale` à J−32 h).
 
 **Dependencies:** Tasks 1-7
 
