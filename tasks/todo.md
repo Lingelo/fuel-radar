@@ -145,15 +145,15 @@ affiche les deux lignes et garde l'alerte pays. Clés `source.tariffLead`, `sour
 `StationDetailScreen`.
 
 **Acceptance criteria:**
-- [ ] S4 (rejeu D2) : PT, tarif du 14/12, fichier d'il y a 1 h, le 23/12 → « Tarif Gazole mis à jour par la station le 14 déc. · il y a 9 j » avant « fichier national récupéré le … (il y a 1 h) »
+- [x] S4 (rejeu D2) : PT, tarif du 14/12, fichier d'il y a 1 h, le 23/12 → « Tarif Gazole mis à jour par la station le 14 déc. · il y a 9 j » avant « fichier national récupéré le … (il y a 1 h) »
   verify: `node --test apps/web/scripts/test/source.test.mjs apps/web/scripts/test/render-reading.test.mjs`
-- [ ] S5 : ES jamais « mis à jour par la station », date non répétée ; ES non rafraîchie → alerte, date et raison présentes ; carburant sélectionné absent → premier affiché ; `meta` nul → pas de date nationale
+- [x] S5 : ES jamais « mis à jour par la station », date non répétée ; ES non rafraîchie → alerte, date et raison présentes ; carburant sélectionné absent → premier affiché ; `meta` nul → pas de date nationale
   verify: `node --test apps/web/scripts/test/source.test.mjs`
-- [ ] S8 (clés `source.*`) : 4 langues, mêmes placeholders
+- [x] S8 (clés `source.*`) : 4 langues, mêmes placeholders
   verify: `node --test apps/web/scripts/test/source.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 4
 

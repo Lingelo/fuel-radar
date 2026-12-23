@@ -122,3 +122,32 @@ test('i18n borne : mêmes paramètres dans les 4 langues, plus de durée seule',
     assert.deepEqual(params(messages['ev.availabilityOld']), ['ago', 'when'], locale);
   }
 });
+
+// ─── En-tête de la fiche carburant (A4, S4) ─────────────
+
+const DGEG = { id: 'precoscombustiveis.dgeg.gov.pt', official: true };
+const metaPt = { lastUpdate: 'x', countries: { PT: { lastUpdate: '2026-12-23T12:05:00Z', stations: 1, status: 'ok', feed: DGEG } } };
+const melgaco = { id: 200_000_001, lat: 42.11, lng: -8.26, fuels: { Gazole: { p: 1.689, d: '2026-12-14' } } };
+
+async function headerHtml(station, meta) {
+  const { PriceSourceLine } = await load('/src/components/PriceSourceLine.tsx');
+  const { detailHeaderView } = await load('/src/lib/source.ts');
+  const { MESSAGES } = await load('/src/i18n/messages.ts');
+  const { lead, note, line } = detailHeaderView({ station, selectedFuel: 'Gazole', meta, now: NOW, showStaleWarning: true }, MESSAGES.fr, 'fr-FR');
+  return renderToString(createElement(PriceSourceLine, { view: line, lead, note }));
+}
+
+test('en-tête, fiche de Melgaço : la date du tarif vient avant celle du fichier national', async () => {
+  const text = textOf(await headerHtml(melgaco, metaPt));
+  const tarif = text.indexOf('Tarif Gazole mis à jour par la station le 14 déc. · il y a 9 j');
+  const fichier = text.indexOf('fichier national récupéré le 23/12/2026 12:05 (il y a 1 h)');
+  assert.ok(tarif >= 0 && fichier > tarif, text);
+  assert.match(text, /Donnée non rafraîchie depuis plus de 72 h/, 'raison de l’alerte lue par les lecteurs d’écran');
+});
+
+test('en-tête espagnol : relevé national nommé, puis sa note, puis la source sans date répétée', async () => {
+  const meta = { lastUpdate: 'x', countries: { ES: { lastUpdate: '2026-12-23T12:00:00Z', stations: 1, status: 'ok', feed: { id: 'energia.serviciosmin.gob.es', official: true } } } };
+  const text = textOf(await headerHtml({ id: 100_009_001, lat: 42.34, lng: -3.7, fuels: { Gazole: { p: 1.4, d: '2026-12-23' } } }, meta));
+  assert.match(text, /Prix relevés à 13:00 · il y a 1 h.*Relevé national : la date de chaque tarif n'est pas publiée\..*Source : .*MITECO/);
+  assert.doesNotMatch(text, /mis à jour par la station|fichier national/);
+});
