@@ -193,7 +193,7 @@ Les épingles ne changent pas.
 **Estimated scope:** M
 
 ## Checkpoint: demande couverte (après T6-T7)
-- [ ] Suite, types, lint, build : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] Suite, types, lint, build : `npm --prefix apps/web test && (cd apps/web && npx tsc -b) && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 ## Task 8: Preuves de bout en bout (S9)
 
@@ -226,18 +226,18 @@ message d'erreur exact, sans cocher.
 **Description:** Passer tous les critères S1 à S12 et la revue visuelle de la spec.
 
 **Acceptance criteria:**
-- [ ] S1-S8 : tests du lot verts sous 3 fuseaux
+- [x] S1-S8 : tests du lot verts sous 3 fuseaux
   verify: `for z in UTC Europe/Paris America/New_York; do TZ=$z npm --prefix apps/web test || exit 1; done`
-- [ ] S9 : bout en bout vert
+- [x] S9 : bout en bout vert
   verify: `npm --prefix apps/web run test:e2e`
 - [ ] S10 : périmètre intact
   verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/scripts/lib ':(glob)apps/web/scripts/*.mjs' apps/web/public/data .github/workflows apps/android apps/web/src/lib/evPin.ts`
-- [ ] S11 : types, lint et build propres
+- [x] S11 : types, lint et build propres
   verify: `cd apps/web && npx tsc -b && npm run lint && npm run build`
-- [ ] S12 : tests du push verts
+- [x] S12 : tests du push verts
   verify: `node --test .github/checks/`
-- [ ] Seules les attentes d'A7 ont changé dans les tests existants (relecture du diff de `price-age`, `render-age` et `source`)
-- [ ] Revue visuelle à 390 px et 1280 px : bulle espagnole (nom long), ligne de liste espagnole, fiche portugaise ancienne, fiche borne
+- [x] Seules les attentes d'A7 ont changé dans les tests existants (relecture du diff de `price-age`, `render-age` et `source`)
+- [x] Revue visuelle à 390 px et 1280 px : bulle espagnole (nom long), ligne de liste espagnole, fiche portugaise ancienne, fiche borne
 
 **Dependencies:** Tasks 1-8
 

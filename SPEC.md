@@ -293,6 +293,22 @@ espagnol, une ligne de liste espagnole, l'en-tête d'une fiche portugaise ancien
   relevés de station ; les lignes par pays des Réglages donnent déjà l'heure.
 - **Heure de chaque point de charge** : la donnée publiée n'a qu'un instant par station (C5).
 
+## Choix faits pendant le build
+
+- **B1 — Durée d'un relevé de borne ancien** : la règle d'A1 s'applique (heures jusqu'à 48 h, puis jours),
+  donc « relevée le 14 déc. à 08:05 (il y a 9 j) » et non « il y a 222 h ». Conséquence, contre le plan :
+  `evAvailabilityAgeHours` n'a plus d'appelant dans l'app. Elle reste en place avec ses tests, la tâche 2
+  gelant `evFreeNow.ts` : dette à retirer dans un autre lot.
+- **B2 — « (heure locale) » partout où une heure absolue est écrite**, pas seulement dans les libellés :
+  infobulle, bandeau, Réglages, ligne du fichier national. Sinon un téléphone français lirait « 13:05
+  (il y a 1 h) » à 15:05. Une seule parenthèse : « (heure locale, il y a 1 h) », clé `time.localTimeAgo`.
+- **B3 — Panne de plus d'une semaine** : le bandeau et la fiche écrivent « il y a 9 j » au lieu de répéter
+  la date entre parenthèses.
+- **B4 — En-tête espagnol** : la date nationale n'est masquée que si la ligne principale donne déjà cet
+  instant. Quand le jour de la station et celui du fichier diffèrent, les deux dates sont écrites.
+- **B5 — Largeur à 390 px** : dans la liste, la ligne de prix est resserrée et passe à la ligne au lieu de
+  couper « 24h/24 » ; dans les favoris, la date du relevé passe à la ligne et « /L » est en petit.
+
 ## Questions ouvertes
 
 Aucune qui bloque. À confirmer en revue :
