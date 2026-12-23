@@ -1,0 +1,176 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+// Pure module, loaded through Node's type stripping.
+import {
+  MAX_VIEWPORT_FILES,
+  findLoadedStation,
+  loadFiles,
+  mapStatus,
+  viewportPins,
+  viewportPlan,
+} from '../../src/lib/viewportStations.ts';
+
+/*
+ * The map loads the stations of the visible area when it is moved (SPEC D2,
+ * A6-A10, A13). The repository's own dept-bbox.json is the real index.
+ */
+const REPO_INDEX = JSON.parse(readFileSync(new URL('../../public/data/dept-bbox.json', import.meta.url), 'utf8'));
+
+// Visible area of a 1280×800 map at zoom 13 around a point (~±0.03° lat, ±0.11° lng).
+const viewAround = (lat, lng) => ({ south: lat - 0.03, north: lat + 0.03, west: lng - 0.11, east: lng + 0.11 });
+const BAYONNE = viewAround(43.4929, -1.4748);
+const SAN_SEBASTIAN = viewAround(43.3183, -1.9812);
+const FRANCE = { south: 41.3, north: 51.1, west: -5.2, east: 9.6 };
+
+// ─── viewportPlan (A8) ──────────────────────────────────
+
+test('vue de Bayonne → le fichier 64, sans fichier espagnol', () => {
+  const plan = viewportPlan(REPO_INDEX, BAYONNE);
+  assert.equal(plan.kind, 'files');
+  assert.ok(plan.keys.includes('64'), plan.keys.join(','));
+  assert.ok(!plan.keys.some((k) => k.startsWith('ES-')), plan.keys.join(','));
+});
+
+test('vue décalée sur Saint-Sébastien → ES-20 (la frontière ne bloque rien)', () => {
+  const plan = viewportPlan(REPO_INDEX, SAN_SEBASTIAN);
+  assert.equal(plan.kind, 'files');
+  assert.ok(plan.keys.includes('ES-20'), plan.keys.join(','));
+});
+
+test('France entière → tooWide (plus de 12 fichiers), rien à charger', () => {
+  const plan = viewportPlan(REPO_INDEX, FRANCE);
+  assert.equal(plan.kind, 'tooWide');
+  assert.ok(plan.count > MAX_VIEWPORT_FILES);
+  assert.equal(MAX_VIEWPORT_FILES, 12);
+});
+
+test('seuil : 12 fichiers se chargent, 13 non ; clés triées (même liste = même vue)', () => {
+  const index = {};
+  for (let i = 0; i < 13; i += 1) index[`D${String(i).padStart(2, '0')}`] = [0, 1, i, i + 0.5];
+  const twelve = viewportPlan(index, { south: 0, north: 1, west: 0, east: 11.2 });
+  assert.equal(twelve.kind, 'files');
+  assert.equal(twelve.keys.length, 12);
+  assert.deepEqual(twelve.keys, [...twelve.keys].sort());
+  assert.deepEqual(viewportPlan(index, { south: 0, north: 1, west: 0, east: 12.2 }), { kind: 'tooWide', count: 13 });
+});
+
+test('vue hors de toute couverture (mer) → aucun fichier, pas tooWide', () => {
+  assert.deepEqual(viewportPlan(REPO_INDEX, viewAround(46, -10)), { kind: 'files', keys: [] });
+});
+
+test('bornes illisibles → aucun fichier', () => {
+  assert.deepEqual(viewportPlan(REPO_INDEX, { south: Number.NaN, north: 1, west: 0, east: 1 }), { kind: 'files', keys: [] });
+});
+
+// ─── loadFiles (A9) ─────────────────────────────────────
+
+const st = (id, extra = {}) => ({
+  id,
+  lat: 43.3,
+  lng: -1.98,
+  addr: '',
+  city: 'Donostia',
+  cp: '20001',
+  brand: 'Repsol',
+  fuels: { Gazole: { p: 1.5, d: '2026-12-22' } },
+  ...extra,
+});
+
+test('loadFiles : succès, fichier absent (404) et erreur avec copie en cache ne sont pas des échecs', async () => {
+  const reads = {
+    'ES-20': { status: 'ok', stations: [st(1), st(2)] },
+    'ES-48': { status: 'absent' },
+    64: { status: 'error', cached: [st(3)] },
+  };
+  const r = await loadFiles(['ES-20', 'ES-48', '64'], async (k) => reads[k]);
+  assert.deepEqual(r.failed, []);
+  assert.deepEqual(r.stations.map((s) => s.id), [1, 2, 3]);
+});
+
+test('loadFiles : erreur réseau sans copie → le fichier est en échec, les autres restent', async () => {
+  const r = await loadFiles(['ES-20', '64'], async (k) =>
+    k === 'ES-20' ? { status: 'error', cached: null } : { status: 'ok', stations: [st(3)] },
+  );
+  assert.deepEqual(r.failed, ['ES-20']);
+  assert.deepEqual(r.stations.map((s) => s.id), [3]);
+});
+
+test('loadFiles : une lecture qui lève compte comme un échec sans copie', async () => {
+  const r = await loadFiles(['ES-20'], async () => {
+    throw new Error('boom');
+  });
+  assert.deepEqual(r.failed, ['ES-20']);
+  assert.deepEqual(r.stations, []);
+});
+
+// ─── viewportPins (A6) ──────────────────────────────────
+
+const BASE_OPTS = {
+  fuel: 'Gazole',
+  brands: new Set(),
+  h24Only: false,
+  origin: { lat: 43.4929, lng: -1.4748 }, // Bayonne
+  radiusKm: 10,
+  excludeIds: new Set(),
+};
+
+test('viewportPins : les stations du rayon ne sont jamais en double', () => {
+  const inRadius = st(10, { lat: 43.49, lng: -1.47 });
+  const listed = st(11, { lat: 43.3, lng: -1.98 });
+  const far = st(12, { lat: 43.31, lng: -1.99 });
+  const pins = viewportPins([inRadius, listed, far], { ...BASE_OPTS, excludeIds: new Set([11]) });
+  assert.deepEqual(pins.map((p) => p.station.id), [12]);
+});
+
+test('viewportPins : mêmes filtres que la liste (carburant, marques, 24 h/24, prix illisible)', () => {
+  const stations = [
+    st(1),
+    st(2, { fuels: { SP95: { p: 1.6, d: '2026-12-22' } } }),
+    st(3, { brand: 'Cepsa' }),
+    st(4, { h24: true }),
+    st(5, { fuels: { Gazole: { p: Number.NaN, d: '2026-12-22' } } }),
+  ];
+  assert.deepEqual(viewportPins(stations, BASE_OPTS).map((p) => p.station.id), [1, 3, 4]);
+  assert.deepEqual(viewportPins(stations, { ...BASE_OPTS, brands: new Set(['Cepsa']) }).map((p) => p.station.id), [3]);
+  assert.deepEqual(viewportPins(stations, { ...BASE_OPTS, h24Only: true }).map((p) => p.station.id), [4]);
+});
+
+test('viewportPins : distance depuis la position recherchée, null sans position ; couleurs sur l’ensemble de la vue', () => {
+  const cheap = st(1, { fuels: { Gazole: { p: 1.4, d: '2026-12-22' } } });
+  const dear = st(2, { fuels: { Gazole: { p: 1.6, d: '2026-12-22' } } });
+  const pins = viewportPins([cheap, dear], BASE_OPTS);
+  assert.ok(pins.every((p) => p.distance > 40 && p.distance < 50), pins.map((p) => p.distance).join(','));
+  const noLoc = viewportPins([cheap, dear], { ...BASE_OPTS, origin: null });
+  assert.deepEqual(noLoc.map((p) => p.distance), [null, null]);
+  assert.notEqual(noLoc[0].color, noLoc[1].color, 'les deux bouts de l’échelle ont deux couleurs');
+});
+
+// ─── mapStatus (A10) ────────────────────────────────────
+
+const IDLE = { viewport: 'idle', loading: false, hasLocation: true, noStationsForFuel: false };
+
+test('mapStatus : une seule puce, par priorité échec > chargement > bienvenue > tooWide > messages existants', () => {
+  assert.equal(mapStatus({ ...IDLE, viewport: 'error', loading: true, hasLocation: false, noStationsForFuel: true }), 'viewportError');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'loading', hasLocation: false }), 'loading');
+  assert.equal(mapStatus({ ...IDLE, loading: true, viewport: 'tooWide' }), 'loading');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'tooWide', hasLocation: false }), 'welcome', 'premier lancement à zoom 6');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'tooWide', noStationsForFuel: true }), 'tooWide');
+  assert.equal(mapStatus({ ...IDLE, noStationsForFuel: true }), 'noStationsFuel');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'ready' }), null);
+  assert.equal(mapStatus(IDLE), null);
+});
+
+// ─── findLoadedStation (A13) ────────────────────────────
+
+test('findLoadedStation : trouve une station ES dans les fichiers chargés, avec la clé de son fichier', () => {
+  const files = new Map([
+    ['64', [st(64000009)]],
+    ['ES-20', [st(100014195), st(100014196)]],
+  ]);
+  const hit = findLoadedStation(files, 100014196);
+  assert.equal(hit.key, 'ES-20');
+  assert.equal(hit.station.id, 100014196);
+  assert.equal(findLoadedStation(files, 42), null);
+  assert.equal(findLoadedStation(new Map(), 42), null);
+});

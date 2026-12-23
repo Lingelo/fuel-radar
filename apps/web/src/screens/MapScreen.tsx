@@ -3,11 +3,13 @@ import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
-import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
 import { useNearbyStations } from '../hooks/useNearbyStations';
+import { useViewportStations } from '../hooks/useViewportStations';
+import { mapStatus, viewportPins, type Bounds } from '../lib/viewportStations';
 import { useI18n } from '../i18n';
 import { haversineKm, formatDistance } from '../lib/distance';
 import { darkTiles } from '../lib/tiles';
@@ -36,7 +38,7 @@ import { logoDiscHtml } from '../lib/pinDisc';
 import { useNearbyEvStations } from '../hooks/useNearbyEvStations';
 import { EV_CONNECTOR_LABEL, evAttributionHtml, evCountryOf, evFreeNowState, evSourceOf, matchesEvFilters } from '../lib/ev';
 import { evNetworkLabelOfKey } from '../lib/evNetworks';
-import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type EvMinKw, type EvNetwork, type EvStation, type FuelType } from '../types';
+import { FUEL_LABELS, FUEL_TYPES, type CountryCode, type EvMinKw, type EvNetwork, type EvStation, type FuelType, type Station } from '../types';
 
 // Charging layer: code fetched only once the user turns the layer on.
 const EvLayer = lazy(() => import('../components/ev/EvLayer'));
@@ -50,13 +52,14 @@ const EvStationCard = lazy(() => import('../components/ev/EvStationCard'));
  * Pure HTML — no React inside Leaflet divIcons.
  */
 function makeBrandPin(opts: {
+  id: number;
   brand?: string;
   price: number;
   tierColor: string;
   selected: boolean;
   cheapest: boolean;
 }) {
-  const { brand, price, tierColor, selected, cheapest } = opts;
+  const { id, brand, price, tierColor, selected, cheapest } = opts;
   const badgeBorder = cheapest ? 'var(--color-primary)' : 'var(--color-outline-variant)';
   // Logo disc shared with the charging pins (lib/pinDisc.ts).
   const disc = logoDiscHtml({
@@ -68,7 +71,7 @@ function makeBrandPin(opts: {
   });
   return L.divIcon({
     html: `
-      <div class="${selected ? 'fuel-pin fuel-pin-selected' : 'fuel-pin'}" style="position:relative;display:flex;flex-direction:column;align-items:center;">
+      <div class="${selected ? 'fuel-pin fuel-pin-selected' : 'fuel-pin'}" data-station-id="${id}" style="position:relative;display:flex;flex-direction:column;align-items:center;">
         ${selected ? '<div class="fuel-pin-pulse"></div>' : ''}
         ${disc}
         <div style="margin-top:3px;background:var(--color-surface-container);border:1px solid ${badgeBorder};border-radius:8px;padding:2px 7px;font-weight:600;font-size:11px;line-height:1.2;color:${tierColor};white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.5);font-variant-numeric:tabular-nums;">${formatPrice(price)} €</div>
@@ -164,6 +167,34 @@ function PanToStation({
   return null;
 }
 
+/**
+ * Reports the visible area on every moveend/zoomend (so also after a flyTo or
+ * an automatic framing) and once at mount (SPEC R5). Only reports: it never
+ * moves the map nor the searched position (A7).
+ */
+function ViewportWatcher({ onChange }: { onChange: (b: Bounds) => void }) {
+  const map = useMapEvents({
+    moveend: () => onChange(boundsOf(map)),
+    zoomend: () => onChange(boundsOf(map)),
+  });
+  useEffect(() => {
+    onChange(boundsOf(map));
+  }, [map, onChange]);
+  return null;
+}
+
+function boundsOf(map: L.Map): Bounds {
+  const b = map.getBounds();
+  return { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() };
+}
+
+/** A pin on the map: radius station (R1) or station of the view (A6). */
+interface MapPin {
+  station: Station;
+  price: number;
+  color: string;
+}
+
 function SearchRadiusCircle({ lat, lng, radiusKm }: { lat: number; lng: number; radiusKm: number }) {
   const map = useMap();
   const circleRef = useRef<L.Circle | null>(null);
@@ -237,7 +268,7 @@ function StationsCluster({
   selectedId,
   onSelect,
 }: {
-  priced: PricedStation[];
+  priced: readonly MapPin[];
   cheapestId: number | null;
   selectedId: number | null;
   onSelect: (id: number) => void;
@@ -274,7 +305,7 @@ function StationsCluster({
         // price badge below — the circle carries the station count.
         return L.divIcon({
           html: `
-            <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+            <div data-station-cluster="${count}" style="position:relative;display:flex;flex-direction:column;align-items:center;">
               <div style="width:40px;height:40px;border-radius:50%;background:var(--color-surface-container);border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;">
                 <span style="font-weight:700;font-size:14px;color:var(--color-on-surface);font-variant-numeric:tabular-nums;">${count}</span>
               </div>
@@ -291,6 +322,7 @@ function StationsCluster({
     const newData = new Map<number, { price: number; color: string; brand?: string }>();
     for (const { station, price, color } of priced) {
       const icon = makeBrandPin({
+        id: station.id,
         brand: station.brand,
         price,
         tierColor: color,
@@ -338,6 +370,7 @@ function StationsCluster({
       if (!data) continue;
       marker.setIcon(
         makeBrandPin({
+          id,
           brand: data.brand,
           price: data.price,
           tierColor: data.color,
@@ -595,11 +628,38 @@ export function MapScreen() {
   /** Cheapest station of the radius (accent badge on pin + list). */
   const cheapestId = useMemo(() => cheapestStationId(priced), [priced]);
 
+  // SECOND set (SPEC A6): the stations of the visible area, loaded as the map
+  // moves (fuel mode only, A11). Extra pins only — the list, « Moins cher »
+  // and « N km » stay on the radius above. The searched position is never
+  // changed here (A7).
+  const [viewBounds, setViewBounds] = useState<Bounds | null>(null);
+  const viewport = useViewportStations(viewBounds, view.fuelPins);
+  const viewPins = useMemo(
+    () =>
+      view.fuelPins
+        ? viewportPins(viewport.stations, {
+            fuel: f.selectedFuel,
+            brands: f.selectedBrands,
+            h24Only: f.openH24Only,
+            origin: f.userLocation,
+            radiusKm: f.radiusKm,
+            excludeIds: new Set(priced.map((p) => p.station.id)),
+          })
+        : [],
+    [view.fuelPins, viewport.stations, f.selectedFuel, f.selectedBrands, f.openH24Only, f.userLocation, f.radiusKm, priced],
+  );
+  // Rebuilt only when one of the two sets changes, not on every pan (C11).
+  const mapPins = useMemo<MapPin[]>(() => [...priced, ...viewPins], [priced, viewPins]);
+
   useEffect(() => {
-    if (visible.length > 0 && (selectedId === null || !visible.some((p) => p.station.id === selectedId))) {
+    // A pin of the view is a valid selection too: without this, a click on a
+    // station outside the radius was taken back at once.
+    const known = (id: number) =>
+      visible.some((p) => p.station.id === id) || viewPins.some((p) => p.station.id === id);
+    if (visible.length > 0 && (selectedId === null || !known(selectedId))) {
       setSelectedId(visible[0].station.id);
     }
-  }, [visible, selectedId]);
+  }, [visible, viewPins, selectedId]);
 
   // « Bornes » mode list: chargers of the radius (same set as the pins and the
   // « N km » label), nearest first (no price to sort on).
@@ -737,8 +797,21 @@ export function MapScreen() {
 
   // Gated on the mode at render time: covers every way of switching (segment,
   // filter sheet, focus from favorites).
-  const popupStation = view.fuelPins && popupId !== null ? priced.find((p) => p.station.id === popupId) : null;
+  // A station of the radius first; otherwise a pin of the view (SPEC A6),
+  // coloured against the view, with no distance when there is no position.
+  const popupInRadius = view.fuelPins && popupId !== null ? priced.find((p) => p.station.id === popupId) : undefined;
+  const popupStation =
+    popupInRadius ?? (view.fuelPins && popupId !== null ? viewPins.find((p) => p.station.id === popupId) : undefined);
+  const popupReferences = popupInRadius ? priced : viewPins;
   const hasLocation = f.userLocation !== null;
+  // The ONE status chip of the map (SPEC A10).
+  const status = mapStatus({
+    viewport: viewport.status,
+    loading: listLoading && hasLocation,
+    hasLocation,
+    noStationsForFuel: view.fuelPins && !loading && stations.length > 0 && priced.length === 0 && hasLocation,
+  });
+  const viewportFailed = view.fuelPins && viewport.status === 'error';
   // Default view: rough center of metropolitan France, zoomed out to a country-level view.
   const center: [number, number] = hasLocation
     ? [f.userLocation!.lat, f.userLocation!.lng]
@@ -920,7 +993,9 @@ export function MapScreen() {
                 ? evData.failed
                   ? t('ev.unavailable')
                   : t('map.noVisibleChargersHint', { km: f.radiusKm })
-                : t('map.noVisibleHint', { km: f.radiusKm })}
+                : viewportFailed
+                  ? t('map.viewportError') // a failure never reads « no station » (A10)
+                  : t('map.noVisibleHint', { km: f.radiusKm })}
             </p>
           )}
           {view.evPins ? evInView.slice(0, 50).map(renderEvItem) : visible.slice(0, 50).map(renderListItem)}
@@ -991,11 +1066,12 @@ export function MapScreen() {
           )}
           <FitToNearest fitKey={fitKey} origin={f.userLocation} points={fitPoints} ready={fitReady} />
           <PanToStation station={panTarget} />
+          <ViewportWatcher onChange={setViewBounds} />
           <RouteLayer route={activeRoute} />
           {/* Exclusive: one family of pins at a time (SPEC B10). */}
           {view.fuelPins && (
             <StationsCluster
-              priced={priced}
+              priced={mapPins}
               cheapestId={cheapestId}
               selectedId={selectedId}
               onSelect={onSelectFuel}
@@ -1094,26 +1170,67 @@ export function MapScreen() {
           <StaleDataBanner onHeightChange={setStaleBannerH} />
         </div>
 
-        {listLoading && hasLocation && (
-          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-1 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant whitespace-nowrap">
-            {t(view.evPins ? 'ev.loading' : 'map.loadingStations')}
-          </div>
-        )}
-
-        {view.fuelPins && !loading && stations.length > 0 && priced.length === 0 && hasLocation && (
-          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant max-w-[90%] text-center">
-            {f.openH24Only
-              ? t('map.noStationsH24', { fuel: FUEL_LABELS[f.selectedFuel] })
-              : t('map.noStationsFuel', { fuel: FUEL_LABELS[f.selectedFuel] })}
-          </div>
-        )}
-
-        {!hasLocation && (
-          <div className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-4 py-2 rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant flex items-center gap-2 max-w-[90%]">
-            <Icon name="location_searching" size={16} className="text-primary shrink-0" />
-            <span className="truncate">{t('map.welcome')}</span>
-          </div>
-        )}
+        {/* ONE status chip at a time (SPEC A10), chosen by mapStatus. The
+            live region stays mounted so screen readers hear each change. */}
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] max-w-[90%] w-max flex justify-center"
+        >
+          {status === 'viewportError' && (
+            <div
+              role="alert"
+              data-map-status="viewportError"
+              className="bg-error-container text-on-error-container border border-error pl-4 pr-1.5 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm flex items-center gap-2"
+            >
+              <Icon name="cloud_off" size={16} className="shrink-0" />
+              <span>{t('map.viewportError')}</span>
+              <button
+                type="button"
+                onClick={viewport.retry}
+                className="shrink-0 bg-surface-container text-on-surface border border-outline-variant px-3 py-1 rounded-full text-[12px] font-semibold active:scale-95 transition-transform"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          )}
+          {status === 'loading' && (
+            <div
+              data-map-status="loading"
+              className="bg-surface-container text-on-surface px-4 py-1 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant whitespace-nowrap"
+            >
+              {t(view.evPins ? 'ev.loading' : 'map.loadingStations')}
+            </div>
+          )}
+          {status === 'welcome' && (
+            <div
+              data-map-status="welcome"
+              className="bg-surface-container text-on-surface px-4 py-2 rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant flex items-center gap-2 min-w-0"
+            >
+              <Icon name="location_searching" size={16} className="text-primary shrink-0" />
+              <span className="truncate">{t('map.welcome')}</span>
+            </div>
+          )}
+          {status === 'tooWide' && (
+            <div
+              data-map-status="tooWide"
+              className="bg-surface-container text-on-surface px-4 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Icon name="zoom_in" size={16} className="text-primary shrink-0" />
+              {t('map.viewportTooWide')}
+            </div>
+          )}
+          {status === 'noStationsFuel' && (
+            <div
+              data-map-status="noStationsFuel"
+              className="bg-surface-container text-on-surface px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm border border-outline-variant text-center"
+            >
+              {f.openH24Only
+                ? t('map.noStationsH24', { fuel: FUEL_LABELS[f.selectedFuel] })
+                : t('map.noStationsFuel', { fuel: FUEL_LABELS[f.selectedFuel] })}
+            </div>
+          )}
+        </div>
 
         {/* Route summary chip */}
         {activeRoute && (
@@ -1244,7 +1361,9 @@ export function MapScreen() {
                   ? listLoading
                     ? t('ev.loading')
                     : t('map.noVisibleChargers', { km: f.radiusKm })
-                  : t('map.noVisible', { km: f.radiusKm })}
+                  : viewportFailed
+                    ? t('map.viewportError')
+                    : t('map.noVisible', { km: f.radiusKm })}
               </p>
             )}
             {view.evPins &&
@@ -1276,7 +1395,7 @@ export function MapScreen() {
               station={popupStation.station}
               distanceKm={popupStation.distance}
               selectedFuel={f.selectedFuel}
-              referencePrices={priced.map((p) => p.price)}
+              referencePrices={popupReferences.map((p) => p.price)}
               isFavorite={fav.isFavorite(popupStation.station.id)}
               routeLoading={routeLoading}
               onToggleFavorite={() => fav.toggle(popupStation.station.id)}

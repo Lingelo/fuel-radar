@@ -1,9 +1,9 @@
 import { boundingBox } from './department';
+import { findOverlappingDepts, type DeptBbox } from './deptOverlap';
+
+export { findOverlappingDepts, type DeptBbox };
 
 const BASE = import.meta.env.BASE_URL;
-
-/** [minLat, maxLat, minLng, maxLng] per department code. */
-export type DeptBbox = Record<string, [number, number, number, number]>;
 
 let promise: Promise<DeptBbox | null> | null = null;
 
@@ -19,7 +19,11 @@ export async function fetchDeptBbox(): Promise<DeptBbox | null> {
       } catch {
         return null;
       }
-    })();
+    })().then((index) => {
+      // A failed read is not kept: the next call (« Réessayer », SPEC A9) asks again.
+      if (!index) promise = null;
+      return index;
+    });
   }
   return promise;
 }
@@ -37,22 +41,4 @@ export async function deptsAround(
   const index = await fetchDeptBbox();
   if (!index) return null;
   return findOverlappingDepts(index, boundingBox(lat, lng, radiusKm));
-}
-
-/** Returns dept codes whose station bbox overlaps a target bounding box. */
-export function findOverlappingDepts(
-  index: DeptBbox,
-  target: { minLat: number; maxLat: number; minLng: number; maxLng: number },
-): string[] {
-  const out: string[] = [];
-  for (const [dept, bb] of Object.entries(index)) {
-    const [minLat, maxLat, minLng, maxLng] = bb;
-    const overlaps =
-      maxLat >= target.minLat &&
-      minLat <= target.maxLat &&
-      maxLng >= target.minLng &&
-      minLng <= target.maxLng;
-    if (overlaps) out.push(dept);
-  }
-  return out;
 }

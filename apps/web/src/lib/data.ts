@@ -2,6 +2,7 @@ import { activeLocaleTag, translate } from '../i18n';
 import type { MetaData, Station, StationHistoryData } from '../types';
 import { calendarDaysAgo } from './dayLabel';
 import { formatDayAge, formatInstantAge } from './priceAge';
+import type { FileRead } from './viewportStations';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -54,17 +55,33 @@ async function fetchJson<T>(path: string): Promise<T | null> {
   return (await res.json()) as T;
 }
 
-export async function fetchDepartment(dept: string): Promise<Station[]> {
+/**
+ * One station file, saying what happened (SPEC A9): read, absent (404: a zone
+ * without station), or failed — with the last good copy when there is one.
+ * Same cache as fetchDepartment: the radius and the view share their files.
+ */
+export async function readDepartment(dept: string): Promise<FileRead> {
   const hit = deptCache.get(dept);
-  if (hit && hit.gen === stationGen) return hit.data;
+  if (hit && hit.gen === stationGen) return { status: 'ok', stations: hit.data };
   try {
-    const data = (await fetchJson<Station[]>(`departments/${dept}.json`)) ?? [];
-    deptCache.set(dept, { gen: stationGen, data });
-    return data;
+    const data = await fetchJson<Station[]>(`departments/${dept}.json`);
+    deptCache.set(dept, { gen: stationGen, data: data ?? [] });
+    return data ? { status: 'ok', stations: data } : { status: 'absent' };
   } catch {
     // Offline / flaky network: keep the previous copy, retry on next read.
-    return hit?.data ?? [];
+    return { status: 'error', cached: hit?.data ?? null };
   }
+}
+
+/** A station file; `[]` when absent or unreachable without a copy (callers that need the difference use readDepartment). */
+export async function fetchDepartment(dept: string): Promise<Station[]> {
+  const r = await readDepartment(dept);
+  return r.status === 'ok' ? r.stations : r.status === 'error' ? (r.cached ?? []) : [];
+}
+
+/** Station files already in memory, whatever their age (SPEC A13: a pin's page opens without a new lookup). */
+export function loadedDepartments(): [string, Station[]][] {
+  return [...deptCache].map(([key, e]) => [key, e.data]);
 }
 
 export async function fetchDepartments(depts: string[]): Promise<Station[]> {

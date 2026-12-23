@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readDepartment } from '../lib/data';
+import { fetchDeptBbox } from '../lib/deptIndex';
+import { loadFiles, viewportPlan, type Bounds, type ViewportStatus } from '../lib/viewportStations';
+import { useForegroundRefresh } from './useForegroundRefresh';
+import type { Station } from '../types';
+
+/** Wait after the last move/zoom before loading (SPEC A8): one load per gesture, not per frame. */
+const SETTLE_MS = 350;
+
+interface Result {
+  /** Every station of the loaded files (markercluster only draws what is visible). */
+  stations: Station[];
+  status: ViewportStatus;
+  retry: () => void;
+}
+
+/**
+ * Stations of the data files under the visible map area (SPEC A8, A9, R4).
+ * Never touches the searched position (A7): the radius list is not its job.
+ *
+ * - `bounds` changes on every moveend/zoomend; the load starts 350 ms after
+ *   the last one, and a response for an older view is dropped (sequence).
+ * - The pins already shown stay while loading, on failure and when the view
+ *   is too wide: zooming out past the threshold stops new loads, it never
+ *   blanks the map (that was the defect).
+ * - `stations` only changes when the list of files does (C11).
+ * - `enabled` false (charging mode, A11): no request at all.
+ */
+export function useViewportStations(bounds: Bounds | null, enabled: boolean): Result {
+  const [stations, setStations] = useState<Station[]>([]);
+  const [status, setStatus] = useState<ViewportStatus>('idle');
+  const [attempt, setAttempt] = useState(0);
+  const foregroundVersion = useForegroundRefresh();
+  const seq = useRef(0);
+  /** Sorted file keys behind `stations`, `null` when they must be (re)loaded. */
+  const loadedKeys = useRef<string | null>(null);
+  const loadedVersion = useRef(foregroundVersion);
+
+  useEffect(() => {
+    const mySeq = ++seq.current; // any older load in flight is now stale
+    if (!enabled || !bounds) return; // status reads « idle » (below)
+    const timer = window.setTimeout(async () => {
+      const index = await fetchDeptBbox();
+      if (mySeq !== seq.current) return;
+      if (!index) {
+        setStatus('error');
+        return;
+      }
+      const plan = viewportPlan(index, bounds);
+      if (plan.kind === 'tooWide') {
+        setStatus('tooWide');
+        return;
+      }
+      const key = plan.keys.join(',');
+      if (key === loadedKeys.current && loadedVersion.current === foregroundVersion) {
+        setStatus('ready'); // same files: the pins do not move
+        return;
+      }
+      setStatus('loading');
+      const { stations: loaded, failed } = await loadFiles(plan.keys, readDepartment);
+      if (mySeq !== seq.current) return;
+      if (failed.length > 0) {
+        // Keep what is on screen, add what did load; next move or « Réessayer » reloads.
+        setStations((prev) => mergeById(prev, loaded));
+        loadedKeys.current = null;
+        setStatus('error');
+        return;
+      }
+      loadedKeys.current = key;
+      loadedVersion.current = foregroundVersion;
+      setStations(loaded);
+      setStatus('ready');
+    }, SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [bounds, enabled, attempt, foregroundVersion]);
+
+  const retry = useCallback(() => {
+    loadedKeys.current = null;
+    setAttempt((n) => n + 1);
+  }, []);
+
+  // Disabled: idle at once, whatever the last load said (derived, no effect).
+  return { stations, status: enabled && bounds ? status : 'idle', retry };
+}
+
+function mergeById(a: readonly Station[], b: readonly Station[]): Station[] {
+  const byId = new Map<number, Station>();
+  for (const s of a) byId.set(s.id, s);
+  for (const s of b) byId.set(s.id, s);
+  return [...byId.values()];
+}

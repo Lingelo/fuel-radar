@@ -12,7 +12,8 @@ import { StaleReading } from './StaleReading';
 
 interface Props {
   station: Station;
-  distanceKm: number;
+  /** From the searched position; null without one (pin of the view, SPEC A6): no chip. */
+  distanceKm: number | null;
   selectedFuel: FuelType;
   isFavorite: boolean;
   /** Reference prices (selected fuel, visible zone) so tiers match the map pins. */
@@ -109,10 +110,12 @@ export function StationPopover({
             </span>
           </span>
         )}
-        <span className={chipClass}>
-          <Icon name="near_me" size={13} />
-          {formatDistance(distanceKm)}
-        </span>
+        {distanceKm !== null && (
+          <span className={chipClass}>
+            <Icon name="near_me" size={13} />
+            {formatDistance(distanceKm)}
+          </span>
+        )}
         {main && (
           <span className={`${chipClass} ${stale ? 'text-error border-error/40' : ''}`}>
             <PriceAgeText view={age} icon="schedule" />
