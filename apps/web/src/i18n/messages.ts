@@ -65,6 +65,14 @@ const fr = {
   'time.dayToday': "aujourd'hui",
   'time.dayYesterday': 'hier',
   'time.dayAgo': '{date} · il y a {n} j',
+  // Exact time of a reading (lib/readingTime.ts). A second form, where there
+  // is one, is for every hour but 1 (« a la 01:05 », « a las 13:00 »).
+  'time.atToday': 'à {time}',
+  'time.atYesterday': 'hier à {time}',
+  'time.atDate': '{date} à {time}',
+  'time.onDate': 'le {date}',
+  'time.withAge': '{when} · {ago}',
+  'time.localTime': '{time} (heure locale)',
 
   'station.fallbackName': 'Station',
   'station.fallbackNameId': 'Station {id}',
@@ -367,6 +375,12 @@ const es: Messages = {
   'time.dayToday': 'hoy',
   'time.dayYesterday': 'ayer',
   'time.dayAgo': '{date} · hace {n} días',
+  'time.atToday': 'a la {time}|a las {time}',
+  'time.atYesterday': 'ayer a la {time}|ayer a las {time}',
+  'time.atDate': '{date} a la {time}|{date} a las {time}',
+  'time.onDate': 'el {date}',
+  'time.withAge': '{when} · {ago}',
+  'time.localTime': '{time} (hora local)',
 
   'station.fallbackName': 'Estación',
   'station.fallbackNameId': 'Estación {id}',
@@ -663,6 +677,12 @@ const pt: Messages = {
   'time.dayToday': 'hoje',
   'time.dayYesterday': 'ontem',
   'time.dayAgo': '{date} · há {n} dias',
+  'time.atToday': 'à {time}|às {time}',
+  'time.atYesterday': 'ontem à {time}|ontem às {time}',
+  'time.atDate': '{date} à {time}|{date} às {time}',
+  'time.onDate': 'a {date}',
+  'time.withAge': '{when} · {ago}',
+  'time.localTime': '{time} (hora local)',
 
   'station.fallbackName': 'Posto',
   'station.fallbackNameId': 'Posto {id}',
@@ -960,6 +980,12 @@ const en: Messages = {
   'time.dayToday': 'today',
   'time.dayYesterday': 'yesterday',
   'time.dayAgo': '{date} · {n} d ago',
+  'time.atToday': 'at {time}',
+  'time.atYesterday': 'yesterday at {time}',
+  'time.atDate': '{date} at {time}',
+  'time.onDate': 'on {date}',
+  'time.withAge': '{when} · {ago}',
+  'time.localTime': '{time} (local time)',
 
   'station.fallbackName': 'Station',
   'station.fallbackNameId': 'Station {id}',

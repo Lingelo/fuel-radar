@@ -12,15 +12,15 @@ fuseau, et les libellés d'A1 (court et « dans une phrase ») pour un instant e
 les 4 langues. Tests rouges d'abord.
 
 **Acceptance criteria:**
-- [ ] S1 : aujourd'hui, hier, plus ancien, autre année, jour seul sans aucune heure, date illisible, instant légèrement futur
+- [x] S1 : aujourd'hui, hier, plus ancien, autre année, jour seul sans aucune heure, date illisible, instant légèrement futur
   verify: `node --test apps/web/scripts/test/reading-time.test.mjs`
-- [ ] S2 (format) : Portugal en été (12:40Z → 13:40), Canaries, Madère, Açores, passage de minuit, « heure locale » seulement si les horloges diffèrent ; vert sous 3 fuseaux de machine
+- [x] S2 (format) : Portugal en été (12:40Z → 13:40), Canaries, Madère, Açores, passage de minuit, « heure locale » seulement si les horloges diffèrent ; vert sous 3 fuseaux de machine
   verify: `for z in UTC Europe/Paris America/New_York; do TZ=$z node --test apps/web/scripts/test/reading-time.test.mjs || exit 1; done`
-- [ ] S8 (clés `time.*`) : 4 langues, mêmes placeholders ; « a la / a las » et « à / às » selon l'heure, dont 00:30 et 01:05 en es et pt
+- [x] S8 (clés `time.*`) : 4 langues, mêmes placeholders ; « a la / a las » et « à / às » selon l'heure, dont 00:30 et 01:05 en es et pt
   verify: `node --test apps/web/scripts/test/reading-time.test.mjs`
 
 **Verification:**
-- [ ] Types : `cd apps/web && npx tsc -b`
+- [x] Types : `cd apps/web && npx tsc -b`
 
 **Dependencies:** None
 
