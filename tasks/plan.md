@@ -67,6 +67,9 @@ des clés dans des blocs différents ; le second à passer rebase).
 | Glisser Leaflet instable en headless | Moyen : e2e flaky | Attendre la fin des animations, plusieurs pas de souris, assertions par `waitForRequest` + `expect.poll`, pas de délais fixes |
 | Reconstruction de toutes les épingles à chaque changement de fichiers (C11) | Moyen : saccade | Ensemble d'épingles mémoïsé sur la liste triée des fichiers + filtres ; mesure du nombre de reconstructions dans T7 (compteur en dev) |
 | Deux échelles de couleur au bord du cercle (A6) | Bas | Écrit dans la spec ; à juger en revue visuelle |
+| Après un glisser vers l'Espagne, la liste et « Moins cher » décrivent encore Bayonne (R1 gardée, A6) : un testeur peut y voir un travail à moitié fait | Moyen | Choix délibéré écrit dans la spec ; « Rechercher dans cette zone » différé (décision produit d'Angelo) |
+| Clics perdus sur une épingle hors rayon (`selectedId` réinitialisé l. 598-602, `popupStation` limité à `priced` l. 740) | Moyen | Pièges nommés dans T7, prouvés par le scénario e2e 6 |
+| Fiche d'une épingle hors rayon « introuvable » (`StationDetailScreen.tsx:89-102`) | Haut | A13 : recherche dans les fichiers en cache d'abord (T5, T7), scénario e2e 6 |
 | Les données du dépôt changent (robot) | Bas : e2e cassé | Aucune assertion sur un nombre exact ; ids lus dans le fichier au moment du test |
 | `messages.ts` modifié par deux tâches | Bas | Blocs de clés séparés (`station.*`, `map.*`) |
 

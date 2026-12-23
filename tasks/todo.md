@@ -8,13 +8,18 @@ Spec : [`SPEC.md`](../SPEC.md) · Plan : [`plan.md`](plan.md)
 `playwright.config.ts` (Chromium seul, projets 1280×800 et 390×844, `webServer` = `vite` en dev sur un
 port fixe, `serviceWorkers: 'block'`), le script `test:e2e`, et un premier test fumée
 `e2e/map-viewport.spec.ts` : stubs de photon, api-adresse (Bayonne), tuiles (PNG 1×1) et OSRM
-(refusé) ; recherche « Bayonne » → au moins une épingle. Ce test passe sur le code actuel. Le job CI
+(refusé) ; recherche « Bayonne » → au moins une épingle. Ce test passe sur le code actuel.
+Navigateurs dans `apps/web/.playwright-browsers/` (`PLAYWRIGHT_BROWSERS_PATH`, fixé aussi par le
+script `test:e2e`) : le dossier par défaut est hors du worktree et non accessible en écriture.
+`.playwright-browsers/`, `test-results/` et `playwright-report/` sont ajoutés au `.gitignore`. Le job CI
 `e2e` (bloquant) est ajouté dans **un commit séparé** (T1b), pour pouvoir le retirer si le jeton de
 push refuse les modifications de `.github/workflows/`.
 
 **Acceptance criteria:**
 - [ ] `npm --prefix apps/web run test:e2e` lance Chromium et le test fumée passe dans les 2 tailles — ou, si le navigateur ne peut pas être installé, la tâche l'écrit ici avec le message d'erreur exact, sans cocher
-  verify: `cd apps/web && npx playwright install chromium && npm run test:e2e`
+  verify: `cd apps/web && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers npx playwright install chromium && npm run test:e2e`
+- [ ] Les dossiers de navigateurs et de résultats ne sont pas suivis par git
+  verify: `cd apps/web && git check-ignore -q .playwright-browsers test-results playwright-report`
 - [ ] `npm test` ne ramasse pas `e2e/` (glob inchangé) et reste vert
   verify: `npm --prefix apps/web test`
 - [ ] T1b : job `e2e` dans `ci.yml`, sans `continue-on-error` (S9)
@@ -125,13 +130,14 @@ si stable), l'âge du prix restant affiché. Supprimer `sevenDayPoints`, `trendD
 (fichiers recoupés, `tooWide` au-delà de 12), `loadFiles(keys, fetchOne)` → `{ stations, failed }`
 (échec = erreur sans cache ; 404 ≠ échec), `viewportPins(...)` (stations des fichiers hors rayon,
 filtres carburant/marques/24 h, couleurs sur l'ensemble de la vue, distance depuis la position ou
-`null`), `mapStatus(...)` (priorité d'A10). Tests rouges d'abord, dont un sur le `dept-bbox.json` du
-dépôt.
+`null`), `mapStatus(...)` (priorité d'A10 : échec > chargement > bienvenue sans position >
+`tooWide` > messages existants), `findLoadedStation(files, id)` (A13 : station + clé de son
+fichier, ou `null`). Tests rouges d'abord, dont un sur le `dept-bbox.json` du dépôt.
 
 **Acceptance criteria:**
 - [ ] S6 : vue de Bayonne → contient `64` ; vue sur Saint-Sébastien → contient `ES-20` ; France entière → `tooWide`
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] S7 : `loadFiles` (succès, 404, erreur sans cache, erreur avec cache) ; `viewportPins` sans doublon avec le rayon, filtres appliqués, distance `null` sans position ; `mapStatus` dans l'ordre échec > chargement > `tooWide` > messages existants
+- [ ] S7 : `loadFiles` (succès, 404, erreur sans cache, erreur avec cache) ; `viewportPins` sans doublon avec le rayon, filtres appliqués, distance `null` sans position ; `mapStatus` dans l'ordre échec > chargement > bienvenue sans position > `tooWide` > messages existants ; `findLoadedStation` trouve une station ES et sa clé, `null` si absente
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
 
 **Verification:**
@@ -149,10 +155,11 @@ dépôt.
 
 **Description:** Dans `data.ts`, exposer une lecture d'un fichier de stations qui distingue
 « absent » (404), « chargé » et « échec sans cache », **sans changer** le contrat de
-`fetchDepartment` pour ses appelants actuels. Créer `useViewportStations(bounds, enabled)` :
-`viewportPlan` puis `loadFiles`, délai de 350 ms après la dernière vue, numéro de séquence (réponse
-obsolète ignorée), épingles gardées pendant le chargement et en cas d'échec, `retry()`, rien quand
-`enabled` est faux (mode Bornes). Index indisponible → `error`.
+`fetchDepartment` pour ses appelants actuels, et une lecture des fichiers déjà en cache (pour
+`findLoadedStation`, A13). Créer `useViewportStations(bounds, enabled)` : `viewportPlan` puis
+`loadFiles`, délai de 350 ms après la dernière vue, numéro de séquence (réponse obsolète ignorée),
+épingles gardées pendant le chargement, en cas d'échec **et en `tooWide`** (A8), `retry()`, rien
+quand `enabled` est faux (mode Bornes). Index indisponible → `error`.
 
 **Acceptance criteria:**
 - [ ] `fetchDepartment` garde son comportement (mêmes retours sur succès, 404, erreur avec/sans cache) — relu en revue, `data.ts` important React
@@ -179,7 +186,15 @@ inchangé) ∪ `viewportPins`, mémoïsées sur la liste des fichiers et les fil
 une épingle hors rayon (distance `null` acceptée par `StationPopover` et `StationCard`) ; une seule
 puce d'état choisie par `mapStatus`, avec « Réessayer » ; `data-station-id` sur chaque épingle. Jamais
 de `setUserLocation` au déplacement. Clés `map.viewportTooWide`, `map.viewportError`, `map.retry`
-dans les 4 langues.
+dans les 4 langues. État vide de la liste : en `error`, il dit l'échec (A10).
+
+Pièges existants à neutraliser, sinon les clics sur une épingle hors rayon sont perdus :
+- `MapScreen.tsx:598-602` remet `selectedId` sur `visible[0]` dès que la sélection n'est pas dans la
+  liste du rayon ;
+- `popupStation` (`MapScreen.tsx:740`) ne cherche que dans `priced`.
+
+Fiche (A13) : `StationDetailScreen` cherche d'abord la station par `findLoadedStation` dans les
+fichiers en cache (station + clé, clé réutilisée pour l'historique), puis garde son parcours actuel.
 
 **Acceptance criteria:**
 - [ ] Liste, « Moins cher » et « N km » inchangés (R1) ; `setUserLocation` n'est appelé ni dans `ViewportWatcher` ni dans le hook
@@ -196,20 +211,26 @@ dans les 4 langues.
 **Files likely touched:**
 - `apps/web/src/screens/MapScreen.tsx`
 - `apps/web/src/components/StationPopover.tsx`, `apps/web/src/components/StationCard.tsx`
+- `apps/web/src/screens/StationDetailScreen.tsx` (recherche A13 seulement)
 - `apps/web/src/i18n/messages.ts`
 
-**Estimated scope:** M
+**Estimated scope:** M (5 fichiers ; si la tâche déborde, la recherche A13 de la fiche devient une
+tâche 7 bis)
 
 ## Task 8: Scénarios de bout en bout de la carte (S8)
 
-**Description:** Compléter `e2e/map-viewport.spec.ts` avec les scénarios 2 à 5 de la spec, dans les
+**Description:** Compléter `e2e/map-viewport.spec.ts` avec les scénarios 2 à 6 de la spec, dans les
 deux tailles : glisser Bayonne → Espagne (requête `departments/ES-*.json` + épingle d'un id lu dans
 `ES-20.json`) ; réponse ES retardée de 1,5 s (indicateur visible puis caché) ; échec réseau ES
-(message + « Réessayer », puis rétablissement → épingles) ; dézoom jusqu'à `tooWide` puis rezoom.
+(message + « Réessayer », puis rétablissement → épingles) ; dézoom jusqu'à `tooWide` (épingles déjà
+là gardées) puis rezoom ; fiche d'une épingle espagnole ouverte (pas « Station introuvable »).
 Aucune attente fixe : `waitForRequest`, `expect(...).toBeVisible()`, `expect.poll`.
+Regroupement : `StationsCluster` a `disableClusteringAtZoom: 15` ; un marqueur regroupé n'est pas
+dans le DOM. Chercher `[data-station-id]` après un zoom ≥ 15 sur la zone, ou accepter « épingle ou
+groupe » pour la seule présence.
 
 **Acceptance criteria:**
-- [ ] S8 : les 5 scénarios passent en 1280×800 et 390×844, 3 fois de suite sans échec
+- [ ] S8 : les 6 scénarios passent en 1280×800 et 390×844, 3 fois de suite sans échec
   verify: `npm --prefix apps/web run test:e2e -- --repeat-each=3`
 - [ ] Le scénario 2 échoue si l'on neutralise `ViewportWatcher` (preuve que le test teste ; vérifié une fois à la main, non commité)
 
@@ -235,7 +256,7 @@ Aucune attente fixe : `waitForRequest`, `expect(...).toBeVisible()`, `expect.pol
 - [ ] S9 : job `e2e` bloquant dans la CI
   verify: `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml`
 - [ ] S11 : R1 et périmètre intacts
-  verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/src/components/PriceChart.tsx apps/web/src/screens/TrendsScreen.tsx apps/web/scripts/test/station-list.test.mjs apps/web/scripts/lib 'apps/web/scripts/*.mjs' .github/workflows/update-data.yml .github/workflows/update-ev.yml .github/workflows/deploy.yml apps/android`
+  verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/src/components/PriceChart.tsx apps/web/src/screens/TrendsScreen.tsx apps/web/scripts/test/station-list.test.mjs apps/web/scripts/lib ':(glob)apps/web/scripts/*.mjs' .github/workflows/update-data.yml .github/workflows/update-ev.yml .github/workflows/deploy.yml apps/android`
 - [ ] S12 : types, lint et build propres
   verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 - [ ] S13 : suite complète et tests du push verts

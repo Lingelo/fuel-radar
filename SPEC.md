@@ -152,7 +152,9 @@ Ce que l'utilisateur doit constater après ce lot :
   - déclenché par `moveend`/`zoomend` (donc aussi après un flyTo ou un cadrage), avec un **délai de
     350 ms** après le dernier événement ;
   - une réponse obsolète (vue changée entre-temps) est ignorée (numéro de séquence) ;
-  - les épingles déjà affichées restent pendant le chargement et en cas d'échec (pas de clignotement) ;
+  - les épingles déjà affichées restent pendant le chargement, en cas d'échec **et en `tooWide`** :
+    dézoomer au-delà du seuil arrête les nouveaux chargements, n'efface rien (sinon les stations
+    disparaîtraient au dézoom, le défaut même) ;
   - l'ensemble des épingles ne change que quand la **liste des fichiers** change, pas à chaque
     petit déplacement (C11) : on garde toutes les stations des fichiers chargés, sans filtrer par la
     vue (markercluster ne dessine que ce qui est visible).
@@ -168,8 +170,21 @@ Ce que l'utilisateur doit constater après ce lot :
   1. échec de la vue → « Impossible de charger les stations de cette zone. » + bouton
      « Réessayer » (`role="alert"`) ;
   2. chargement (rayon ou vue) → « Chargement des stations… » (`role="status"`, `aria-live`) ;
-  3. `tooWide` → « Zoomez pour afficher les stations » ;
-  4. les messages existants, inchangés.
+  3. sans position (`!hasLocation`) → la bienvenue existante (premier lancement à zoom 6, qui est
+     `tooWide` : la bienvenue doit gagner) ;
+  4. `tooWide` → « Zoomez pour afficher les stations » ;
+  5. les autres messages existants, inchangés.
+
+  Quand la vue est en `error`, l'état vide de la liste dit l'échec (« Impossible de charger… »)
+  au lieu de « aucune station dans N km ».
+- **A13 — La fiche d'une épingle hors rayon s'ouvre.** Aujourd'hui la fiche ne cherche la station
+  que dans les fichiers autour de `userLocation`, puis en Île-de-France
+  (`StationDetailScreen.tsx:89-102`) : une station de Gipuzkoa ouverte depuis Bayonne donnerait
+  « Station introuvable ». La fiche cherche d'abord dans les fichiers **déjà chargés** (cache de
+  `data.ts`), par une fonction pure `findLoadedStation(files, id)` qui renvoie la station et la clé
+  de son fichier (utilisée aussi pour l'historique), puis garde le parcours actuel en repli.
+  - *Trade-off :* un lien partagé ouvert à froid vers une station hors du rayon reste introuvable
+    (défaut antérieur, Hors périmètre).
 - **A11 — Mode Bornes inchangé.** Le chargement par la vue ne tourne qu'en mode Carburants. En mode
   Bornes, aucune requête de vue n'est faite (Hors périmètre).
 
@@ -211,7 +226,11 @@ Ce que l'utilisateur doit constater après ce lot :
   `map.viewportTooWide`, `map.viewportError`, `map.retry`) existe en fr, es, pt et en, avec les
   mêmes `{placeholders}`. Les clés devenues inutiles (`station.trend7d`, `station.perWeek`) sont
   retirées des 4 langues.
-- **R7 (e2e et CI)** : A12.
+- **R7 (e2e et CI)** : A12. Navigateurs dans `apps/web/.playwright-browsers/`
+  (`PLAYWRIGHT_BROWSERS_PATH`, ignoré par git) : le dossier par défaut, hors du worktree, n'est pas
+  accessible en écriture dans la session de build.
+- **R7 bis (fiche hors rayon)** : A13 ; `findLoadedStation` vit dans un module pur
+  (`viewportStations.ts`), `data.ts` n'expose que la lecture du cache.
 - **R8 (inchangé)** : pipeline (`apps/web/scripts/lib/`, `apps/web/scripts/*.mjs`), workflows de
   données (`update-data.yml`, `update-ev.yml`, `deploy.yml`), `apps/android`, `PriceChart.tsx`,
   `TrendsScreen.tsx`, `useNearbyStations.ts` et `stationList.ts` (R1).
@@ -222,7 +241,8 @@ Ce que l'utilisateur doit constater après ce lot :
 Tests unitaires (suite)   npm --prefix apps/web test
 Un fichier de test        node --test apps/web/scripts/test/<nom>.test.mjs
 Bout en bout              npm --prefix apps/web run test:e2e
-Navigateur (une fois)     cd apps/web && npx playwright install chromium
+Navigateur (une fois)     cd apps/web && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers npx playwright install chromium
+                          (le script test:e2e fixe la même variable)
 Lint                      npm --prefix apps/web run lint
 Types                     cd apps/web && npx tsc -b
 Build                     npm --prefix apps/web run build
@@ -247,6 +267,8 @@ apps/web/scripts/test/render-history.test.mjs    nouveau (SSR)
 apps/web/e2e/map-viewport.spec.ts            nouveau (Playwright)
 apps/web/playwright.config.ts                nouveau
 apps/web/package.json, package-lock.json     @playwright/test, script test:e2e
+apps/web/.gitignore (ou .gitignore racine)   .playwright-browsers/, test-results/, playwright-report/
+apps/web/src/components/StationPopover.tsx, StationCard.tsx  distance optionnelle (A6)
 apps/web/eslint.config.js, tsconfig*.json    seulement si e2e/ doit y être déclaré
 .github/workflows/ci.yml                     job e2e bloquant
 ```
@@ -293,7 +315,9 @@ export function priceVariation(series: readonly Reading[], now: number): Variati
   - `loadFiles` : succès, 404 (pas d'échec), erreur réseau avec et sans cache ;
   - `viewportPins` : exclut les stations du rayon (pas de doublon), applique les filtres, distance
     `null` sans position ;
-  - `mapStatus` : ordre de priorité d'A10.
+  - `mapStatus` : ordre de priorité d'A10, dont « sans position + `tooWide` → bienvenue » ;
+  - `findLoadedStation` : trouve une station ES dans les fichiers chargés et renvoie sa clé ;
+    absente → `null`.
 - **Bout en bout** (`e2e/map-viewport.spec.ts`, Playwright, Chromium, 1280×800 et 390×844) :
   1. recherche « Bayonne » → des épingles apparaissent ;
   2. glisser la carte vers le sud-ouest jusqu'à l'Espagne → une requête `departments/ES-*.json`
@@ -302,7 +326,14 @@ export function priceVariation(series: readonly Reading[], now: number): Variati
   3. réponse ES retardée de 1,5 s → « Chargement des stations… » visible, puis disparaît ;
   4. réponses ES en échec réseau → message d'échec et « Réessayer » ; on rétablit, on clique →
      les épingles espagnoles apparaissent ;
-  5. dézoomer jusqu'à `tooWide` → « Zoomez pour afficher les stations » ; rezoomer → épingles.
+  5. dézoomer jusqu'à `tooWide` → « Zoomez pour afficher les stations », et les épingles déjà là
+     restent ; rezoomer → épingles ;
+  6. ouvrir la fiche d'une épingle espagnole hors rayon → la fiche s'affiche (pas « Station
+     introuvable »).
+
+  Les épingles sont regroupées (markercluster) jusqu'au zoom 15 (`disableClusteringAtZoom: 15`) :
+  un marqueur regroupé n'est pas dans le DOM. Les assertions `data-station-id` se font donc après
+  un zoom ≥ 15 sur la zone, ou portent sur « épingle ou groupe » ; choix fait au build.
 - **Non-régression** : suite complète, sans retirer ni affaiblir aucun test ; `station-list.test.mjs`
   (R1) inchangé.
 
@@ -316,11 +347,11 @@ export function priceVariation(series: readonly Reading[], now: number): Variati
 | S4 | **Rendu** : un cercle par relevé, aucun « Aujourd'hui/Today/Hoy/Hoje », résumé `sr-only`, états vides d'A3 | `node --test apps/web/scripts/test/render-history.test.mjs` |
 | S5 | La fiche n'utilise plus `PriceTrendBars`, `sevenDayPoints`, `trendDelta`, ni `time.today` | `test ! -e apps/web/src/components/PriceTrendBars.tsx && ! grep -q -e sevenDayPoints -e trendDelta -e 'time\.today' apps/web/src/screens/StationDetailScreen.tsx` |
 | S6 | **Plan de la vue** : Bayonne → `64` ; Saint-Sébastien → `ES-20` ; France entière → `tooWide` (> 12 fichiers) | `node --test apps/web/scripts/test/viewport-stations.test.mjs` |
-| S7 | **Échec visible** : `loadFiles` signale l'échec réseau sans cache, pas le 404 ni l'échec avec cache ; `mapStatus` suit l'ordre d'A10 ; `viewportPins` sans doublon avec le rayon | `node --test apps/web/scripts/test/viewport-stations.test.mjs` |
-| S8 | **Bout en bout** : les 5 scénarios de la stratégie, en 1280×800 et 390×844 | `npm --prefix apps/web run test:e2e` |
+| S7 | **Échec visible** : `loadFiles` signale l'échec réseau sans cache, pas le 404 ni l'échec avec cache ; `mapStatus` suit l'ordre d'A10 (bienvenue avant `tooWide`) ; `viewportPins` sans doublon avec le rayon ; `findLoadedStation` trouve une station ES et sa clé | `node --test apps/web/scripts/test/viewport-stations.test.mjs` |
+| S8 | **Bout en bout** : les 6 scénarios de la stratégie, en 1280×800 et 390×844 | `npm --prefix apps/web run test:e2e` |
 | S9 | Le job `e2e` existe dans `ci.yml`, sans `continue-on-error` | `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml` |
 | S10 | i18n : chaque clé de R6 dans les 4 langues, mêmes placeholders ; `station.trend7d` et `station.perWeek` retirées | `node --test apps/web/scripts/test/station-history.test.mjs` |
-| S11 | R1 du 13/12 intacte et périmètre respecté (R8) | `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/src/components/PriceChart.tsx apps/web/src/screens/TrendsScreen.tsx apps/web/scripts/test/station-list.test.mjs apps/web/scripts/lib 'apps/web/scripts/*.mjs' .github/workflows/update-data.yml .github/workflows/update-ev.yml .github/workflows/deploy.yml apps/android` |
+| S11 | R1 du 13/12 intacte et périmètre respecté (R8) | `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/src/components/PriceChart.tsx apps/web/src/screens/TrendsScreen.tsx apps/web/scripts/test/station-list.test.mjs apps/web/scripts/lib ':(glob)apps/web/scripts/*.mjs' .github/workflows/update-data.yml .github/workflows/update-ev.yml .github/workflows/deploy.yml apps/android` |
 | S12 | Types, lint et build propres | `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build` |
 | S13 | Suite complète verte ; tests du push verts | `npm --prefix apps/web test && node --test .github/checks/` |
 
@@ -356,6 +387,8 @@ la carte qui ne recouvre ni la recherche ni le bandeau des prix anciens.
   correction dans un lot Android.
 - **Écran Tendances** (`PriceChart`, moyennes nationales) : non concerné par D1 (courbes de moyennes
   réelles, pas de point « aujourd'hui »).
+- **Lien partagé ouvert à froid vers une station hors rayon** : la fiche reste introuvable (défaut
+  antérieur à ce lot ; A13 ne couvre que les fichiers déjà chargés).
 - **Seuil de 12 fichiers adapté à la taille de l'écran** : à régler sur mesure si le seuil fixe gêne.
 
 ## Questions ouvertes
