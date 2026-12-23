@@ -74,7 +74,7 @@ export const ES_SOURCES = Object.freeze([
   {
     // Same API, one small request per province (EstacionesTerrestres/
     // FiltroProvincia/{IDProvincia}, listed on the service's public help page).
-    // SAME HOST as source 1: only helps when the full ~10 MB answer is what
+    // SAME HOST as source 1: only helps when the full (large) answer is what
     // times out, not when the host is down. All 52 provinces or nothing.
     id: 'energia.serviciosmin.gob.es (FiltroProvincia)',
     official: true,

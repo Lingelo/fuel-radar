@@ -274,15 +274,15 @@ porte `freshness`, l'indicateur du site et le diagnostic `diagnose_es`. Vérifie
 l'ensemble S1-S12.
 
 **Acceptance criteria:**
-- [ ] La section README existe et ne dit rien qui ne soit dans le code
+- [x] La section README existe et ne dit rien qui ne soit dans le code
   verify: `grep -q "Quand une source est en panne" README.md`
-- [ ] S1-S12 vérifiés, chacun avec sa commande ; P1-P3 listés pour après la fusion
+- [x] S1-S12 vérifiés, chacun avec sa commande ; P1-P3 listés pour après la fusion
   verify: `npm --prefix apps/web test && node --test .github/checks/`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && node --test .github/checks/`
-- [ ] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-- [ ] `git diff main -- .github/workflows/` : seules les lignes autorisées par R11
+- [x] `npm --prefix apps/web test && node --test .github/checks/`
+- [x] `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `git diff main -- .github/workflows/` : seules les lignes autorisées par R11
 
 **Dependencies:** Tasks 1-8
 
