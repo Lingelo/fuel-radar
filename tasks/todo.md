@@ -249,19 +249,19 @@ groupe » pour la seule présence.
 **Description:** Passer tous les critères S1 à S13 et la revue visuelle de la spec.
 
 **Acceptance criteria:**
-- [ ] S1-S7, S10 : tests unitaires et SSR du lot verts
+- [x] S1-S7, S10 : tests unitaires et SSR du lot verts
   verify: `node --test apps/web/scripts/test/station-history.test.mjs apps/web/scripts/test/render-history.test.mjs apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] S8 : scénarios de bout en bout verts
+- [x] S8 : scénarios de bout en bout verts
   verify: `npm --prefix apps/web run test:e2e`
-- [ ] S9 : job `e2e` bloquant dans la CI
+- [x] S9 : job `e2e` bloquant dans la CI
   verify: `grep -q "test:e2e" .github/workflows/ci.yml && ! grep -q "continue-on-error" .github/workflows/ci.yml`
-- [ ] S11 : R1 et périmètre intacts
+- [x] S11 : R1 et périmètre intacts
   verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src/lib/stationList.ts apps/web/src/hooks/useNearbyStations.ts apps/web/src/components/PriceChart.tsx apps/web/src/screens/TrendsScreen.tsx apps/web/scripts/test/station-list.test.mjs apps/web/scripts/lib ':(glob)apps/web/scripts/*.mjs' .github/workflows/update-data.yml .github/workflows/update-ev.yml .github/workflows/deploy.yml apps/android`
-- [ ] S12 : types, lint et build propres
+- [x] S12 : types, lint et build propres
   verify: `cd apps/web && npx tsc -b && npm --prefix apps/web run lint && npm --prefix apps/web run build`
-- [ ] S13 : suite complète et tests du push verts
+- [x] S13 : suite complète et tests du push verts
   verify: `npm --prefix apps/web test && node --test .github/checks/`
-- [ ] Revue visuelle à 390 px et 1280 px : fiche FR ancienne, fiche ES, puce d'état de la carte sans recouvrement
+- [x] Revue visuelle à 390 px et 1280 px : fiche FR ancienne, fiche ES, puce d'état de la carte sans recouvrement
 
 **Dependencies:** Tasks 1-8
 
