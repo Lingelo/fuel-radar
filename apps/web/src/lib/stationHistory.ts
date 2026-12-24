@@ -116,7 +116,8 @@ export interface ChartPoint {
 }
 
 export type HistoryChartView =
-  | { kind: 'empty'; reason: 'none' | 'noneRecent'; message: string }
+  /** `unavailable`: the history could not be read — not « no reading » (SPEC R4). */
+  | { kind: 'empty'; reason: 'none' | 'noneRecent' | 'unavailable'; message: string }
   | {
       kind: 'chart';
       points: ChartPoint[];
@@ -146,13 +147,19 @@ function dayLabel(t: number, now: number, localeTag: string): string {
 
 const euros = (p: number) => `${formatPrice(p)} €`;
 
-/** Everything the chart displays, already formatted (the component has no i18n). */
+/**
+ * Everything the chart displays, already formatted (the component has no
+ * i18n). `historyFailed`: the series only holds the current price, and saying
+ * « only one reading » would be false.
+ */
 export function historyChartView(
   series: readonly Reading[],
   now: number,
   localeTag: string,
   messages: Messages,
+  { historyFailed = false }: { historyFailed?: boolean } = {},
 ): HistoryChartView {
+  if (historyFailed) return { kind: 'empty', reason: 'unavailable', message: messages['load.historyError'] };
   if (series.length === 0) return { kind: 'empty', reason: 'none', message: messages['station.noHistory'] };
   const shown = historyWindow(series, now);
   if (shown.length === 0) {

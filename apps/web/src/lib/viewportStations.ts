@@ -83,12 +83,15 @@ export async function loadFiles(
 /** What a finished load is worth: complete, shown (partly) from copies, or incomplete. */
 export type LoadOutcome = 'ok' | 'stale' | 'failed';
 
+/** How the zone index was read; 'copy' = from its last good copy. */
+export type IndexRead = 'ok' | 'copy' | 'failed';
+
 /**
- * Outcome of a radius load. `index` = how the zone index was read: without
- * it the zones around are unknown, so the load has failed even when the
- * fallback geocoding found one department.
+ * Outcome of a radius load. Without the zone index the zones around are
+ * unknown, so the load has failed even when the fallback geocoding found one
+ * department.
  */
-export function loadOutcome(index: 'ok' | 'copy' | 'failed', files: Pick<LoadedFiles, 'failed' | 'stale'>): LoadOutcome {
+export function loadOutcome(index: IndexRead, files: Pick<LoadedFiles, 'failed' | 'stale'>): LoadOutcome {
   if (index === 'failed' || files.failed.length > 0) return 'failed';
   return index === 'copy' || files.stale.length > 0 ? 'stale' : 'ok';
 }

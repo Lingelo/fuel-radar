@@ -5,9 +5,10 @@ import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
 import { useSettings } from '../state/SettingsContext';
-import { fetchDepartment, fetchDeptHistory, loadedDepartments } from '../lib/data';
-import { findLoadedStation } from '../lib/viewportStations';
-import { deptsAround } from '../lib/deptIndex';
+import { loadedDepartments, readDepartment, readDeptHistory } from '../lib/data';
+import { dataOf, type DataRead } from '../lib/dataFile';
+import { zonesAround } from '../lib/deptIndex';
+import { lookupStation, type StationLookup } from '../lib/stationLookup';
 import { haversineKm, formatDistance } from '../lib/distance';
 import { deviceTimeZone } from '../lib/readingTime';
 import { detailHeaderView } from '../lib/source';
@@ -16,6 +17,7 @@ import { MESSAGES } from '../i18n/messages';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
 import { useFreshnessClock, usePriceAgeView } from '../hooks/usePriceAgeView';
 import { Icon } from '../components/Icon';
+import { LoadNotice } from '../components/LoadNotice';
 import { BrandAvatar } from '../components/BrandAvatar';
 import { PriceAgeText } from '../components/PriceAgeText';
 import { PriceSourceLine } from '../components/PriceSourceLine';
@@ -25,11 +27,22 @@ import { formatPricePerLitre } from '../lib/format';
 import { darkTiles } from '../lib/tiles';
 import { fuelPriceColor, fuelReferencePrices } from '../lib/stationList';
 import { getServiceIcon } from '../lib/services';
-import type { FuelType, Station } from '../types';
+import type { FuelType, StationHistoryData } from '../types';
 import { FUEL_LABELS, FUEL_TYPES } from '../types';
 
 interface Props {
   stationId: number;
+}
+
+/**
+ * Searched when there is no position: Île-de-France (small files, served
+ * from cache after the first hit).
+ */
+const DEFAULT_ZONES = ['75', '92', '93', '94', '77', '78', '91', '95'];
+
+interface Loaded {
+  lookup: StationLookup;
+  history: DataRead<StationHistoryData>;
 }
 
 const detailPin = L.divIcon({
@@ -65,9 +78,7 @@ export function StationDetailScreen({ stationId }: Props) {
   const { showStaleWarning } = useSettings();
   const nav = useViewNav();
   const fav = useFavorites();
-  const [station, setStation] = useState<Station | null>(null);
-  // Stations of the same data file: per-fuel colour references (SPEC R5).
-  const [neighbours, setNeighbours] = useState<Station[]>([]);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Auto-dismiss the toast after 2.5 s.
@@ -76,10 +87,11 @@ export function StationDetailScreen({ stationId }: Props) {
     const t = setTimeout(() => setToast(null), 2500);
     return () => clearTimeout(t);
   }, [toast]);
-  const [history, setHistory] = useState<Record<string, [number, number][]>>({});
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((n) => n + 1);
   // Background refreshes (app resumed) update prices in place; only a new
-  // station shows the loading state.
+  // station (or one not found yet) shows the loading state.
   const refreshVersion = useForegroundRefresh();
   const loadedId = useRef<number | null>(null);
 
@@ -87,65 +99,30 @@ export function StationDetailScreen({ stationId }: Props) {
     let cancelled = false;
     if (loadedId.current !== stationId) setLoading(true);
     (async () => {
-      // First the files already loaded (SPEC A13): a pin of the visible area
-      // can be far from the searched position (Gipuzkoa seen from Bayonne).
-      // Its file is read again (fresh copy if it was refreshed meanwhile).
-      const loaded = findLoadedStation(loadedDepartments(), stationId);
-      if (loaded) {
-        const list = await fetchDepartment(loaded.key);
-        const hist = await fetchDeptHistory(loaded.key);
-        if (!cancelled) {
-          setNeighbours(list);
-          setHistory(hist[String(stationId)] ?? {});
-          setStation(list.find((s) => s.id === stationId) ?? loaded.station);
-          setLoading(false);
-          loadedId.current = stationId;
-        }
-        return;
-      }
-      // Then by scanning departments around the user — the bbox index covers
-      // France plus the Spanish/Portuguese datasets, so foreign stations
-      // resolve through the exact same path.
-      const tryDepts = new Set<string>();
-      if (f.userLocation) {
-        const around = await deptsAround(
-          f.userLocation.lat,
-          f.userLocation.lng,
-          Math.max(f.radiusKm, 15),
-        );
-        for (const d of around ?? []) tryDepts.add(d);
-      }
-      // Fallback when the index is unavailable or the location is unset:
-      // Île-de-France dept codes (small JSONs, served from cache after first hit).
-      if (tryDepts.size === 0) {
-        for (const d of ['75', '92', '93', '94', '77', '78', '91', '95']) tryDepts.add(d);
-      }
-
-      let found: Station | null = null;
-      for (const dept of tryDepts) {
-        const list = await fetchDepartment(dept);
-        const match = list.find((s) => s.id === stationId);
-        if (match) {
-          found = match;
-          if (!cancelled) setNeighbours(list);
-          // load department history while we have the dept
-          const hist = await fetchDeptHistory(dept);
-          if (!cancelled) setHistory(hist[String(stationId)] ?? {});
-          break;
-        }
-      }
-      if (!cancelled) {
-        setStation(found);
-        setLoading(false);
-        loadedId.current = stationId;
-      }
+      const lookup = await lookupStation(stationId, {
+        loaded: loadedDepartments(),
+        read: readDepartment,
+        // The departments around the user — the bbox index covers France plus
+        // the Spanish/Portuguese datasets, so foreign stations resolve
+        // through the exact same path.
+        zones: async () => {
+          if (!f.userLocation) return { keys: DEFAULT_ZONES, index: 'ok' };
+          const around = await zonesAround(f.userLocation.lat, f.userLocation.lng, Math.max(f.radiusKm, 15));
+          return around.keys.length > 0 ? around : { ...around, keys: DEFAULT_ZONES };
+        },
+      });
+      const history: DataRead<StationHistoryData> = lookup.key ? await readDeptHistory(lookup.key) : { status: 'absent' };
+      if (cancelled) return;
+      setLoaded({ lookup, history });
+      setLoading(false);
+      loadedId.current = lookup.station ? stationId : null;
     })();
     return () => {
       cancelled = true;
     };
-  }, [stationId, f.userLocation, f.radiusKm, refreshVersion]);
+  }, [stationId, f.userLocation, f.radiusKm, refreshVersion, attempt]);
 
-  if (loading) {
+  if (loading || !loaded) {
     return (
       <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant">
         {t('common.loading')}
@@ -153,10 +130,15 @@ export function StationDetailScreen({ stationId }: Props) {
     );
   }
 
+  const { station, neighbours, outcome } = loaded.lookup;
   if (!station) {
     return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-on-surface-variant">
-        <p>{t('station.notFound')}</p>
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-md text-on-surface-variant">
+        {outcome === 'failed' ? (
+          <LoadNotice kind="error" text={t('map.viewportError')} retryLabel={t('common.retry')} onRetry={retry} />
+        ) : (
+          <p>{t('station.notFound')}</p>
+        )}
         <button onClick={() => nav.goBack()} className="text-primary underline">
           {t('common.back')}
         </button>
@@ -170,6 +152,10 @@ export function StationDetailScreen({ stationId }: Props) {
 
   // Real readings only (SPEC A1): the history (France) + the current price at
   // ITS day. ES/PT have no per-station history: one reading, never « today ».
+  // A history that could not be read is not « one reading » (SPEC R4).
+  const history = dataOf(loaded.history)?.[String(stationId)] ?? {};
+  const historyFailed = loaded.history.status === 'error' && loaded.history.cached === null;
+  const showsCopies = outcome === 'stale' || (loaded.history.status === 'error' && !historyFailed);
   const seriesOf = (fuel: FuelType) => readingSeries(history[fuel], station.fuels[fuel]);
   const messages = MESSAGES[locale];
   const header = detailHeaderView({ station, selectedFuel: f.selectedFuel, meta, now, showStaleWarning }, messages, localeTag, deviceTimeZone());
@@ -251,6 +237,8 @@ export function StationDetailScreen({ stationId }: Props) {
       </div>
 
       <main className="w-full max-w-3xl mx-auto px-md pb-lg pt-md space-y-lg relative z-10">
+        {showsCopies && <LoadNotice kind="stale" text={t('load.stale')} retryLabel={t('common.retry')} onRetry={retry} />}
+
         {/* Identity card */}
         <section className="bg-surface-container-lowest border border-outline-variant p-lg rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-md">
@@ -370,7 +358,11 @@ export function StationDetailScreen({ stationId }: Props) {
               <Icon name="insights" className="text-secondary" />
               {t('station.trend30d', { fuel: FUEL_LABELS[f.selectedFuel] })}
             </h2>
-            <StationHistoryChart view={historyChartView(seriesOf(f.selectedFuel), now, localeTag, messages)} />
+            <StationHistoryChart
+              view={historyChartView(seriesOf(f.selectedFuel), now, localeTag, messages, { historyFailed })}
+              retryLabel={t('common.retry')}
+              onRetry={retry}
+            />
           </section>
         </div>
 

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readDepartment } from '../lib/data';
-import { dataOf } from '../lib/dataFile';
-import { boundingBox, getDepartment } from '../lib/department';
-import { findOverlappingDepts, readDeptBbox } from '../lib/deptIndex';
+import { getDepartment } from '../lib/department';
+import { zonesAround } from '../lib/deptIndex';
 import { haversineKm } from '../lib/distance';
 import { loadFiles, loadOutcome, type LoadOutcome } from '../lib/viewportStations';
 import { useFilters } from '../state/FiltersContext';
@@ -49,15 +48,13 @@ export function useNearbyStations(): Result {
     setOutcome('ok');
 
     (async () => {
-      const indexRead = await readDeptBbox();
-      const index = dataOf(indexRead);
-      const target = boundingBox(userLocation.lat, userLocation.lng, Math.max(radiusKm, 15));
-      const deptCodes = new Set<string>(index ? findOverlappingDepts(index, target) : []);
+      const { keys, index } = await zonesAround(userLocation.lat, userLocation.lng, Math.max(radiusKm, 15));
+      const deptCodes = new Set<string>(keys);
 
       // Index unavailable (e.g. first offline launch) — fall back to
       // reverse-geocoding the user position. France only. An index that WAS
       // read and lists nothing here means « outside the covered countries ».
-      if (!index) {
+      if (index === 'failed') {
         try {
           const r = await fetch(
             `https://api-adresse.data.gouv.fr/reverse/?lat=${userLocation.lat}&lon=${userLocation.lng}&limit=1`,
@@ -82,7 +79,7 @@ export function useNearbyStations(): Result {
       });
 
       setStations(within);
-      setOutcome(loadOutcome(indexRead.status === 'ok' ? 'ok' : index ? 'copy' : 'failed', files));
+      setOutcome(loadOutcome(index, files));
       setLoadedFor(userLocation);
       setLoading(false);
     })().catch(() => {

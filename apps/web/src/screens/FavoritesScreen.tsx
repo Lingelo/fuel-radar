@@ -3,7 +3,7 @@ import { useFavorites } from '../state/FavoritesContext';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { fetchDepartment } from '../lib/data';
-import { deptsAround } from '../lib/deptIndex';
+import { zonesAround } from '../lib/deptIndex';
 import { haversineKm } from '../lib/distance';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useI18n } from '../i18n';
@@ -42,11 +42,8 @@ export function FavoritesScreen() {
       if (missing.length > 0 && f.userLocation) {
         // Best-effort lookup: scan the departments around the user
         // (bbox index covers France + Spain + Portugal).
-        const tryDepts = new Set<string>(
-          (await deptsAround(f.userLocation.lat, f.userLocation.lng, Math.max(f.radiusKm, 15))) ??
-            [],
-        );
-        for (const dept of tryDepts) {
+        const { keys } = await zonesAround(f.userLocation.lat, f.userLocation.lng, Math.max(f.radiusKm, 15));
+        for (const dept of keys) {
           const list = await fetchDepartment(dept);
           for (const s of list) {
             if (fav.favorites.has(s.id)) fromNearby.set(s.id, s);

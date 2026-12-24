@@ -100,10 +100,6 @@ export async function fetchCountriesHistory(): Promise<CountriesHistory | null> 
 /** Per-station price history of a whole department; absent for Spain and Portugal (no such file). */
 export const readDeptHistory = (dept: string): Promise<DataRead<StationHistoryData>> => deptHistories.read(dept);
 
-/** Same, `{}` when absent or unreachable without a copy. */
-export async function fetchDeptHistory(dept: string): Promise<StationHistoryData> {
-  return dataOf(await readDeptHistory(dept)) ?? {};
-}
 
 /**
  * Age of a reading (Settings, Trends). Same rules as the station prices

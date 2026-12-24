@@ -1,4 +1,5 @@
 import type { HistoryChartView } from '../lib/stationHistory';
+import { LoadNotice } from './LoadNotice';
 
 /*
  * Price history of a station (SPEC A5): one dot per real reading, placed at
@@ -20,7 +21,17 @@ const cy = (y: number) => BOTTOM - y * (BOTTOM - TOP);
 /** Keeps a price label inside the frame near the edges. */
 const anchorOf = (x: number) => (x < 0.15 ? 'start' : x > 0.85 ? 'end' : 'middle');
 
-export function StationHistoryChart({ view }: { view: HistoryChartView }) {
+interface Props {
+  view: HistoryChartView;
+  /** « Réessayer », shown when the history could not be read. */
+  retryLabel?: string;
+  onRetry?: () => void;
+}
+
+export function StationHistoryChart({ view, retryLabel, onRetry }: Props) {
+  if (view.kind === 'empty' && view.reason === 'unavailable' && retryLabel && onRetry) {
+    return <LoadNotice kind="error" text={view.message} retryLabel={retryLabel} onRetry={onRetry} />;
+  }
   if (view.kind === 'empty') {
     return (
       <div className="h-32 flex items-center justify-center text-center text-body-sm text-on-surface-variant px-2">

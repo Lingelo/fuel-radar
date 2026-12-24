@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { MESSAGES } from '../../src/i18n/messages.ts';
+import { LOCALE_TAGS, MESSAGES } from '../../src/i18n/messages.ts';
+import { historyChartView, readingSeries } from '../../src/lib/stationHistory.ts';
 
 /*
  * What the user reads when a file could not be loaded (SPEC D4): a failure, or
@@ -59,3 +60,21 @@ test('textes : le message français est celui de la spec, chaque langue a le sie
   assert.equal(MESSAGES.fr['load.stale'], 'Mise à jour impossible : derniers prix connus.');
   assert.equal(new Set(LOCALES.map((l) => MESSAGES[l]['load.stale'])).size, LOCALES.length);
 });
+
+// ─── Historique d'une station (SPEC R4) ─────────────────
+
+for (const locale of LOCALES) {
+  test(`historique en échec (${locale}) : message dédié et bouton, ni « un seul relevé » ni cercle`, async () => {
+    const m = MESSAGES[locale];
+    const { StationHistoryChart } = await server.ssrLoadModule('/src/components/StationHistoryChart.tsx');
+    const now = Date.parse('2026-12-23T20:00:00Z');
+    const series = readingSeries([], { p: 1.459, d: '2026-12-15' });
+    const view = historyChartView(series, now, LOCALE_TAGS[locale], m, { historyFailed: true });
+    const html = renderToString(createElement(StationHistoryChart, { view, retryLabel: m['common.retry'], onRetry: () => {} }));
+    assert.ok(html.includes(escape(m['load.historyError'])), html);
+    assert.match(html, /role="alert"/);
+    assert.match(html, new RegExp(`<button[^>]*>${m['common.retry']}</button>`));
+    assert.doesNotMatch(html, /<circle/);
+    assert.ok(!html.includes(m['station.historySingle'].split('{')[0]), html);
+  });
+}

@@ -104,15 +104,15 @@ notice `stale`. Historique : lecture avec statut ; en échec sans copie, `histor
 Historique absent (404) : inchangé.
 
 **Acceptance criteria:**
-- [ ] S6 : historique en échec → message dédié dans les quatre langues, ni « Un seul relevé » ni cercle
+- [x] S6 : historique en échec → message dédié dans les quatre langues, ni « Un seul relevé » ni cercle
   verify: `node --test apps/web/scripts/test/render-load.test.mjs apps/web/scripts/test/station-history.test.mjs`
-- [ ] Historique 404 (ES, PT) : rendu actuel conservé, tests inchangés
+- [x] Historique 404 (ES, PT) : rendu actuel conservé, tests inchangés
   verify: `node --test apps/web/scripts/test/render-history.test.mjs`
-- [ ] `fetchDeptHistory` (qui rend `{}` en échec) n'existe plus
+- [x] `fetchDeptHistory` (qui rend `{}` en échec) n'existe plus
   verify: `! grep -rn "fetchDeptHistory" apps/web/src`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** Task 1, Task 3
 
