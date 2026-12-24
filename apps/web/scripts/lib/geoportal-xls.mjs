@@ -34,8 +34,18 @@ export const OLE2_MAGIC = Buffer.from('d0cf11e0a1b11ae1', 'hex');
 export const MATCH_RADIUS_M = 2;
 /** Same postcode + address: accepted up to this distance (coordinates corrected upstream). */
 export const ADDRESS_MATCH_MAX_M = 500;
-/** Max share of publishable rows left without an id; above it the source is refused. */
-export const MAX_UNIDENTIFIED_RATIO = 0.05;
+/**
+ * Min share of the PUBLISHED stations the workbook must contain, by position.
+ * Measured on 24/12/2026 with the workbook of that day:
+ *   99.84 %  (9 904 of 9 920)    live reference, 3 days old → must pass, with
+ *                                room for six times that loss;
+ *   98.34 %  (11 166 of 11 355)  checkout files, 5 months old → must be refused
+ *                                (98 % would have let them in);
+ *   0 %                          same live reference shifted by 11 m.
+ * Rows we do not know are NOT part of it: 1 486 of them that day, all stations
+ * missing from the publication, none of them a loss.
+ */
+export const MIN_COVERAGE = 0.99;
 
 // INE province codes = MINETUR IDProvincia. Names as written in both the XLS
 // and the REST feed (all 52 checked against the REST payload of 03/09/2026).
@@ -198,6 +208,16 @@ function isPublishable(row) {
   return Object.keys(ES_FUEL_COLUMNS).some((c) => parsePrice(row[c]) !== undefined);
 }
 
+/**
+ * True when both postcode AND address are known on both sides and both differ:
+ * two different stations, whatever the distance. One of the two may change
+ * (street renamed, postcode corrected); 0 contradiction over the 9 904
+ * stations matched on 24/12/2026.
+ */
+function contradicts(row, ref) {
+  return Boolean(row.cp && ref.cp && row.addr && ref.addr) && row.cp !== ref.cp && row.addr !== ref.addr;
+}
+
 /** Among `items`, those agreeing with `target` on address, else on brand; unchanged if none. */
 function narrow(items, target, keyOf, brandOf) {
   if (items.length < 2) return items;
@@ -221,13 +241,16 @@ function narrow(items, target, keyOf, brandOf) {
  *
  *   1. position: the only reference station within MATCH_RADIUS_M; when there
  *      are several (two stations on one site), the one with the same postcode +
- *      address, else the same brand — still several → no id (ambiguous);
+ *      address, else the same brand — still several → no id (ambiguous).
+ *      Stations whose postcode AND address both differ from the row's are not
+ *      candidates; when nothing else is there → no id (contradicted): this is
+ *      what a reference with slipped coordinates looks like;
  *   2. else postcode + address, unique on both sides, within ADDRESS_MATCH_MAX_M
  *      (only when the reference has postcodes: the third-party CSV has none);
  *   3. one-to-one: an id claimed by several rows goes to the only claimant with
  *      the same address, else the same brand; otherwise to none (conflict).
  *
- * @returns {{ ids: string[], stats: { reference: number, matched: number, byPosition: number, byAddress: number, ambiguous: number, conflicts: number, unmatched: number } }}
+ * @returns {{ ids: string[], stats: { reference: number, matched: number, byPosition: number, byAddress: number, contradicted: number, ambiguous: number, conflicts: number, unmatched: number } }}
  */
 export function matchStationIds(rows, reference) {
   const refs = [];
@@ -237,7 +260,7 @@ export function matchStationIds(rows, reference) {
     if (!Number.isInteger(ideess) || ideess <= 0 || ideess >= ES_ID_OFFSET || seen.has(ideess)) continue;
     if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
     seen.add(ideess);
-    refs.push({ ideess: String(ideess), lat: s.lat, lng: s.lng, key: addressKey(s.cp, s.addr), brand: s.brand });
+    refs.push({ ideess: String(ideess), lat: s.lat, lng: s.lng, cp: s.cp, addr: normAddress(s.addr), key: addressKey(s.cp, s.addr), brand: s.brand });
   }
   const grid = new Map();
   for (const r of refs) (grid.get(cellOf(r.lat, r.lng)) ?? grid.set(cellOf(r.lat, r.lng), []).get(cellOf(r.lat, r.lng))).push(r);
@@ -248,15 +271,18 @@ export function matchStationIds(rows, reference) {
     const lng = parseCoord(row['Longitud (WGS84)']);
     // Bad coordinates or nothing to publish: dropped later for that reason.
     if (lat === undefined || lng === undefined || !isPublishable(row)) return null;
-    return { lat, lng, key: addressKey(row['C.P.'], row['Dirección']), brand: normalizeBrand(row['Rótulo']) };
+    return { lat, lng, cp: row['C.P.'], addr: normAddress(row['Dirección']), key: addressKey(row['C.P.'], row['Dirección']), brand: normalizeBrand(row['Rótulo']) };
   });
   const rowKeyCount = new Map();
   for (const it of items) if (it?.key) rowKeyCount.set(it.key, (rowKeyCount.get(it.key) ?? 0) + 1);
 
-  const stats = { reference: refs.length, matched: 0, byPosition: 0, byAddress: 0, ambiguous: 0, conflicts: 0, unmatched: 0 };
+  const stats = { reference: refs.length, matched: 0, byPosition: 0, byAddress: 0, contradicted: 0, ambiguous: 0, conflicts: 0, unmatched: 0 };
   const proposals = items.map((it) => {
     if (!it) return null;
-    const candidates = narrow(within(grid, it, MATCH_RADIUS_M), it, (c) => c.key, (c) => c.brand);
+    const nearby = within(grid, it, MATCH_RADIUS_M);
+    const compatible = nearby.filter((c) => !contradicts(it, c));
+    if (nearby.length > 0 && compatible.length === 0) { stats.contradicted++; return null; }
+    const candidates = narrow(compatible, it, (c) => c.key, (c) => c.brand);
     if (candidates.length === 1) return { ref: candidates[0], how: 'byPosition', item: it };
     if (candidates.length > 1) { stats.ambiguous++; return null; }
     const byKey = it.key && rowKeyCount.get(it.key) === 1 ? refByKey.get(it.key) : undefined;
@@ -307,15 +333,25 @@ export async function geoportalXlsToMinetur(buffer, reference) {
   return geoportalRowsToMinetur(await parseGeoportalXls(buffer), reference);
 }
 
+/** Share in %, one decimal, rounded DOWN: a refusal at 98.998 % must not read « 99 % ». */
+export function floorPercent(part, total) {
+  return Math.floor((part * 1000) / total) / 10;
+}
+
 /**
- * Throws when too many publishable stations could not be identified: a stale
- * or wrong reference would otherwise silently thin the map out.
- * `badId` (from buildSpainGroups) counts exactly the publishable rows without an id.
+ * Throws when the workbook and the reference are not about the same stations:
+ * a partial workbook, or a wrong or stale reference. Measures how many of the
+ * published stations are found, never how many rows are unknown to us — a new
+ * station is not a loss.
+ *
+ * Only matches BY POSITION count. A station found by its address alone keeps
+ * its id but proves nothing: shifted by 11 m, the live reference still gives
+ * 9 517 of its 9 920 ids that way (measured 24/12/2026).
+ * @param {ReturnType<typeof matchStationIds>['stats']} idStats
  */
-export function checkIdCoverage(stats, published, { maxRatio = MAX_UNIDENTIFIED_RATIO } = {}) {
-  const unidentified = stats?.badId ?? 0;
-  const total = published + unidentified;
-  if (total > 0 && unidentified / total > maxRatio) {
-    throw new Error(`${unidentified} of ${total} stations could not be matched to a station id (max ${Math.round(maxRatio * 100)} %)`);
+export function checkIdCoverage({ reference, byPosition }) {
+  if (!(reference > 0)) throw new Error('no published station to compare the workbook with (empty station-id reference)');
+  if (byPosition / reference < MIN_COVERAGE) {
+    throw new Error(`only ${byPosition} of the ${reference} published stations found (${floorPercent(byPosition, reference)} %, min ${MIN_COVERAGE * 100} %)`);
   }
 }

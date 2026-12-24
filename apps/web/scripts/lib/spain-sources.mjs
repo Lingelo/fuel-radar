@@ -14,7 +14,8 @@
  * its own time budget, an unparsable or empty payload, fewer stations than the
  * country floor, or a snapshot older than the source's maxAgeMs: a mirror stuck
  * on an old snapshot must not be published with today's lastUpdate. The XLS
- * is also rejected when too many stations cannot be given their official id.
+ * is also rejected when it lacks too many of the stations already published
+ * (checkIdCoverage); the stations it adds are left out, for want of an id.
  */
 
 import { existsSync, readdirSync } from 'node:fs';
@@ -234,12 +235,12 @@ export function checkSpainResult(payload, groups, { now = new Date(), minStation
  * `minStations` / `maxAgeMs` override the floor and every source's max age (tests).
  * `loadReference({ signal })` → `{ stations, origin }`: published ES stations
  * giving the XLS rows their ids (see loadSpainReference); without it the XLS
- * source is refused. `maxUnidentifiedRatio` overrides MAX_UNIDENTIFIED_RATIO (tests).
+ * source is refused.
  * @returns {Promise<{ groups: Record<string, object[]>, stats: object, feed: { id: string, official: boolean }, snapshotAt: string }>}
  *   `snapshotAt` = the payload's own instant, used as the country's lastUpdate.
  * @throws {Error} listing every source and why it was not used
  */
-export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate, loadReference, maxUnidentifiedRatio } = {}) {
+export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate, loadReference } = {}) {
   const published = Date.parse(previousLastUpdate ?? '');
   const failures = [];
   for (const source of sources) {
@@ -258,12 +259,12 @@ export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, 
       const { payload, extraStats } = await loadPayload(source, { ...source.http, signal: sourceSignal, fetchImpl, sleep, log }, { loadReference, log });
       const built = buildSpainGroups(payload, { now });
       const result = extraStats ? { ...built, stats: { ...built.stats, ...extraStats } } : built;
+      // Before the floor: with a wrong reference nothing gets an id, and « 0
+      // stations » would hide the cause.
+      if (source.format === 'geoportal-xls') checkIdCoverage(result.stats.xls.ids);
       const snapshot = checkSpainResult(payload, result.groups, {
         now, minStations, maxAgeMs: maxAgeMs ?? source.maxAgeMs, notBefore: source.official ? undefined : published,
       });
-      if (source.format === 'geoportal-xls') {
-        checkIdCoverage(result.stats, Object.values(result.groups).reduce((n, l) => n + l.length, 0), { maxRatio: maxUnidentifiedRatio });
-      }
       if (!source.official) {
         annotate('warning', `ES: prices taken from the NON-OFFICIAL source ${source.id} (official sources: ${failures.join(' ; ') || 'none tried'})`, log);
       }

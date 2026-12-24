@@ -11,15 +11,15 @@ tous deux la référence (compteur `contradicted`). `checkIdCoverage` compare `b
 aux adresses uniques, passés à `fetchSpain`. Tests rouges d'abord.
 
 **Acceptance criteria:**
-- [ ] S1 : 15 % de lignes nouvelles → accepté ; aucune n'est publiée, tous les identifiants viennent de la référence
+- [x] S1 : 15 % de lignes nouvelles → accepté ; aucune n'est publiée, tous les identifiants viennent de la référence
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] S2, S3 : 10 % de perdues, 98 %, décalée de 11 m avec adresses intactes, coordonnées glissées d'une ligne, référence vide → refusés avec les nombres ; 99 % → accepté
+- [x] S2, S3 : 10 % de perdues, 98 %, décalée de 11 m avec adresses intactes, coordonnées glissées d'une ligne, référence vide → refusés avec les nombres ; 99 % → accepté
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs`
-- [ ] A8 : seuls les tests listés changent ; plus aucune option de test ne desserre le contrôle
+- [x] A8 : seuls les tests listés changent ; plus aucune option de test ne desserre le contrôle
   verify: `! grep -rnE "maxUnidentifiedRatio|MAX_UNIDENTIFIED_RATIO" apps/web/scripts`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint`
 
 **Dependencies:** None
 
