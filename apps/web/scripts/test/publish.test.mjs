@@ -445,12 +445,22 @@ test('retour de l’API : 9 920 → 11 567 stations publié sans validation manu
 });
 
 test('hausse au-delà de ×1,2 : refus, avec la commande à lancer dans l’annotation, le statut et le résumé', async () => {
-  const { lines, log } = capture();
-  const st = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(11_567, { start: 100_000_001 }) } }), { ...opts(liveSpainOf(9600).impl), log });
+  let st;
+  const prev = process.env.GITHUB_ACTIONS;
+  try {
+    // annotate n'écrit pas le même préfixe en local et sous GitHub Actions.
+    for (const [actions, prefix] of [['', '[error] '], ['true', '::error::']]) {
+      process.env.GITHUB_ACTIONS = actions;
+      const { lines, log } = capture();
+      st = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(11_567, { start: 100_000_001 }) } }), { ...opts(liveSpainOf(9600).impl), log });
+      assert.ok(lines.some((l) => l.startsWith(`${prefix}ES prices not updated`) && l.endsWith(ACCEPT_ES)), lines.join('\n'));
+    }
+  } finally {
+    if (prev === undefined) delete process.env.GITHUB_ACTIONS; else process.env.GITHUB_ACTIONS = prev;
+  }
   assert.equal(st.status, 'stale');
   assert.match(st.error, /11567 stations vs 9600 previously \(×1\.20, allowed 0\.8–1\.2\)/);
   assert.ok(st.error.endsWith(ACCEPT_ES), st.error);
-  assert.ok(lines.some((l) => l.startsWith('[error] ES prices not updated') && l.includes(ACCEPT_ES)), lines.join('\n'));
   const ok = { status: 'ok', lastUpdate: NOW.toISOString() };
   assert.ok(sourceReport({ FR: ok, ES: st, PT: ok }, { now: NOW }).summary.join('\n').includes(ACCEPT_ES));
 });
