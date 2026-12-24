@@ -131,15 +131,15 @@ la France garde la série courte de secours si elle est lue. `useMeta` : un éch
 lue ; la relance de la carte redemande `meta.json`.
 
 **Acceptance criteria:**
-- [ ] S4 : `meta.json` en 503 puis 200 → deux requêtes et une valeur, sans attendre le rafraîchissement
+- [x] S4 : `meta.json` en 503 puis 200 → deux requêtes et une valeur, sans attendre le rafraîchissement
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
-- [ ] Échec : ni « Chargement des favoris… » ni « historique jeune » ; choix du message dans une fonction pure testée
+- [x] Échec : ni « Chargement des favoris… » ni « historique jeune » ; choix du message dans une fonction pure testée
   verify: `node --test apps/web/scripts/test/render-load.test.mjs`
-- [ ] Les dernières fonctions qui aplatissent un échec n'existent plus
+- [x] Les dernières fonctions qui aplatissent un échec n'existent plus
   verify: `! grep -rnE "\b(fetchDepartment|fetchMeta|fetchNationalHistory|fetchCountriesHistory)\b" apps/web/src`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** Task 3
 

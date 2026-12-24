@@ -89,7 +89,11 @@ export function StationDetailScreen({ stationId }: Props) {
   }, [toast]);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  const retry = () => setAttempt((n) => n + 1);
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    setRetrying(true);
+    setAttempt((n) => n + 1);
+  };
   // Background refreshes (app resumed) update prices in place; only a new
   // station (or one not found yet) shows the loading state.
   const refreshVersion = useForegroundRefresh();
@@ -115,6 +119,7 @@ export function StationDetailScreen({ stationId }: Props) {
       if (cancelled) return;
       setLoaded({ lookup, history });
       setLoading(false);
+      setRetrying(false);
       loadedId.current = lookup.station ? stationId : null;
     })();
     return () => {
@@ -237,7 +242,9 @@ export function StationDetailScreen({ stationId }: Props) {
       </div>
 
       <main className="w-full max-w-3xl mx-auto px-md pb-lg pt-md space-y-lg relative z-10">
-        {showsCopies && <LoadNotice kind="stale" text={t('load.stale')} retryLabel={t('common.retry')} onRetry={retry} />}
+        {showsCopies && (
+          <LoadNotice kind="stale" text={t('load.stale')} retryLabel={t('common.retry')} onRetry={retry} busy={retrying} />
+        )}
 
         {/* Identity card */}
         <section className="bg-surface-container-lowest border border-outline-variant p-lg rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
@@ -362,6 +369,7 @@ export function StationDetailScreen({ stationId }: Props) {
               view={historyChartView(seriesOf(f.selectedFuel), now, localeTag, messages, { historyFailed })}
               retryLabel={t('common.retry')}
               onRetry={retry}
+              busy={retrying}
             />
           </section>
         </div>

@@ -26,11 +26,12 @@ interface Props {
   /** « Réessayer », shown when the history could not be read. */
   retryLabel?: string;
   onRetry?: () => void;
+  busy?: boolean;
 }
 
-export function StationHistoryChart({ view, retryLabel, onRetry }: Props) {
+export function StationHistoryChart({ view, retryLabel, onRetry, busy }: Props) {
   if (view.kind === 'empty' && view.reason === 'unavailable' && retryLabel && onRetry) {
-    return <LoadNotice kind="error" text={view.message} retryLabel={retryLabel} onRetry={onRetry} />;
+    return <LoadNotice kind="error" text={view.message} retryLabel={retryLabel} onRetry={onRetry} busy={busy} />;
   }
   if (view.kind === 'empty') {
     return (

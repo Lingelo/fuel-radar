@@ -9,6 +9,7 @@ import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useViewportStations } from '../hooks/useViewportStations';
+import { retryMeta } from '../hooks/useMeta';
 import { emptyListReason, fitStep, mapStatus, viewportPins, type Bounds } from '../lib/viewportStations';
 import { useI18n } from '../i18n';
 import { haversineKm, formatDistance } from '../lib/distance';
@@ -867,10 +868,12 @@ export function MapScreen() {
     radius: radiusOutcome,
     fuelMode: view.fuelPins,
   });
-  // The radius and the view share the chip, so its button loads both again.
+  // The radius and the view share the chip, so its button loads both again
+  // (and meta.json, which has no message of its own: SPEC D4).
   const retryStations = () => {
     retryRadius();
     viewport.retry();
+    void retryMeta();
   };
   const emptyReason = emptyListReason({ hasLocation, loading: listLoading, failed: listFailed });
   /** `hint` adds what to do next (desktop list only: the phone's peek has no room). */

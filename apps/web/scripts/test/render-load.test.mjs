@@ -6,6 +6,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { LOCALE_TAGS, MESSAGES } from '../../src/i18n/messages.ts';
 import { historyChartView, readingSeries } from '../../src/lib/stationHistory.ts';
+import { favoritesNotice, trendsNotice } from '../../src/lib/loadNotices.ts';
 
 /*
  * What the user reads when a file could not be loaded (SPEC D4): a failure, or
@@ -78,3 +79,37 @@ for (const locale of LOCALES) {
     assert.ok(!html.includes(m['station.historySingle'].split('{')[0]), html);
   });
 }
+
+// ─── Favoris (SPEC R4) ──────────────────────────────────
+
+test('favoris : après un échec, ni « Chargement… » sans fin ni manque silencieux', () => {
+  const s = { total: 3, resolved: 0, failed: false, stale: false };
+  assert.equal(favoritesNotice({ ...s, failed: true }), 'error', 'aucun favori lu');
+  assert.equal(favoritesNotice({ ...s, resolved: 2, failed: true }), 'error', 'un favori manque');
+  assert.equal(favoritesNotice({ ...s, resolved: 0, stale: true }), 'error', 'absents d’une ancienne copie : on ne sait pas');
+  assert.equal(favoritesNotice({ ...s, resolved: 2, stale: true }), 'stale');
+  assert.equal(favoritesNotice({ ...s, resolved: 3, stale: true }), 'stale');
+  assert.equal(favoritesNotice({ ...s, resolved: 3, failed: true }), null, 'rien ne manque : le fichier en échec ne les concerne pas');
+  assert.equal(favoritesNotice({ ...s, resolved: 3, failed: true, stale: true }), 'stale');
+  assert.equal(favoritesNotice(s), null, 'sans panne : comportement inchangé');
+  assert.equal(favoritesNotice({ total: 0, resolved: 0, failed: true, stale: false }), null);
+});
+
+// ─── Tendances (SPEC R4) ────────────────────────────────
+
+const POINTS = { Gazole: [[1766361600000, 1.5]] };
+const read = (data) => ({ status: 'ok', data });
+const failure = (cached = null) => ({ status: 'error', cached });
+
+test('tendances : un échec est dit, au lieu de « historique jeune »', () => {
+  const countries = { countries: { ES: POINTS, FR: POINTS } };
+  assert.equal(trendsNotice('ES', read({ fuels: POINTS }), failure()), 'error');
+  assert.equal(trendsNotice('ES', read({ fuels: POINTS }), failure(countries)), 'stale');
+  assert.equal(trendsNotice('ES', failure(), read(countries)), null, 'l’archive française ne concerne pas l’Espagne');
+  assert.equal(trendsNotice('FR', read({ fuels: POINTS }), failure()), null, 'l’archive française suffit');
+  assert.equal(trendsNotice('FR', failure(), read(countries)), 'error', 'série courte affichée, mais l’archive manque');
+  assert.equal(trendsNotice('FR', failure({ fuels: POINTS }), read(countries)), 'stale');
+  assert.equal(trendsNotice('FR', { status: 'absent' }, read(countries)), null, 'fichier inexistant : pas une panne');
+  assert.equal(trendsNotice('FR', { status: 'absent' }, failure()), 'error', 'ni archive ni série de secours');
+  assert.equal(trendsNotice('FR', null, null), null, 'chargement en cours');
+});

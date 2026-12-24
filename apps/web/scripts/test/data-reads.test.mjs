@@ -292,3 +292,48 @@ describe('index des zones', () => {
     assert.equal(requests.length, 2);
   });
 });
+
+// ─── meta.json partagé par les écrans (R5) ──────────────
+
+describe('méta partagée (useMeta)', () => {
+  const loadMetaHook = () => load('/src/hooks/useMeta.ts');
+
+  test('503 puis 200 : le prochain écran redemande, sans attendre le rafraîchissement', async () => {
+    answers['meta.json'] = [status(503), json(META)];
+    const { loadMeta, currentMeta } = await loadMetaHook();
+    await loadMeta(0);
+    assert.equal(currentMeta().meta, null);
+    await loadMeta(0);
+    assert.deepEqual(currentMeta().meta, META);
+    await loadMeta(0);
+    assert.deepEqual(requests, ['meta.json', 'meta.json'], 'lue : plus rien à demander');
+  });
+
+  test('copie gardée en échec : affichée avec son heure de lecture, puis relue', async () => {
+    browserCache({ 'meta.json': json(META) });
+    answers['meta.json'] = [status(503), json({ ...META, lastUpdate: '2026-12-24T09:00:00Z' })];
+    const { loadMeta, currentMeta } = await loadMetaHook();
+    await loadMeta(0);
+    assert.deepEqual(currentMeta().meta, META);
+    assert.ok(currentMeta().at > 0);
+    await loadMeta(0);
+    assert.equal(currentMeta().meta.lastUpdate, '2026-12-24T09:00:00Z');
+  });
+
+  test('cinquante cartes à l’écran pendant une panne : une seule requête', async () => {
+    answers['meta.json'] = [status(503)];
+    const { loadMeta } = await loadMetaHook();
+    await Promise.all(Array.from({ length: 50 }, () => loadMeta(0)));
+    assert.equal(requests.length, 1);
+  });
+
+  test('« Réessayer » redemande méta seulement si la dernière lecture a échoué', async () => {
+    answers['meta.json'] = [status(503), json(META)];
+    const { loadMeta, retryMeta, currentMeta } = await loadMetaHook();
+    await loadMeta(3);
+    await retryMeta();
+    assert.deepEqual(currentMeta().meta, META);
+    await retryMeta();
+    assert.equal(requests.length, 2);
+  });
+});

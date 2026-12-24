@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
 import {
-  fetchCountriesHistory,
-  fetchNationalHistory,
+  readCountriesHistory,
+  readNationalHistory,
   timeAgo,
   type CountriesHistory,
   type NationalHistory,
   type TrendScope,
 } from '../lib/data';
+import { dataOf, type DataRead } from '../lib/dataFile';
+import { trendsNotice } from '../lib/loadNotices';
 import { FUEL_LABELS, FUEL_TYPES, type FuelType } from '../types';
 import { useI18n } from '../i18n';
 import { Icon } from '../components/Icon';
+import { LoadNotice } from '../components/LoadNotice';
 import { PriceChart } from '../components/PriceChart';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { formatPrice, formatPercent } from '../lib/format';
@@ -32,8 +35,10 @@ export function TrendsScreen() {
     { label: t('trends.range90'), days: 90 },
     { label: t('trends.range365'), days: 365 },
   ] as const;
-  const [data, setData] = useState<NationalHistory | null>(null);
-  const [countriesData, setCountriesData] = useState<CountriesHistory | null>(null);
+  const [national, setNational] = useState<DataRead<NationalHistory> | null>(null);
+  const [countries, setCountries] = useState<DataRead<CountriesHistory> | null>(null);
+  const data = national && dataOf(national);
+  const countriesData = countries && dataOf(countries);
   const [scope, setScope] = useState<TrendScope>('FR');
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState<30 | 90 | 365>(90);
@@ -44,14 +49,26 @@ export function TrendsScreen() {
 
   // Re-read when the app resumes after a while (installed PWA).
   const refreshVersion = useForegroundRefresh();
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
-    Promise.all([fetchNationalHistory(), fetchCountriesHistory()])
-      .then(([national, countries]) => {
-        setData(national);
-        setCountriesData(countries);
-      })
-      .finally(() => setLoading(false));
-  }, [refreshVersion]);
+    let cancelled = false;
+    Promise.all([readNationalHistory(), readCountriesHistory()]).then(([nationalRead, countriesRead]) => {
+      if (cancelled) return;
+      setNational(nationalRead);
+      setCountries(countriesRead);
+      setLoading(false);
+      setRetrying(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshVersion, attempt]);
+  const retry = () => {
+    setRetrying(true);
+    setAttempt((n) => n + 1);
+  };
+  const notice = trendsNotice(scope, national, countries);
 
   // France keeps its deep series rebuilt from the official yearly archive;
   // the other scopes only exist in the day-by-day accumulator file.
@@ -128,7 +145,8 @@ export function TrendsScreen() {
   // ES/PT/global series grow one point per day since they cannot be
   // backfilled — tell the user why the chart looks so empty at first.
   const maxPoints = Math.max(0, ...FUEL_TYPES.map((f) => (fuelSeries[f] ?? []).length));
-  const shortHistory = !loading && maxPoints < 7;
+  // Never after a failure: the series is not young, it could not be read.
+  const shortHistory = !loading && notice !== 'error' && maxPoints < 7;
 
   const ScopeSwitch = (
     <div className="flex gap-2 overflow-x-auto no-scrollbar">
@@ -197,6 +215,16 @@ export function TrendsScreen() {
 
           {ScopeSwitch}
 
+          {notice && (
+            <LoadNotice
+              kind={notice}
+              text={t(notice === 'error' ? 'load.historyError' : 'load.stale')}
+              retryLabel={t('common.retry')}
+              onRetry={retry}
+              busy={retrying}
+            />
+          )}
+
           {shortHistory && (
             <p className="text-body-sm text-on-surface-variant bg-surface-container-lowest border border-outline-variant rounded-xl px-md py-sm flex items-start gap-2">
               <Icon name="info" size={16} className="shrink-0 mt-0.5" />
@@ -262,7 +290,7 @@ export function TrendsScreen() {
             </div>
             {loading ? (
               <p className="text-body-sm text-on-surface-variant py-lg text-center">{t('common.loading')}</p>
-            ) : (
+            ) : notice === 'error' && maxPoints === 0 ? null : ( // the notice above says why there is no curve
               <PriceChart series={series} fuelColors={FUEL_COLORS} />
             )}
             <div className="mt-sm">{Legend}</div>

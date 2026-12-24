@@ -1,6 +1,6 @@
 import { activeLocaleTag, translate } from '../i18n';
 import type { MetaData, Station, StationHistoryData } from '../types';
-import { createDataStore, dataOf, isList, isRecord, type DataRead } from './dataFile';
+import { createDataStore, isList, isRecord, type DataRead } from './dataFile';
 import { calendarDaysAgo } from './dayLabel';
 import { formatDayAge, formatInstantAge } from './priceAge';
 import type { FileRead } from './viewportStations';
@@ -50,10 +50,6 @@ export async function readDepartment(dept: string): Promise<FileRead> {
   return r.status === 'ok' ? { status: 'ok', stations: r.data } : r;
 }
 
-/** A station file; `[]` when absent or unreachable without a copy (callers that need the difference use readDepartment). */
-export async function fetchDepartment(dept: string): Promise<Station[]> {
-  return dataOf(await stationFiles.read(dept)) ?? [];
-}
 
 /** Station files already in memory, whatever their age (SPEC A13: a pin's page opens without a new lookup). */
 export function loadedDepartments(): [string, Station[]][] {
@@ -63,9 +59,6 @@ export function loadedDepartments(): [string, Station[]][] {
 
 export const readMeta = (): Promise<DataRead<MetaData>> => metaFile.read();
 
-export async function fetchMeta(): Promise<MetaData | null> {
-  return dataOf(await readMeta());
-}
 
 export interface NationalHistory {
   fuels: Record<string, [number, number][]>;
@@ -74,9 +67,6 @@ export interface NationalHistory {
 
 export const readNationalHistory = (): Promise<DataRead<NationalHistory>> => nationalFile.read();
 
-export async function fetchNationalHistory(): Promise<NationalHistory | null> {
-  return dataOf(await readNationalHistory());
-}
 
 export type TrendScope = 'ALL' | 'FR' | 'ES' | 'PT';
 
@@ -93,9 +83,6 @@ export interface CountriesHistory {
 
 export const readCountriesHistory = (): Promise<DataRead<CountriesHistory>> => countriesFile.read();
 
-export async function fetchCountriesHistory(): Promise<CountriesHistory | null> {
-  return dataOf(await readCountriesHistory());
-}
 
 /** Per-station price history of a whole department; absent for Spain and Portugal (no such file). */
 export const readDeptHistory = (dept: string): Promise<DataRead<StationHistoryData>> => deptHistories.read(dept);
