@@ -205,8 +205,7 @@ if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   comme `render-age.test.mjs`), avec `fetch` et `caches` simulés et un module neuf par test.
 - **Rendu** des messages par `react-dom/server`, dans les quatre langues.
 - **Pipeline** : `validateCountry` et `runCountry`, avec un faux site en ligne, pour les trois pays.
-- **Bout en bout** : erreurs 503 simulées dans Chromium, bureau et téléphone. Chromium n'est pas installé sur
-  cette machine : si l'installation échoue, le noter et laisser la case décochée ; la CI lance ces tests.
+- **Bout en bout** : erreurs 503 simulées dans Chromium, bureau et téléphone.
 - Aucun test existant n'est retiré ni affaibli.
 
 ## Critères de réussite (chacun avec sa commande)
@@ -252,6 +251,31 @@ if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   Notre hébergeur répond 404 dans ce cas (C2).
 - Aucun seuil ne limite le nombre de stations sous une clé non officielle : elles restent visibles, et le
   résumé donne leur nombre.
+
+## Notes de construction (écarts au plan)
+
+- **Le cache vit dans `dataFile.ts`, pas dans `data.ts`.** Stations, historiques, méta, index et bornes
+  partagent `createDataStore` : la règle D1-D3 n'est écrite qu'une fois. Une lecture lente ne remplace jamais
+  une lecture plus récente.
+- **Un 404 suivi d'un 503 est un échec sans copie.** Une absence n'est pas une copie : l'app ne sait plus si le
+  fichier existe.
+- **`ev/meta.json` suit la règle de l'index** : il existe toujours, son 404 est un échec. Une tuile en 404 reste
+  une zone sans borne.
+- **Index des zones lu depuis une copie** : les stations s'affichent avec « derniers prix connus ». Station non
+  trouvée dans ce cas : échec, pas « introuvable », car une zone peut manquer à la copie.
+- **Vue trop large** : « Zoomez » passe devant « derniers prix connus » pour les épingles de la vue, qui ne sont
+  alors plus mises à jour.
+- **Cadrage après un échec partiel** : la carte se cadre tout de suite sur les stations lues, puis ne bouge plus.
+  À Bayonne, `64.json` en panne laisse les stations des Landes (`40.json`). Seul un échec total attend
+  « Réessayer ».
+- **Deux modules purs ajoutés** : `stationLookup.ts` (recherche d'une station pour la fiche) et `loadNotices.ts`
+  (choix du message des favoris et des tendances).
+- **`history.mjs` touché en plus** : il retire les espaces du code postal comme `france.mjs`, sinon l'historique
+  et la station seraient rangés sous deux clés.
+- **Relecture d'une clé disparue** : deux essais par fichier, une minute au plus pour toutes. Au-delà, « devenir
+  inconnu ».
+- **Non vérifié** : aucune vraie erreur 503 de l'hébergeur n'a été provoquée ; le résumé du job n'a pas été vu
+  sur un vrai run GitHub.
 
 ## Questions ouvertes
 

@@ -286,13 +286,13 @@ autres stations. `apps/web/README.md` : règle de lecture des fichiers.
 **Description:** Tout relancer, relire le diff face à la spec, compléter les notes de construction de `SPEC.md`.
 
 **Acceptance criteria:**
-- [ ] S14 : suite, lint, types, build et tests du push
+- [x] S14 : suite, lint, types, build et tests du push
   verify: `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b) && npm --prefix apps/web run build && node --test .github/checks/`
-- [ ] S13 : périmètre intact
+- [x] S13 : périmètre intact
   verify: `git diff --quiet $(git merge-base origin/main HEAD) -- apps/android apps/web/public/data apps/web/vite.config.ts .github`
 
 **Verification:**
-- [ ] Aucun test existant retiré ni affaibli : relire `git diff $(git merge-base origin/main HEAD) -- apps/web/scripts/test apps/web/e2e`
+- [x] Aucun test existant retiré ni affaibli : relire `git diff $(git merge-base origin/main HEAD) -- apps/web/scripts/test apps/web/e2e`
 
 **Dependencies:** Task 10
 
