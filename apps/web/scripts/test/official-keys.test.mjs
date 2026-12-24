@@ -4,7 +4,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OFFICIAL_KEYS, isOfficialKey, pipelineConfig } from '../lib/config.mjs';
+import { getDepartment, groupByDepartment, parseFranceLines } from '../lib/france.mjs';
 import { ES_PROVINCE_CODES } from '../lib/geoportal-xls.mjs';
+import { buildPortugalGroups, buildSpainGroups } from '../lib/iberia.mjs';
 import { runCountry } from '../lib/publish.mjs';
 import { MIN_STATIONS, validateCountry } from '../lib/validate.mjs';
 
@@ -116,3 +118,62 @@ for (const [country, { strays, real, kept }] of Object.entries(CASES)) {
     });
   });
 }
+
+// ─── Champs abîmés : une clé sûre, aucune station perdue (S10) ──
+
+/** Published by runCountry with the rest of the country: every station is on disk, under a safe file name. */
+async function assertPublished(country, groups) {
+  const { kept } = CASES[country];
+  const all = { ...groups, [kept]: [...(groups[kept] ?? []), ...enough(country)] };
+  const status = await run(country, all, liveSite(country, { [kept]: enough(country) }));
+  assert.equal(status.status, 'ok', status.error);
+  assert.equal(status.stations, Object.values(all).flat().length);
+  for (const [key, list] of Object.entries(groups)) {
+    assert.match(key, /^[A-Za-z0-9-]+$/);
+    for (const s of list) assert.ok(readJson(published(key)).some((p) => p.id === s.id && p.lat === s.lat), `${s.id} sous ${key}`);
+  }
+}
+
+test('France : un code postal qui n’a pas cinq chiffres va sous 00, sans perdre la station', async () => {
+  for (const cp of ['7/001', '', '750', '7500A', '750011', '../..', undefined]) assert.equal(getDepartment(cp), '00', String(cp));
+  assert.equal(getDepartment(' 75001 '), '75');
+  assert.equal(getDepartment('98000'), '98', 'Monaco : clé non officielle, mais lisible');
+
+  // Through the real parser: spaces must be removed before the zero-padding.
+  const pdv = (id, cp) => [`<pdv id="${id}" latitude="4885000" longitude="235000" cp="${cp}" pop="R">`, '<prix nom="Gazole" id="1" maj="2026-12-24 08:00:00" valeur="1.6"/>', '</pdv>'];
+  const lines = [...pdv(1, '7/001'), ...pdv(2, ' 1000'), ...pdv(3, '75001 '), ...pdv(4, ''), ...pdv(5, '98000')];
+  const { stations: parsed } = await parseFranceLines(lines, { now: NOW });
+  const groups = groupByDepartment(parsed);
+  assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l.map((s) => s.id)])), { '00': [1, 4], '01': [2], 75: [3], 98: [5] });
+  await assertPublished('FR', groups);
+});
+
+test('97400 : La Réunion sous 974, une station de métropole (79400 mal saisi) sous 00', async () => {
+  const at = (id, cp, lat, lng) => [id, { ...station(id, { cp, lat, lng }), services: [] }];
+  const groups = groupByDepartment(new Map([
+    at(1, '97400', -20.9, 55.45),
+    at(2, '97400', 46.41, -0.21),
+    at(3, '97100', 16.0, -61.73),
+    at(4, '97500', 46.78, -56.17), // Saint-Pierre-et-Miquelon: not a department, really at 46° north
+  ]));
+  assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l.map((s) => s.id)])), { '00': [2], 971: [3], 974: [1], 975: [4] });
+  await assertPublished('FR', groups);
+});
+
+test('Espagne : une province illisible va sous ES-00, sans perdre la station', async () => {
+  const row = (id, province) => ({ IDEESS: String(id), IDProvincia: province, Latitud: '40,1', 'Longitud (WGS84)': '-3,5', 'Precio Gasoleo A': '1,5', 'Tipo Venta': 'P' });
+  const rows = [row(1, '1/2'), row(2, ''), row(3, undefined), row(4, ' 28 '), row(5, '1'), row(6, '281'), row(7, 'Madrid'), row(8, '99')];
+  const { groups } = buildSpainGroups({ ListaEESSPrecio: rows }, { now: NOW });
+  const ids = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l.map((s) => s.id - OFFSET.ES)]));
+  assert.deepEqual(ids, { 'ES-00': [1, 2, 3, 6, 7], 'ES-28': [4], 'ES-01': [5], 'ES-99': [8] });
+  await assertPublished('ES', groups);
+});
+
+test('Portugal : un district réduit à rien va sous PT-outros, sans perdre la station', async () => {
+  const row = (Id, Distrito) => ({ Id, Distrito, Latitude: 38.7, Longitude: -9.1, Preco: '1,6 €', DataAtualizacao: '2026-12-24 08:00' });
+  const rows = [row(1, '???'), row(2, ''), row(3, undefined), row(4, 'Lisboa'), row(5, 'Lisbon'), row(6, '../Porto')];
+  const { groups } = buildPortugalGroups([{ fuel: 'Gazole', payload: { resultado: rows } }], { now: NOW });
+  const ids = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l.map((s) => s.id - OFFSET.PT)]));
+  assert.deepEqual(ids, { 'PT-outros': [1, 2, 3], 'PT-lisboa': [4], 'PT-lisbon': [5], 'PT-porto': [6] });
+  await assertPublished('PT', groups);
+});

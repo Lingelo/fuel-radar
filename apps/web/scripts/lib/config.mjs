@@ -62,5 +62,12 @@ export const OFFICIAL_KEYS = Object.freeze({
   ),
 });
 
+/**
+ * Key of a station whose field cannot be read: never official, always a safe
+ * file name. The station stays published at its real position — the app finds
+ * files by position, not by name.
+ */
+export const UNREADABLE_KEY = Object.freeze({ FR: '00', ES: 'ES-00', PT: 'PT-outros' });
+
 const officialKeys = new Set(Object.values(OFFICIAL_KEYS).flat());
 export const isOfficialKey = (key) => officialKeys.has(key);

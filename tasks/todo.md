@@ -209,13 +209,13 @@ d'outre-mer et latitude au-dessus de 40° → `00`. Espagne : province de un ou 
 Portugal : nom de district réduit à rien → `PT-outros`.
 
 **Acceptance criteria:**
-- [ ] S10 : les champs de C7 donnent une clé sans « / », le nombre de stations publiées ne change pas, `runCountry` publie
+- [x] S10 : les champs de C7 donnent une clé sans « / », le nombre de stations publiées ne change pas, `runCountry` publie
   verify: `node --test apps/web/scripts/test/official-keys.test.mjs`
-- [ ] `97400` : `974` à La Réunion, `00` en métropole ; tests actuels de `getDepartment` inchangés
+- [x] `97400` : `974` à La Réunion, `00` en métropole ; tests actuels de `getDepartment` inchangés
   verify: `node --test apps/web/scripts/test/official-keys.test.mjs apps/web/scripts/test/france.test.mjs apps/web/scripts/test/iberia.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
+- [x] `npm --prefix apps/web test`
 
 **Dependencies:** Task 7
 
