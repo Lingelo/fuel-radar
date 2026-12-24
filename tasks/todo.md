@@ -120,13 +120,13 @@ site en ligne est injoignable et que le run suivant réessaiera, sans commande (
 (plancher, prix, doublons).
 
 **Acceptance criteria:**
-- [ ] S6 : 9 920 → 11 567 publié sans option ; au-delà de ×1,2 → refus, commande dans l'annotation, dans le statut et dans la section « Pays non mis à jour »
+- [x] S6 : 9 920 → 11 567 publié sans option ; au-delà de ×1,2 → refus, commande dans l'annotation, dans le statut et dans la section « Pays non mis à jour »
   verify: `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/meta.test.mjs`
-- [ ] Le refus de couverture reste une seule ligne du résumé (pas de « ; » séparateur)
+- [x] Le refus de couverture reste une seule ligne du résumé (pas de « ; » séparateur)
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs apps/web/scripts/test/meta.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 4
 

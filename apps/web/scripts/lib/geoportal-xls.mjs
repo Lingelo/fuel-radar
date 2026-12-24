@@ -24,6 +24,7 @@
  */
 
 import { ES_FUEL_COLUMNS, ES_ID_OFFSET, formatMadridFecha, normalizeBrand, parseCoord, parsePrice } from './iberia.mjs';
+import { acceptCountChangeHint } from './validate.mjs';
 
 export const GEOPORTAL_XLS_URL = 'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls';
 
@@ -453,14 +454,19 @@ export function floorPercent(part, total) {
  * 9 517 of its 9 920 ids that way (measured 24/12/2026).
  *
  * `acceptCountChange` lowers the bar to MIN_COVERAGE_ACCEPTED, for a `live`
- * reference only: the checkout's (98.34 %) would otherwise get in.
+ * reference only: the checkout's (98.34 %) would otherwise get in. The message
+ * says what to run when that option is the way out, and that it is not otherwise.
  * @param {ReturnType<typeof matchStationIds>['stats']} idStats
  * @param {{ acceptCountChange?: boolean, origin?: 'live'|'checkout' }} [context]
  */
 export function checkIdCoverage({ reference, byPosition }, { acceptCountChange = false, origin = 'live' } = {}) {
   if (!(reference > 0)) throw new Error('no published station to compare the workbook with (empty station-id reference)');
   const min = acceptCountChange && origin === 'live' ? MIN_COVERAGE_ACCEPTED : MIN_COVERAGE;
-  if (byPosition / reference < min) {
-    throw new Error(`only ${byPosition} of the ${reference} published stations found (${floorPercent(byPosition, reference)} %, min ${min * 100} %)`);
-  }
+  const coverage = byPosition / reference;
+  if (coverage >= min) return;
+  let next;
+  if (origin !== 'live') next = 'compared with the old checkout files because the live site was unreachable, the next run will retry';
+  else if (coverage >= MIN_COVERAGE_ACCEPTED) next = acceptCountChangeHint('ES');
+  else next = `partial workbook or wrong reference, accept_count_change does not lift this below ${MIN_COVERAGE_ACCEPTED * 100} %`;
+  throw new Error(`only ${byPosition} of the ${reference} published stations found (${floorPercent(byPosition, reference)} %, min ${min * 100} %) — ${next}`);
 }

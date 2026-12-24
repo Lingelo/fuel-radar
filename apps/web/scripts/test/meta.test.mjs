@@ -99,6 +99,15 @@ test('sourceReport : avertissements existants gardés (brands/history, source no
   assert.deepEqual(r.summary, []);
 });
 
+test('sourceReport : la commande de validation manuelle arrive entière dans le résumé', () => {
+  const command = 'gh workflow run update-data.yml -f accept_count_change=ES';
+  const error = `rejected by publication guards: 11900 stations vs 9500 previously (×1.25, allowed 0.8–1.2) — check the source, then run: ${command}`;
+  const r = sourceReport({ FR: ok(), ES: { ...esStale(1), error }, PT: ok() }, { now: NOW });
+  const line = r.summary.find((l) => l.startsWith('  - '));
+  assert.ok(line.endsWith(command), line);
+  assert.equal(r.errors.length, 0, 'le job reste vert avant 48 h');
+});
+
 test('splitSourceReasons : une raison par source, échéance du pays comprise', () => {
   assert.deepEqual(splitSourceReasons('no usable Spanish source — a: x (ECONNRESET) ; b: HTTP 503'), ['a: x (ECONNRESET)', 'b: HTTP 503']);
   assert.deepEqual(

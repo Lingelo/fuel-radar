@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { priceAge } from '../../src/lib/priceAge.ts';
 import { pipelineConfig } from '../lib/config.mjs';
 import { ES_ID_OFFSET } from '../lib/iberia.mjs';
+import { sourceReport } from '../lib/meta.mjs';
 import { runCountry } from '../lib/publish.mjs';
 import { fetchSpain, loadSpainReference, spainSources } from '../lib/spain-sources.mjs';
 import { published, station, stations, workbook } from './tools/es-workbook.mjs';
@@ -290,6 +291,38 @@ test('accept_count_change ne fait pas accepter une référence décalée, vide, 
   assert.match(await refusal(stations(600), shift(reference, 0.0001), accept), /0 of the 600 published stations/);
   assert.match(await refusal(stations(600), {}, accept), /no published station to compare/);
   assert.match(await refusal(stations(588), reference, { ...accept, origin: 'checkout' }), /588 of the 600 published stations found \(98 %, min 99 %/);
+});
+
+/** Les lignes « raison » de l'Espagne dans le résumé du job, pour ce refus. */
+function reportedReasons(error) {
+  const ok = { status: 'ok', lastUpdate: NOW.at };
+  const { summary } = sourceReport({ FR: ok, PT: ok, ES: { status: 'stale', source: 'live', lastUpdate: BEFORE.at, error } }, { now: new Date(NOW.at) });
+  return summary.filter((l) => l.startsWith('  - '));
+}
+
+test('refus entre 95 et 99 % : le message donne la commande, sur une seule ligne du résumé', async () => {
+  const message = await refusal(stations(588), published(stations(600), BEFORE.fecha));
+  assert.deepEqual(reportedReasons(message), [
+    '  - geoportalgasolineras.es: only 588 of the 600 published stations found (98 %, min 99 %) — check the source, then run: gh workflow run update-data.yml -f accept_count_change=ES',
+  ]);
+});
+
+test('refus sous 95 % : le message dit que l’option n’aide pas, avec ou sans elle', async () => {
+  const reference = published(stations(600), BEFORE.fecha);
+  for (const [acceptCountChange, min] of [[false, 99], [true, 95]]) {
+    const message = await refusal(stations(564), reference, { acceptCountChange });
+    assert.deepEqual(reportedReasons(message), [
+      `  - geoportalgasolineras.es: only 564 of the 600 published stations found (94 %, min ${min} %) — partial workbook or wrong reference, accept_count_change does not lift this below 95 %`,
+    ]);
+    assert.doesNotMatch(message, /gh workflow run/);
+  }
+});
+
+test('refus avec la référence du dépôt : pas de commande, le run suivant réessaiera', async () => {
+  const message = await refusal(stations(588), published(stations(600), BEFORE.fecha), { origin: 'checkout' });
+  assert.deepEqual(reportedReasons(message), [
+    '  - geoportalgasolineras.es: only 588 of the 600 published stations found (98 %, min 99 %) — compared with the old checkout files because the live site was unreachable, the next run will retry',
+  ]);
 });
 
 // ─── Jusqu'à la publication : runCountry et site en ligne simulé ──
