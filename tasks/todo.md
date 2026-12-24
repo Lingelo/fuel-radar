@@ -36,11 +36,11 @@ jour. Test sur le script réel, lancé avec `FUEL_DATA_DIR` et `FUEL_PIPELINE_DI
 avec des `d` au jour et un `d` ISO du même jour.
 
 **Acceptance criteria:**
-- [ ] S9 : points ES et ALL du jour présents, à midi UTC du bon jour ; sans `d` ISO, résultat inchangé
+- [x] S9 : points ES et ALL du jour présents, à midi UTC du bon jour ; sans `d` ISO, résultat inchangé
   verify: `node --test apps/web/scripts/test/history-countries.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
+- [x] `npm --prefix apps/web test`
 
 **Dependencies:** None
 
@@ -51,7 +51,7 @@ avec des `d` au jour et un `d` ISO du même jour.
 **Estimated scope:** S
 
 ## Checkpoint: le correctif (après T1-T2)
-- [ ] Suite et lint : `npm --prefix apps/web test && npm --prefix apps/web run lint`
+- [x] Suite et lint : `npm --prefix apps/web test && npm --prefix apps/web run lint`
 
 ## Task 3: Une station absente garde sa vraie date, sept jours au plus (A4, R2, R3)
 

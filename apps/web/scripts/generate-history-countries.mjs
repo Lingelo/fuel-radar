@@ -84,7 +84,10 @@ function collectPrices() {
         for (const scope of [country, 'ALL']) {
           const bucket = acc.get(scope).get(fuel);
           bucket.prices.push(fp.p);
-          if (typeof fp.d === 'string' && fp.d > bucket.latestDate) bucket.latestDate = fp.d;
+          // The day only: a Spanish station kept from an earlier reading carries
+          // a full instant (keepMissingStations), which would sort after the bare day.
+          const day = typeof fp.d === 'string' ? fp.d.slice(0, 10) : '';
+          if (day > bucket.latestDate) bucket.latestDate = day;
         }
       }
     }
