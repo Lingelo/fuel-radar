@@ -14,7 +14,9 @@ on:
       accept_count_change:
         description: >-
           Countries (e.g. "PT" or "ES,PT") whose station count may differ by
-          more than 20 % from the last publication, for THIS run only. Use
+          more than 20 % from the last publication, or lose a province, for
+          THIS run only. ES also accepts a Geoportal workbook with 95 % of the
+          published stations (99 % otherwise) and retires the missing ones. Use
           after checking the feed changed for a legitimate reason. Leave empty
           for regular runs.
         required: false

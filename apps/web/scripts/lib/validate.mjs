@@ -27,7 +27,9 @@ export const MAX_REJECTED_PRICE_RATIO = 0.02;
  * on every run, since the baseline is the last published count. Set
  * FUEL_ACCEPT_COUNT_CHANGE=PT (comma-separated) for ONE manual run; it skips
  * the ratio check and the missing-department check (a province really
- * removed upstream) — floor, prices, median and duplicates still apply.
+ * removed upstream) — floor, prices, median and duplicates still apply. For
+ * ES it also lowers the bar of the Geoportal workbook (MIN_COVERAGE_ACCEPTED
+ * in geoportal-xls.mjs).
  */
 export function acceptedCountChanges(env = process.env) {
   const known = new Set(Object.keys(MIN_STATIONS));

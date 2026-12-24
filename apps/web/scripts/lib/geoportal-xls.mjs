@@ -19,6 +19,12 @@
  * safely is left without an id: buildSpainGroups drops it and counts it in
  * `badId`. An id is never invented.
  *
+ * The other way round, two questions about the published stations:
+ *  - does the workbook still contain them (checkIdCoverage)? If not, the file
+ *    is partial or the reference is wrong, and the source is refused;
+ *  - what becomes of the few it lacks (keepMissingStations)? Kept for a few
+ *    days with the real instant of their reading, never dated again.
+ *
  * SheetJS (Apache-2.0) is loaded lazily, only when this source is reached; it
  * is a devDependency of the data scripts, never imported by the web app.
  */

@@ -166,13 +166,17 @@ de `accept_count_change` dans `update-data.yml` (texte seul). Créer `probe-es-g
 et vrai site, `fetchSpain` limité au Geoportal, nombres affichés, aucune écriture, code 1 si refusé.
 
 **Acceptance criteria:**
-- [ ] S10 : vrai classeur accepté, couverture ≥ 99 % ; noter ici les nombres, ou l'erreur réseau exacte sans cocher
+- [x] S10 : vrai classeur accepté, couverture ≥ 99 % ; noter ici les nombres, ou l'erreur réseau exacte sans cocher
   verify: `node apps/web/scripts/test/tools/probe-es-geoportal.mjs`
-- [ ] Workflow : seule la description de l'entrée change, tests du push verts
+- [x] Workflow : seule la description de l'entrée change, tests du push verts
   verify: `node --test .github/checks/ && git diff --stat $(git merge-base main HEAD) -- .github`
 
 **Verification:**
-- [ ] `npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web run lint`
+
+**Résultat S10 (24/12/2026, classeur de 03:00, site du 21/12) :** accepté. 9 904 sur 9 920 (99,8 %),
+0 contradiction, 1 486 lignes sans identifiant, 16 gardées (relevé du 21/12 02:00 UTC), 0 retirée ;
+9 920 stations dans 52 provinces.
 
 **Dependencies:** Tasks 4, 5, 6
 
