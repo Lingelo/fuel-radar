@@ -10,7 +10,7 @@ import { useFavorites } from '../state/FavoritesContext';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useViewportStations } from '../hooks/useViewportStations';
 import { retryMeta } from '../hooks/useMeta';
-import { emptyListReason, fitStep, mapStatus, viewportPins, type Bounds } from '../lib/viewportStations';
+import { chargerStatus, emptyListReason, fitStep, mapStatus, viewportPins, type Bounds } from '../lib/viewportStations';
 import { useI18n } from '../i18n';
 import { haversineKm, formatDistance } from '../lib/distance';
 import { darkTiles } from '../lib/tiles';
@@ -735,7 +735,7 @@ export function MapScreen() {
   const fitReady = view.evPins ? !evData.loading : !loading && loadedFor === f.userLocation;
   const listCount = view.evPins ? evInView.length : visible.length;
   const listLoading = view.evPins ? evData.loading : loading;
-  const listFailed = view.evPins ? evData.failed : radiusOutcome === 'failed';
+  const listFailed = (view.evPins ? evData.outcome : radiusOutcome) === 'failed';
 
   // When the user-driven inputs change, reset both scroll containers to the
   // start so the first station of the list is the first card the user sees.
@@ -868,6 +868,9 @@ export function MapScreen() {
     radius: radiusOutcome,
     fuelMode: view.fuelPins,
   });
+  const evStatus = view.evPins && hasLocation && !activeRoute
+    ? chargerStatus({ loading: evData.loading, outcome: evData.outcome, visible: evVisible.length })
+    : null;
   // The radius and the view share the chip, so its button loads both again
   // (and meta.json, which has no message of its own: SPEC D4).
   const retryStations = () => {
@@ -1467,14 +1470,23 @@ export function MapScreen() {
           </div>
         )}
 
-        {/* Charging layer status: nothing in the radius, or data unavailable */}
-        {view.evPins && hasLocation && !evData.loading && evVisible.length === 0 && !activeRoute && (
+        {/* Charging layer status: data unavailable or from a copy, or nothing in the radius */}
+        {(evStatus === 'failed' || evStatus === 'stale') && (
+          <LoadNotice
+            kind={evStatus === 'failed' ? 'error' : 'stale'}
+            text={t(evStatus === 'failed' ? 'ev.unavailable' : 'ev.stale')}
+            retryLabel={t('common.retry')}
+            onRetry={evData.retry}
+            className="absolute top-[10.5rem] md:top-16 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] w-max max-w-[90%]"
+          />
+        )}
+        {evStatus === 'none' && (
           <div
             role="status"
             className="absolute top-[10.5rem] md:top-16 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
           >
             <Icon name="bolt" size={14} filled className="text-[#2dd4bf] shrink-0" />
-            {evData.failed ? t('ev.unavailable') : t('ev.noneWith', { filters: evFilterSummary })}
+            {t('ev.noneWith', { filters: evFilterSummary })}
           </div>
         )}
 

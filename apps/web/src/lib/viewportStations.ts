@@ -180,6 +180,16 @@ export function emptyListReason(s: { hasLocation: boolean; loading: boolean; fai
 }
 
 /**
+ * Message of the charging layer once loaded (SPEC D6). A partial failure is
+ * said too: the nearest charger may be in the missing tile.
+ */
+export function chargerStatus(s: { loading: boolean; outcome: LoadOutcome; visible: number }): 'failed' | 'stale' | 'none' | null {
+  if (s.loading) return null; // the map's own chip says « loading »
+  if (s.outcome !== 'ok') return s.outcome;
+  return s.visible === 0 ? 'none' : null;
+}
+
+/**
  * Automatic framing of a new position (SPEC D5): once its load is over, with
  * something to frame or nothing missing. A total failure holds it until
  * « Réessayer » brings the stations — unless the user has moved the map since:

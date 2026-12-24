@@ -337,3 +337,69 @@ describe('méta partagée (useMeta)', () => {
     assert.equal(requests.length, 2);
   });
 });
+
+// ─── Bornes (R6) ────────────────────────────────────────
+
+describe('bornes : même règle que les stations', () => {
+  const loadEv = () => load('/src/lib/ev.ts');
+  const source = { name: 'IRVE', url: 'https://example.test', licence: 'LO', licenceUrl: 'https://example.test' };
+  const country = (code, tiles) => ({ country: code, status: 'ok', source, tiles });
+  const EV_META = { countries: { FR: country('FR', { a: [43, 44, -2, -1], b: [43, 44, -2, -1] }) } };
+  const borne = (id) => ({ id, lat: 43.5, lng: -1.5, kw: 150 });
+  const around = (m) => m.fetchEvAround(43.5, -1.5, 10);
+  const ids = (r) => r.stations.map((s) => s.id);
+
+  test('tuile en 503 puis 200 : échec annoncé, les autres tuiles restent, puis tout est lu', async () => {
+    answers['ev/meta.json'] = [json(EV_META)];
+    answers['ev/FR/a.json'] = [json([borne('FR1')])];
+    answers['ev/FR/b.json'] = [status(503), json([borne('FR2')])];
+    const m = await loadEv();
+    const first = await around(m);
+    assert.deepEqual([ids(first), first.outcome], [['FR1'], 'failed']);
+    const second = await around(m);
+    assert.deepEqual([ids(second), second.outcome], [['FR1', 'FR2'], 'ok']);
+    assert.equal(requests.filter((r) => r === 'ev/FR/b.json').length, 2);
+    assert.equal(requests.filter((r) => r === 'ev/FR/a.json').length, 1, 'la tuile lue n’est pas redemandée');
+  });
+
+  test('tuile en 404 : vide, sans échec', async () => {
+    answers['ev/meta.json'] = [json(EV_META)];
+    answers['ev/FR/a.json'] = [json([borne('FR1')])];
+    answers['ev/FR/b.json'] = [html(404)];
+    const r = await around(await loadEv());
+    assert.deepEqual([ids(r), r.outcome], [['FR1'], 'ok']);
+  });
+
+  test('503 après une lecture réussie : dernières données connues', async () => {
+    answers['ev/meta.json'] = [json(EV_META)];
+    answers['ev/FR/a.json'] = [json([borne('FR1')]), status(503)];
+    answers['ev/FR/b.json'] = [json([])];
+    const m = await loadEv();
+    await around(m);
+    m.invalidateEv();
+    const r = await around(m);
+    assert.deepEqual([ids(r), r.outcome], [['FR1'], 'stale']);
+  });
+
+  test('méta des bornes en échec : échec ; servie par une copie : dernières données connues', async () => {
+    answers['ev/meta.json'] = [status(503), json(EV_META), html(503)];
+    answers['ev/FR/a.json'] = [json([borne('FR1')])];
+    answers['ev/FR/b.json'] = [json([])];
+    const m = await loadEv();
+    const down = await around(m);
+    assert.deepEqual([down.meta, down.outcome], [null, 'failed']);
+    assert.equal((await around(m)).outcome, 'ok');
+    m.invalidateEv();
+    const copy = await around(m);
+    assert.deepEqual([ids(copy), copy.outcome], [['FR1'], 'stale']);
+  });
+
+  test('méta des bornes absente ou sans pays : bornes indisponibles, comme avant', async () => {
+    for (const answer of [html(404), json({ version: 1 })]) {
+      server.moduleGraph.invalidateAll();
+      answers['ev/meta.json'] = [answer];
+      const r = await around(await loadEv());
+      assert.deepEqual([r.meta, r.stations, r.outcome], [null, [], 'failed']);
+    }
+  });
+});

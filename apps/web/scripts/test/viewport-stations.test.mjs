@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 // Pure module, loaded through Node's type stripping.
 import {
   MAX_VIEWPORT_FILES,
+  chargerStatus,
   emptyListReason,
   findLoadedStation,
   fitStep,
@@ -255,4 +256,17 @@ test('fitStep : après un échec total, attend « Réessayer », sauf si l’uti
   // Moved in between: the map must not jump back.
   assert.equal(fitStep({ ...failure, movedSinceFailure: true }), 'drop');
   assert.equal(fitStep({ ready: true, failed: false, points: 5, movedSinceFailure: true }), 'drop');
+});
+
+// ─── Puce des bornes (SPEC D6) ──────────────────────────
+
+test('chargerStatus : échec même partiel > dernières données connues > aucune borne ; rien pendant le chargement', () => {
+  const s = { loading: false, outcome: 'ok', visible: 4 };
+  assert.equal(chargerStatus(s), null);
+  assert.equal(chargerStatus({ ...s, visible: 0 }), 'none');
+  assert.equal(chargerStatus({ ...s, outcome: 'failed', visible: 0 }), 'failed');
+  assert.equal(chargerStatus({ ...s, outcome: 'failed' }), 'failed', 'échec partiel');
+  assert.equal(chargerStatus({ ...s, outcome: 'stale' }), 'stale');
+  assert.equal(chargerStatus({ ...s, outcome: 'stale', visible: 0 }), 'stale');
+  assert.equal(chargerStatus({ ...s, loading: true, outcome: 'failed' }), null);
 });

@@ -158,13 +158,13 @@ le moment » s'affiche aussi en cas d'échec partiel, avec « Réessayer » ; la
 message que celle du bureau.
 
 **Acceptance criteria:**
-- [ ] S4 : tuile en 503 puis 200 → `failed`, puis bornes lues, deux requêtes ; tuile en 404 → vide, sans échec
+- [x] S4 : tuile en 503 puis 200 → `failed`, puis bornes lues, deux requêtes ; tuile en 404 → vide, sans échec
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
-- [ ] Tests existants des bornes inchangés et verts
+- [x] Tests existants des bornes inchangés et verts
   verify: `npm --prefix apps/web test`
 
 **Verification:**
-- [ ] `npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Dependencies:** Task 1, Task 3
 
@@ -175,7 +175,7 @@ message que celle du bureau.
 **Estimated scope:** M
 
 ## Checkpoint: application (après T4-T6)
-- [ ] Suite et build : `npm --prefix apps/web test && npm --prefix apps/web run build`
+- [x] Suite et build : `npm --prefix apps/web test && npm --prefix apps/web run build`
 
 ## Task 7: Seules les clés officielles sont obligatoires (D7, D8, R7)
 
