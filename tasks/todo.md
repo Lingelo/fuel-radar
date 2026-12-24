@@ -192,11 +192,13 @@ et vrai site, `fetchSpain` limité au Geoportal, nombres affichés, aucune écri
 **Description:** Passer S1 à S12 et relire le diff des tests existants.
 
 **Acceptance criteria:**
-- [ ] S1-S9 et S12 : suite, lint, types, build et tests du push verts
+- [x] S1-S9 et S12 : suite, lint, types, build et tests du push verts
   verify: `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b) && npm --prefix apps/web run build && node --test .github/checks/`
 - [ ] S11 : périmètre intact
   verify: `git diff --quiet $(git merge-base main HEAD) -- apps/web/src apps/android apps/web/public/data`
-- [ ] Dans les tests existants, seules les attentes d'A8 ont changé (relecture du diff)
+- [x] S11 contre la vraie base (le `main` local est en retard, la commande ci-dessus compte le lot #57)
+  verify: `git diff --quiet origin/main...HEAD -- apps/web/src apps/android apps/web/public/data`
+- [x] Dans les tests existants, seules les attentes d'A8 ont changé (relecture du diff)
   verify: `git diff $(git merge-base main HEAD) -- apps/web/scripts/test/geoportal-xls.test.mjs`
 
 **Dependencies:** Tasks 1-7

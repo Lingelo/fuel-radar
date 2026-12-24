@@ -256,6 +256,23 @@ ne tourne pas dans la CI.
   station gardée. Défaut existant pour `lastUpdate`.
 - La moyenne nationale du jour inclut les stations gardées : environ 1 % des prix, sept jours au plus.
 
+## Notes de construction (24/12/2026)
+
+Choix faits en construisant, sans changer les décisions ci-dessus :
+
+- **La couverture est contrôlée avant le plancher.** Avec une référence fausse, aucune ligne n'a
+  d'identifiant : « 0 stations, below the floor » cachait la vraie cause.
+- **Prix illisible n'est pas prix retiré (A4).** Une station listée avec un prix non plausible (« 15,99 »)
+  est gardée avec son ancien relevé. Seuls une vente restreinte ou des prix tous vides la retirent.
+- **Contradiction (A3) :** une voisine contraire au même point n'empêche pas de reconnaître la bonne
+  station. La ligne est refusée seulement si toutes les stations du point la contredisent.
+- **La commande n'est proposée que si l'option lève toutes les raisons (A6).** Un flux tronqué échoue au
+  plancher et au ratio : la commande mènerait à un second refus.
+- **Précision sur A2 :** l'usure ne s'accumule que si rien n'est publié. Quand le classeur passe
+  régulièrement, les absentes quittent la référence au bout de sept jours.
+- **S11 :** le `main` local de cette copie s'arrête au lot #52. La commande écrite compte donc le lot #57
+  dans le diff. Le périmètre est vérifié contre `origin/main`.
+
 ## Questions ouvertes
 
 Aucune qui bloque. À confirmer en revue : la durée de sept jours (A4) et la récupération des 1 371 stations
