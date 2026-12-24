@@ -169,6 +169,25 @@ export function mapStatus(s: {
   return null;
 }
 
+/** Why a list shows nothing, for the desktop and the phone alike: « none » only when everything was read. */
+export function emptyListReason(s: { hasLocation: boolean; loading: boolean; failed: boolean }): 'welcome' | 'loading' | 'failed' | 'none' {
+  if (!s.hasLocation) return 'welcome';
+  if (s.loading) return 'loading';
+  return s.failed ? 'failed' : 'none';
+}
+
+/**
+ * Automatic framing of a new position (SPEC D5): once its load is over, with
+ * something to frame or nothing missing. A total failure holds it until
+ * « Réessayer » brings the stations — unless the user has moved the map since:
+ * it must not jump back.
+ */
+export function fitStep(s: { ready: boolean; failed: boolean; points: number; movedSinceFailure: boolean }): 'wait' | 'hold' | 'fit' | 'drop' {
+  if (s.movedSinceFailure) return 'drop';
+  if (!s.ready) return 'wait';
+  return s.failed && s.points === 0 ? 'hold' : 'fit';
+}
+
 /**
  * A13: a pin of the view opens its station page; the page first looks in
  * the files already loaded (any key), and gets the file key for the history.

@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 // Pure module, loaded through Node's type stripping.
 import {
   MAX_VIEWPORT_FILES,
+  emptyListReason,
   findLoadedStation,
+  fitStep,
   loadFiles,
   loadOutcome,
   mapStatus,
@@ -221,4 +223,36 @@ test('mapStatus : en mode Bornes, l’état du rayon carburant est ignoré', () 
   assert.equal(mapStatus({ ...IDLE, fuelMode: false, radius: 'failed' }), null);
   assert.equal(mapStatus({ ...IDLE, fuelMode: false, radius: 'stale' }), null);
   assert.equal(mapStatus({ ...IDLE, fuelMode: false, radius: 'failed', loading: true }), 'loading', 'chargement des bornes');
+});
+
+// ─── Liste vide (bureau et téléphone) ───────────────────
+
+test('emptyListReason : après un échec, la liste vide ne dit jamais « aucune station »', () => {
+  const list = { hasLocation: true, loading: false, failed: false };
+  assert.equal(emptyListReason({ ...list, failed: true }), 'failed');
+  assert.equal(emptyListReason(list), 'none');
+  assert.equal(emptyListReason({ ...list, loading: true }), 'loading');
+  assert.equal(emptyListReason({ ...list, loading: true, failed: true }), 'loading', 'nouvel essai en cours');
+  assert.equal(emptyListReason({ hasLocation: false, loading: false, failed: false }), 'welcome');
+});
+
+// ─── Cadrage automatique (SPEC D5) ──────────────────────
+
+test('fitStep : cadre dès que le chargement est fini, même partiel, ou sans aucune station', () => {
+  const load = { ready: true, failed: false, points: 5, movedSinceFailure: false };
+  assert.equal(fitStep({ ...load, ready: false }), 'wait');
+  assert.equal(fitStep(load), 'fit');
+  assert.equal(fitStep({ ...load, failed: true }), 'fit', 'échec partiel : il y a de quoi cadrer');
+  assert.equal(fitStep({ ...load, points: 0 }), 'fit', 'zone vraiment vide : rien à attendre');
+});
+
+test('fitStep : après un échec total, attend « Réessayer », sauf si l’utilisateur a déplacé la carte', () => {
+  const failure = { ready: true, failed: true, points: 0, movedSinceFailure: false };
+  assert.equal(fitStep(failure), 'hold');
+  // « Réessayer », then the stations.
+  assert.equal(fitStep({ ...failure, ready: false }), 'wait');
+  assert.equal(fitStep({ ...failure, failed: false, points: 5 }), 'fit');
+  // Moved in between: the map must not jump back.
+  assert.equal(fitStep({ ...failure, movedSinceFailure: true }), 'drop');
+  assert.equal(fitStep({ ready: true, failed: false, points: 5, movedSinceFailure: true }), 'drop');
 });

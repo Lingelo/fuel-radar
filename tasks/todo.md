@@ -71,17 +71,17 @@ station ou sans échec ; en attente après un échec total, abandonné dès que 
 en quatre langues.
 
 **Acceptance criteria:**
-- [ ] S6 : `LoadNotice` rendu dans les quatre langues : `role="alert"` pour l'échec, bouton présent dans les deux cas
+- [x] S6 : `LoadNotice` rendu dans les quatre langues : `role="alert"` pour l'échec, bouton présent dans les deux cas
   verify: `node --test apps/web/scripts/test/render-load.test.mjs`
-- [ ] Une liste vide après un échec ne dit jamais « aucune station » : le choix du message est une fonction pure de `viewportStations.ts`, commune au bureau et au téléphone (parcours réel en T10)
+- [x] Une liste vide après un échec ne dit jamais « aucune station » : le choix du message est une fonction pure de `viewportStations.ts`, commune au bureau et au téléphone (parcours réel en T10)
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] S5 : cadrage (complet, partiel, échec total puis « Réessayer », échec total puis déplacement) et rayon ignoré en mode Bornes, en fonctions pures
+- [x] S5 : cadrage (complet, partiel, échec total puis « Réessayer », échec total puis déplacement) et rayon ignoré en mode Bornes, en fonctions pures
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] Tests existants de la carte inchangés et verts
+- [x] Tests existants de la carte inchangés et verts
   verify: `npm --prefix apps/web test`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint && npm --prefix apps/web run build`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint && npm --prefix apps/web run build`
 
 **Dependencies:** Task 2
 
@@ -93,7 +93,7 @@ en quatre langues.
 **Estimated scope:** M
 
 ## Checkpoint: la carte ne ment plus (après T1-T3)
-- [ ] Suite, lint et types : `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
+- [x] Suite, lint et types : `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
 
 ## Task 4: Fiche station et historique (D4, R4)
 
