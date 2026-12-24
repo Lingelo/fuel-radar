@@ -4,276 +4,245 @@ status: approved
 date: 2026-12-24
 ---
 
-# Spec : la source de secours espagnole n'est plus refusée à tort — V1
+# Spec : une panne n'est plus une zone vide, un faux département ne bloque plus un pays — V1
 
 > Portes SPEC et PLAN validées d'avance par Angelo (mode headless, 24/12/2026). Les choix ont été
 > tranchés sans question ; chacun porte son trade-off (§ Décisions).
-> Spec précédente archivée (lot #57) :
-> [`docs/specs/2026-12-23-heure-exacte-releves-spec.md`](docs/specs/2026-12-23-heure-exacte-releves-spec.md).
+> Spec précédente archivée (lot #58, fusionné) :
+> [`docs/specs/2026-12-24-secours-espagnol-refuse-a-tort-spec.md`](docs/specs/2026-12-24-secours-espagnol-refuse-a-tort-spec.md).
 
 ## Objectif
 
-Depuis le 21/12/2026, les prix espagnols sont figés. Depuis GitHub, l'API du ministère est injoignable.
-Le classeur officiel du Geoportal répond par moments, mais le robot le refuse : « 1482 of 11385 stations
-could not be matched to a station id (max 5 %) ». Le contrôle compte les stations que nous ne
-connaissons pas, alors qu'il doit compter celles que nous avons perdues.
+1. Quand l'hébergeur répond en erreur, l'application le dit, garde les derniers prix connus et permet de
+   réessayer. Aujourd'hui, elle affiche une zone sans station.
+2. Une station mal rangée par la source ne peut plus figer les prix d'un pays entier.
 
-Pour qui : les conducteurs qui traversent l'Espagne.
-
-Résultat attendu :
-
-1. un classeur qui contient nos stations publiées est accepté, même avec beaucoup de lignes inconnues ;
-2. une référence fausse ou vieillie, ou un classeur partiel, reste refusé ;
-3. aucun identifiant n'est inventé, aucun ancien prix ne reçoit une nouvelle date ;
-4. le résumé du job donne les nombres et, si une validation manuelle est nécessaire, la commande à lancer.
+Pour qui : les conducteurs qui consultent la carte sur leur téléphone, avec un réseau ou un hébergeur
+capricieux, et tous ceux qui comptent sur des prix à jour.
 
 ## Constats
 
-Mesures du 24/12/2026 : classeur `Fecha` 24/12/2026 02:00 (HTTP 200 depuis cette machine, 7 902 720
-octets, 11 569 lignes), rapproché avec le code de `main` (`e54cf40`).
+Vérifiés le 24/12/2026 sur `21a722f` (= `origin/main`).
 
-| Référence | Stations | Retrouvées par position | Part | Seulement par adresse |
-|---|---|---|---|---|
-| Site en ligne (relevé du 21/12) | 9 920 | 9 904 | 99,84 % | 0 |
-| Fichiers du dépôt (14/07, 5 mois) | 11 355 | 11 166 | 98,34 % | 1 |
-| Site en ligne, latitudes décalées de 11 m | 9 920 | 0 | 0 % | 9 517 |
-| Site en ligne, latitudes décalées de 111 m | 9 920 | 0 | 0 % | 9 519 |
+- **C1 — Panne lue comme une absence (reproduit).** Vrai module `data.ts`, `fetch` simulé : une réponse 503
+  donne `{"status":"absent"}`. Le nouvel essai rend `[]` sans aucune requête (1 requête au total).
+- **C2 — L'hébergeur répond 404 pour un fichier inexistant**, avec un corps HTML. Un fichier de données est
+  servi en `application/json`. Le statut doit donc être lu avant le type : une erreur 503 peut aussi porter
+  du HTML.
+- **C3 — Les autres lecteurs disent aussi quelque chose de faux pendant une panne** (lu dans le code) :
 
-- **C1 — Le bon ensemble est quasi complet.** 9 904 stations publiées sur 9 920 sont dans le classeur.
-  Pour les 9 904, le code postal **et** l'adresse concordent.
-- **C2 — La demande dit « jamais publiées » : c'est inexact pour la plupart.** Sur les 1 486 lignes sans
-  identifiant, 1 371 ont un identifiant officiel dans nos fichiers du 14/07 (même code postal pour
-  1 369). Les stations du 14/07 absentes du site sont surtout des enseignes à bas prix : Plenergy 280,
-  Ballenoil 153, Petroprix 87. Cela ne change pas le correctif demandé. Voir Hors périmètre, 1.
-- **C3 — Une station retirée est perdue jusqu'au retour de l'API.** L'identifiant vient seulement de la
-  publication en ligne (`loadSpainReference`). Une station absente du classeur pendant une heure, puis
-  retirée, ne peut plus être reconnue l'heure suivante. La référence rétrécit et le contrôle suivant se
-  mesure à une référence déjà rétrécie. *C'est une cause possible de C2, non vérifiée : les journaux des
-  runs n'ont pas pu être lus.*
-- **C4 — Compter les stations retrouvées par adresse masquerait une référence décalée.** Décalée de 11 m,
-  elle donne encore 9 517 identifiants par l'adresse (95,9 %).
-- **C5 — Une date au jour près peut être « redatée » par l'écran.** `d` est un jour. Quand ce jour est
-  celui de `meta.countries.ES.lastUpdate`, l'app affiche l'heure de `lastUpdate` (`priceAge.ts`,
-  `spanishInstant`). Une station vue à 03:00, gardée dans une publication de 20:00, serait affichée
-  « à 20:00 ».
-- **C6 — L'app lit déjà un `d` ISO complet** (`priceAge.ts`, `stationHistory.ts`, `Time.kt` avec suffixe
-  `Z`). `generate-history-countries.mjs` ne le lit pas : un `d` ISO du jour passe devant le jour seul, la
-  date devient invalide et les points ES et ALL du jour sautent sans message.
-- **C7 — Retour de l'API.** Le classeur du 24/12 contient 11 390 stations publiables (9 904 + 1 486 ; les
-  autres n'ont pas de prix pour nos carburants) : la hausse attendue est d'environ ×1,15. Au pire, avec les
-  11 567 stations citées par la demande, ×1,17. Les deux passent (limite 1,2). La hausse serait refusée si la
-  publication passait sous 9 492 stations (9 640 au pire). Le message actuel donne les nombres, pas la
-  commande.
-- **C8 — Les 16 stations perdues** n'ont aucune ligne à moins de 110 m : aucune n'est présente sans prix.
-- Suite de départ : 421 tests, tous verts.
+  | Écran | Aujourd'hui, si le fichier échoue sans copie |
+  |---|---|
+  | Liste du rayon | `fetchDepartments` rend `[]` : zone vide, ou « Moins cher » calculé sur une partie des fichiers |
+  | Index des zones en échec, en Espagne ou au Portugal | confondu avec « hors des pays couverts » : zone vide |
+  | Fiche station | « Station introuvable. » |
+  | Historique de la fiche | « Un seul relevé sur 30 jours » (le prix du jour est ajouté à un historique vide) |
+  | Tendances | courbe vide et explication « historique jeune » |
+  | Favoris | « Chargement des favoris… » sans fin, ou favoris manquants sans message |
+  | `meta.json` | plus d'alerte de fraîcheur ; `useMeta` ne redemande qu'au rafraîchissement suivant (30 min) |
+  | Bornes (`lib/ev.ts`, même fonction recopiée) | « aucune borne », gardé en cache |
+
+- **C4 — Une copie gardée est aujourd'hui servie en silence.** `loadFiles` accepte une lecture en échec avec
+  copie comme un succès : ni message, ni moyen de réessayer.
+- **C5 — Après un redémarrage de l'app, la copie existe encore mais n'est pas lue.** Le service worker garde
+  les fichiers déjà lus. Sa stratégie `NetworkFirst` ne sert cette copie que si le réseau échoue ou dépasse
+  5 s ; une réponse 503 est transmise telle quelle (lu dans `workbox-strategies/NetworkFirst.js`).
+- **C6 — Clé parasite (reproduit).** `PT-outros` publiée une fois puis disparue : « missing departments vs the
+  last publication: PT-outros ».
+- **C7 — Clés possibles à partir d'un champ abîmé (reproduit).** `97400` → `974`, `98000` → `98`, district
+  « Lisbon » → `PT-lisbon`, district « ??? » → `PT-`, province vide → `ES-00`, code postal `7/001` → `7/`,
+  province `1/2` → `ES-1/2`. Les deux dernières contiennent un « / » : l'écriture du fichier échouerait et
+  tout le pays serait refusé (déduit du code, non reproduit).
+- **C8 — Aucune clé parasite publiée.** L'index en ligne porte 96 clés FR, 52 ES et 18 PT, toutes officielles.
+  Aucun département d'outre-mer n'est publié.
+- Suite de départ : 465 tests, tous verts.
 
 ## Décisions (tranchées en headless, avec leur trade-off)
 
-- **A1 — Ce qu'on mesure.** Couverture = stations publiées retrouvées **par position** (≤ 2 m) et
-  publiables, divisées par le nombre de stations de la référence. Les lignes inconnues n'entrent pas dans
-  le calcul.
-  - Une station retrouvée par l'adresse seule garde son identifiant, mais ne prouve pas que la référence
-    est bonne (C4).
-  - Une référence vide est refusée.
-- **A2 — Seuil : 99 %.** Le site en ligne perd 0,16 % en trois jours : marge de 6. Les fichiers du dépôt,
-  vieux de cinq mois, perdent 1,66 % : refusés. 98 % les accepterait.
-  - *Trade-off :* si l'API reste coupée plusieurs mois, l'usure naturelle finit par faire refuser le
-    classeur. A5 donne la sortie.
-  - *Changement assumé :* la référence du dépôt, acceptée hier (2 % de lignes inconnues), est refusée
-    aujourd'hui. Elle ne sert que si le site en ligne est injoignable.
-- **A3 — Contradiction : pas d'identifiant.** Une ligne trouvée par position dont le code postal **et**
-  l'adresse contredisent la référence n'a pas d'identifiant et ne compte pas comme retrouvée. Cela détecte
-  une référence dont les coordonnées ont glissé d'une ligne. Mesure : 0 cas sur 9 904. Une référence sans
-  code postal (CSV tiers) n'est pas concernée.
-- **A4 — Station publiée absente : gardée sept jours au plus, avec sa vraie date.** Raison : C3. La retirer
-  la ferait disparaître jusqu'au retour de l'API pour une seule heure d'absence. Règles :
-  - seulement si la source utilisée est le classeur et si la référence vient du site en ligne. Si l'API
-    répond, une station absente l'est vraiment ;
-  - son `d` devient l'instant réel de son relevé, en ISO `…Z` : déjà ISO, il est recopié ; jour seul, il
-    est converti si le `lastUpdate` précédent tombe ce jour-là à Madrid. **Instant inconnu : retirée**, car
-    un jour seul pourrait être redaté (C5) ;
-  - plus de sept jours avant le nouveau relevé : retirée. L'app alerte déjà au-delà de 72 h ; sept jours
-    couvrent une absence passagère sans garder longtemps une station fermée ;
-  - présente dans le classeur (même position, même code postal et même adresse) mais sans prix ou en vente
-    restreinte : retirée, le ministère ne publie plus son prix ;
-  - province sans aucune station fraîche : rien n'y est gardé. Sinon les anciennes stations masqueraient
-    la province perdue au contrôle « départements manquants » ;
-  - l'ajout se fait **après** les contrôles (plancher, âge, couverture), qui portent sur le neuf.
-  - *Trade-off :* une station fermée reste visible jusqu'à sept jours, avec sa date.
-- **A5 — `accept_count_change=ES` accepte aussi une vraie baisse.** Pour ce run seulement, le seuil passe de
-  99 % à 95 % et les stations absentes sont **retirées**, sinon le run suivant serait refusé de nouveau.
-  - Sans cela, une fermeture réelle de 1,2 % figerait l'Espagne sans issue : le défaut que l'on corrige.
-  - Sous 95 %, rien ne lève le refus : classeur partiel ou référence fausse. 95 % est l'ancien ordre de
-    grandeur (5 % d'écart au plus).
-  - La position et A3 restent exigées.
-  - **Seulement si la référence vient du site en ligne.** Celle du dépôt (98,34 %) reste à 99 %, avec ou sans
-    l'option : sinon l'option ferait accepter une référence vieillie.
-- **A6 — Le message donne la commande.** Refus pour nombre de stations ou province manquante (tous pays),
-  et refus de couverture entre 95 et 99 % : « check the source, then run: gh workflow run update-data.yml
-  -f accept_count_change=ES ». Sous 95 %, le message dit que l'option n'aide pas. Avec la référence du dépôt,
-  pas de commande : le message dit que le site en ligne est injoignable et que le run suivant réessaiera.
-  - La fourchette 0,8–1,2 ne change pas : la hausse attendue passe (C7).
-  - Le run reste vert jusqu'à 48 h (décision du lot #54), avec l'avertissement et la section du résumé.
-- **A7 — Trois nombres dans le résumé du job**, si le classeur est la source publiée : lignes sans
-  identifiant sûr (non publiées), stations gardées (avec la date la plus ancienne), stations retirées.
-  S'y ajoute la couverture. Ces nombres ne font échouer aucun job.
-- **A8 — Tests existants qui changent.** Ils décrivent la règle à corriger. Aucun n'est retiré sans
-  équivalent au moins aussi strict :
+### Lecture des fichiers
 
-  | Test (`geoportal-xls.test.mjs`) | Avant | Après |
-  |---|---|---|
-  | `checkIdCoverage` | refus au-delà de 5 % de lignes inconnues ; vide accepté | 99 sur 100 accepté, 98 refusé ; vide **refusé** |
-  | constante | `MAX_UNIDENTIFIED_RATIO` = 0,05 | `MIN_COVERAGE` = 0,99 ; `MIN_COVERAGE_ACCEPTED` = 0,95 |
-  | `chain()` | option `maxUnidentifiedRatio: 0.1` qui desserre le contrôle | option supprimée : seuil de production |
-  | « XLS refusé », `lowCoverage` | « 1 of 12 stations could not be matched » (une station nouvelle) | la même entrée est acceptée ; refus prouvé avec une référence dont une station sur douze manque |
+- **D1 — Une seule règle, dans un seul module** (`lib/dataFile.ts`), utilisée par `data.ts`, `deptIndex.ts`
+  et `ev.ts`.
+
+  | Réponse | Lecture |
+  |---|---|
+  | 404 | absent |
+  | 200 en `text/html` (page de repli) | absent |
+  | tout autre statut non `ok` | échec |
+  | 200 d'un autre type, JSON illisible ou de mauvaise forme | échec |
+  | réseau coupé | échec |
+
+- **D2 — Un échec n'est jamais mémorisé.** La lecture suivante refait la requête.
+- **D3 — La dernière bonne copie : la mémoire, sinon le cache du service worker.** En échec et sans copie en
+  mémoire, la page lit `caches.match(url)`. Cette copie est marquée périmée : elle sert à l'affichage et à la
+  fiche, jamais comme lecture réussie.
+  - *Écarté :* faire répondre le service worker avec sa copie sur 503. L'app recevrait un 200, croirait la
+    lecture réussie, ne dirait rien et ne réessaierait pas.
+- **D4 — Deux messages, partout les mêmes, avec « Réessayer ».**
+  - Rien à montrer, ou une partie manque : message d'échec (rouge, `role="alert"`).
+  - Tout est affiché mais une partie vient d'une copie : « Mise à jour impossible : derniers prix connus. »
+    (neutre).
+  - `meta.json` n'a pas de message propre : Réglages montre déjà « — ». Il est redemandé au prochain écran
+    qui l'utilise et par « Réessayer ».
+- **D5 — Carte.** Une seule puce, comme aujourd'hui : échec > chargement > bienvenue > zoomez > **derniers
+  prix connus** > aucun prix. Le rayon et la vue partagent la puce, et le bouton relance les deux.
+  - Un échec **partiel** du rayon est annoncé : « Moins cher » porte alors sur une liste incomplète.
+  - Avec des copies, déplacer la carte dans les mêmes fichiers ne relance rien. « Réessayer », une nouvelle
+    zone ou le rafraîchissement relancent. *Trade-off :* moins de requêtes vers un hébergeur en difficulté,
+    au prix d'un geste de l'utilisateur.
+  - Le cadrage automatique attend que le rayon soit chargé sans échec. Sinon il serait consommé à vide et la
+    carte ne se recadrerait pas après « Réessayer ».
+- **D6 — Bornes incluses.** Même défaut, même règle. Le message « Bornes indisponibles pour le moment »
+  existe déjà ; il s'affiche aussi quand une partie des tuiles manque, et reçoit « Réessayer ».
+  *Trade-off :* petit ajout à la demande, qui ne cite que les appelants de `data.ts`.
+
+### Clés officielles
+
+- **D7 — Listes officielles dans `config.mjs`** : 96 départements de métropole (01–19, 21–95, 2A, 2B) et les
+  cinq d'outre-mer (971, 972, 973, 974, 976) ; provinces 01 à 52 ; les 18 districts du Portugal continental.
+  - Madère et les Açores sont des régions autonomes, pas des districts : publiées si la source en donne,
+    jamais obligatoires.
+- **D8 — Seule une clé officielle est obligatoire.** Le contrôle ignore les autres clés précédentes. Le texte
+  du refus ne change pas.
+- **D9 — Une station sous une clé non officielle reste publiée**, sous cette clé, à sa vraie position. L'app
+  trouve les fichiers par l'index des positions, pas par le nom : la station est visible sur la carte et dans
+  la liste.
+  - *Écarté :* la rattacher au département le plus proche. Ce serait inventer une donnée.
+- **D10 — Champ illisible : une clé de rebut connue et sûre.** FR `00` (code postal qui n'a pas cinq
+  chiffres), ES `ES-00` (province qui n'a pas un ou deux chiffres), PT `PT-outros` (district vide ou sans
+  lettre). Plus de « / » dans un nom de fichier.
+- **D11 — Un code postal d'outre-mer sur une station de métropole va sous `00`.** Inverser deux chiffres de
+  `79400` donne `97400`, donc `974`, une clé officielle : la faute corrigée, la France serait bloquée. Règle :
+  clé d'outre-mer et latitude au-dessus de 40° (l'outre-mer est entièrement sous 20°).
+  - *Limite :* l'historique de cette station reste rangé sous `974` et n'apparaît pas sur sa fiche tant que
+    la source n'est pas corrigée.
+- **D12 — Rien ne disparaît en silence.** Chaque run publié dit, en `notice` et dans le résumé du job :
+  - les clés non officielles présentes, avec leur nombre de stations ;
+  - celles qui ont disparu depuis la publication précédente, et ce que sont devenues leurs stations :
+    rangées sous quelle clé, ou absentes de la source (avec leur identifiant). Il faut pour cela relire le
+    fichier en ligne de la clé disparue. Si cette lecture échoue, le résumé dit « devenir inconnu » et la
+    publication continue.
+  - Ces données vont dans le fichier de statut du run, pas dans `meta.json`, qui est un contrat public.
 
 ## Exigences
 
-- **R1 (`geoportal-xls.mjs`)** : `matchStationIds` applique A3 et compte `contradicted` ;
-  `checkIdCoverage(idStats, { acceptCountChange, origin })` applique A1, A2 et A5. Les seuils sont justifiés en
-  commentaire avec les mesures ci-dessus. Le pourcentage affiché est arrondi vers le bas : jamais
-  « 99,0 % » pour un refus à 99 %.
-- **R2 (`geoportal-xls.mjs`)** : fonction pure `keepMissingStations(...)` pour A4. Elle rend les stations
-  gardées par province, leur nombre, la date la plus ancienne et le nombre de retirées. Elle ne modifie
-  pas la référence. Une station gardée est publiée avec ses champs d'origine, `d` excepté : aucun champ
-  interne (clé de province) n'arrive dans les fichiers. Province : la clé du fichier publié si elle est connue, sinon le code postal ; sans
-  l'une ni l'autre, retirée.
-- **R3 (`spain-sources.mjs`, `process-data-iberia.mjs`)** : `fetchSpain` contrôle puis ajoute les stations
-  gardées ; il reçoit `acceptCountChange` ; `maxUnidentifiedRatio` disparaît.
-- **R4 (`generate-history-countries.mjs`)** : le jour est les dix premiers caractères de `d`.
-- **R5 (`publish.mjs`, `validate.mjs`)** : A6. Les textes de `reasons` ne changent pas (tests exacts) ;
-  aucun message ne contient « ; » entouré d'espaces, qui sépare les sources dans le résumé.
-- **R6 (`meta.mjs`, `finalize-meta.mjs`)** : A7, par une fonction pure qui rend les lignes markdown.
-- **R7 (documentation)** : en-têtes des modules, README racine, `apps/web/README.md`, description de
-  l'entrée `accept_count_change` dans `update-data.yml` (texte seul).
-- **R8 (inchangé)** : app web (`apps/web/src`), Android, `public/data`, ordre et budgets des sources, âge
-  maximal de 6 h, étapes et droits des workflows.
+- **R1 (`lib/dataFile.ts`, nouveau)** : `readDataFile(url)` applique D1. Type commun
+  `DataRead<T> = ok | absent | error + cached`.
+- **R2 (`data.ts`, `deptIndex.ts`)** : D2 et D3 pour stations, historiques, méta et index. Les fichiers de
+  stations doivent être des tableaux, les autres des objets. Plus aucun appelant ne reçoit `[]` ou `{}` à la
+  place d'un échec.
+- **R3 (`viewportStations.ts`, `useViewportStations`, `useNearbyStations`, `MapScreen`)** : D4 et D5.
+  `loadFiles` rend en plus `stale: string[]` ; `failed` garde son sens. Index en échec : échec du rayon, même
+  si le géocodage français de secours a trouvé un département (les voisins restent inconnus).
+- **R4 (fiche, historique, favoris, tendances)** : un composant commun pour les deux messages. « Station
+  introuvable » et « Un seul relevé » ne s'affichent que si toutes les lectures ont abouti. Un historique
+  absent (404, normal en ES et PT) ne change pas.
+- **R5 (`useMeta`)** : un échec ne marque pas la version comme lue.
+- **R6 (`ev.ts`, `useNearbyEvStations`, `MapScreen`)** : D6.
+- **R7 (`config.mjs`, `validate.mjs`)** : D7 et D8.
+- **R8 (`france.mjs`, `iberia.mjs`)** : D10 et D11.
+- **R9 (`publish.mjs`, `meta.mjs`, `finalize-meta.mjs`)** : D12. Texte distant échappé, comme le reste du
+  résumé.
+- **R10 (textes)** : français, espagnol, portugais et anglais.
+- **R11 (documentation)** : README racine et `apps/web/README.md`.
+- **R12 (inchangé)** : `apps/android`, `public/data`, workflows, service worker, seuils et sources.
 
 ## Commandes
 
+Depuis la racine du dépôt.
+
 ```
-Suite                 npm --prefix apps/web test
-Un fichier            node --test apps/web/scripts/test/<nom>.test.mjs
-Lint                  npm --prefix apps/web run lint
-Types                 cd apps/web && npx tsc -b
-Build                 npm --prefix apps/web run build
-Tests du push         node --test .github/checks/
-Mesure réelle         node apps/web/scripts/test/tools/probe-es-geoportal.mjs
+Suite          npm --prefix apps/web test
+Un fichier     node --test apps/web/scripts/test/<nom>.test.mjs
+Lint           npm --prefix apps/web run lint
+Types          cd apps/web && npx tsc -b
+Build          npm --prefix apps/web run build
+Bout en bout   npm --prefix apps/web run test:e2e      (Chromium : npm --prefix apps/web run test:e2e:install)
+Tests du push  node --test .github/checks/
 ```
 
 ## Structure touchée
 
 ```
-apps/web/scripts/lib/geoportal-xls.mjs            A1-A5 : couverture, contradiction, stations gardées
-apps/web/scripts/lib/spain-sources.mjs            branchement dans la chaîne
-apps/web/scripts/lib/validate.mjs, publish.mjs    A6
-apps/web/scripts/lib/meta.mjs, finalize-meta.mjs  A7
-apps/web/scripts/process-data-iberia.mjs          passe acceptCountChange
-apps/web/scripts/generate-history-countries.mjs   R4
-apps/web/scripts/test/spain-coverage.test.mjs     nouveau : cas fabriqués, chaîne complète
-apps/web/scripts/test/geoportal-xls.test.mjs      A8
-apps/web/scripts/test/publish.test.mjs, meta.test.mjs, history-countries.test.mjs (nouveau)
-apps/web/scripts/test/tools/probe-es-geoportal.mjs  nouveau : mesure réelle, sans écriture
-README.md, apps/web/README.md, .github/workflows/update-data.yml (texte)
+apps/web/src/lib/         dataFile.ts (nouveau), data.ts, deptIndex.ts, viewportStations.ts, stationHistory.ts, ev.ts
+apps/web/src/hooks/       useNearbyStations.ts, useViewportStations.ts, useMeta.ts, useNearbyEvStations.ts
+apps/web/src/components/  LoadNotice.tsx (nouveau)
+apps/web/src/screens/     MapScreen, StationDetailScreen, FavoritesScreen, TrendsScreen
+apps/web/src/i18n/        messages.ts
+apps/web/scripts/lib/     config.mjs, validate.mjs, france.mjs, iberia.mjs, publish.mjs, meta.mjs
+apps/web/scripts/         finalize-meta.mjs
+apps/web/scripts/test/    data-reads, render-load, official-keys (nouveaux) ; viewport-stations, publish, meta
+apps/web/e2e/             load-failure.spec.ts (nouveau)
 ```
 
 ## Style de code
 
-Celui du dépôt : modules purs, réseau injecté, commentaires en anglais qui donnent le **pourquoi**, titres
-de tests en français.
+Celui du dépôt : modules purs, réseau injecté ou simulé, commentaires en anglais qui donnent le **pourquoi**,
+titres de tests en français.
 
-```js
+```ts
 /**
- * Min share of the published stations the workbook must contain, BY POSITION.
- * Measured 24/12/2026: 99.84 % with the 3-day-old live reference, 98.34 % with
- * the 5-month-old checkout (must be refused), 0 % once shifted by 11 m.
+ * Status first: an error page can carry any content type. Only a 404 — or the
+ * HTML fallback page of a static host — means « this file does not exist ».
  */
-export const MIN_COVERAGE = 0.99;
+if (res.status === 404) return { found: false };
+if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
 ```
 
 ## Stratégie de test
 
-Cas fabriqués : classeurs BIFF8 construits en mémoire, plusieurs centaines de stations avec adresses
-uniques, passés à `fetchSpain` avec les seuils de production.
-
-- **Acceptés** : 15 % de lignes nouvelles ; 99 % retrouvées pile ; retour de l'API à ×1,17.
-- **Refusés** : 10 % de stations publiées perdues ; 98 % ; référence décalée de 11 m avec adresses intactes ;
-  coordonnées glissées d'une ligne ; référence vide.
-- **Jamais redatée** : deux runs le même jour, l'instant de la station absente ne bouge pas, et
-  `priceAge` rend cet instant et non celui du pays.
-- **Retour** : une station absente puis revenue retrouve son identifiant et un prix neuf.
-- **Retirées** : plus de sept jours, instant inconnu, présente sans prix, référence du dépôt.
-- **Province sans station fraîche** : toujours refusée par `runCountry`.
-- **98 % avec `accept_count_change`** : accepté, absentes retirées, et le run normal suivant passe.
-- **Historique** : un `d` ISO du jour ne supprime pas le point ES ni le point ALL.
+- **Vrai module, faux réseau.** `data.ts` lit `import.meta.env` : il est chargé par Vite (`ssrLoadModule`,
+  comme `render-age.test.mjs`), avec `fetch` et `caches` simulés et un module neuf par test.
+- **Rendu** des messages par `react-dom/server`, dans les quatre langues.
+- **Pipeline** : `validateCountry` et `runCountry`, avec un faux site en ligne, pour les trois pays.
+- **Bout en bout** : erreurs 503 simulées dans Chromium, bureau et téléphone. Chromium n'est pas installé sur
+  cette machine : si l'installation échoue, le noter et laisser la case décochée ; la CI lance ces tests.
+- Aucun test existant n'est retiré ni affaibli.
 
 ## Critères de réussite (chacun avec sa commande)
 
 | # | Critère | Vérification |
 |---|---|---|
-| S1 | **Beaucoup de nouvelles** (15 %) : accepté, aucune n'est publiée, aucun identifiant hors de la référence | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
-| S2 | **Beaucoup de perdues** (10 %) et 98 % : refusés ; 99 % : accepté | `node --test apps/web/scripts/test/spain-coverage.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs` |
-| S3 | **Référence fausse** : décalée, glissée d'une ligne, vide → refusée | `node --test apps/web/scripts/test/spain-coverage.test.mjs apps/web/scripts/test/geoportal-xls.test.mjs` |
-| S4 | **Absente jamais redatée** : instant réel gardé après deux runs du même jour ; retirée dans les cas d'A4 | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
-| S5 | **Province perdue** : toujours refusée malgré les stations gardées | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
-| S6 | **Retour de l'API** : 9 920 → 11 567 publié sans validation ; au-delà de ×1,2, refus avec la commande dans l'annotation et dans le résumé | `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/meta.test.mjs` |
-| S7 | **Vraie baisse** : 98 % refusé avec la commande, accepté avec l'option, run suivant accepté ; 94 % refusé même avec l'option ; référence du dépôt à 98 % refusée même avec l'option, sans commande dans le message | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
-| S8 | **Résumé** : sans identifiant, gardées, retirées, couverture ; absent si la source est l'API ; le job reste vert | `node --test apps/web/scripts/test/meta.test.mjs` |
-| S9 | **Historique** : point ES et point ALL présents avec un `d` ISO | `node --test apps/web/scripts/test/history-countries.test.mjs` |
-| S10 | **Vrai classeur, vrai site** : accepté, couverture ≥ 99 %, nombres affichés | `node apps/web/scripts/test/tools/probe-es-geoportal.mjs` |
-| S11 | **Périmètre** (R8) intact | `git diff --quiet $(git merge-base main HEAD) -- apps/web/src apps/android apps/web/public/data` |
-| S12 | Suite, lint, types, build et tests du push verts | `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b) && npm --prefix apps/web run build && node --test .github/checks/` |
-
-S10 dépend du réseau : si le Geoportal ne répond pas, noter l'erreur exacte et ne pas cocher. Ce critère
-ne tourne pas dans la CI.
+| S1 | **503 puis 200** : échec, puis stations lues, deux requêtes. Même chose pour 500, 429, 403, JSON illisible et réseau coupé | `node --test apps/web/scripts/test/data-reads.test.mjs` |
+| S2 | **404 et page HTML de repli** : absent, une seule requête dans la même génération | `node --test apps/web/scripts/test/data-reads.test.mjs` |
+| S3 | **Dernière bonne copie** : 503 après une lecture réussie rend la copie de mémoire ; après redémarrage, celle du cache du navigateur ; `caches` absent ou en erreur : échec sans plantage | `node --test apps/web/scripts/test/data-reads.test.mjs` |
+| S4 | **Historiques, méta, index et bornes** : même règle, nouvel essai = nouvelle requête | `node --test apps/web/scripts/test/data-reads.test.mjs` |
+| S5 | **Puce de la carte** : échec du rayon ou de la vue, partiel ou total, et derniers prix connus, dans l'ordre de D5 | `node --test apps/web/scripts/test/viewport-stations.test.mjs` |
+| S6 | **Messages** : échec et derniers prix connus dans les quatre langues, avec le bouton ; historique en échec : jamais « Un seul relevé » | `node --test apps/web/scripts/test/render-load.test.mjs` |
+| S7 | **Clé parasite disparue : acceptée**, pays publié, fichier et entrée d'index retirés, en FR, ES et PT | `node --test apps/web/scripts/test/official-keys.test.mjs` |
+| S8 | **Vrai département disparu : refusé**, avec le même texte et la même commande, en FR, ES et PT ; parasite et vrai disparus ensemble : refusé, seul le vrai est cité | `node --test apps/web/scripts/test/official-keys.test.mjs apps/web/scripts/test/publish.test.mjs` |
+| S9 | **Listes officielles** : 101 FR, 52 ES (égales à `ES_PROVINCE_CODES`), 18 PT ; toutes les clés de `dept-bbox.json` sont officielles | `node --test apps/web/scripts/test/official-keys.test.mjs` |
+| S10 | **Aucune station perdue** : champs abîmés de C7 publiés sous une clé sûre, total inchangé ; `97400` en métropole sous `00` | `node --test apps/web/scripts/test/official-keys.test.mjs` |
+| S11 | **Résumé du job** : clés non officielles présentes et disparues, devenir des stations, « devenir inconnu » si la relecture échoue ; rien quand tout est officiel | `node --test apps/web/scripts/test/meta.test.mjs apps/web/scripts/test/official-keys.test.mjs` |
+| S12 | **Parcours utilisateur** : 503 sur une zone, sur le rayon, sur l'index et sur la fiche : message, puis « Réessayer » affiche les stations | `npm --prefix apps/web run test:e2e` |
+| S13 | **Périmètre** (R12) intact | `git diff --quiet $(git merge-base origin/main HEAD) -- apps/android apps/web/public/data apps/web/vite.config.ts .github` |
+| S14 | Suite, lint, types, build et tests du push verts | `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b) && npm --prefix apps/web run build && node --test .github/checks/` |
 
 ## Limites (Toujours / Demander / Jamais)
 
-- **Toujours :** test rouge avant le code ; un refus dit pourquoi, avec ses nombres ; en cas de doute sur un
-  identifiant, ne pas publier la ligne.
-- **Demander d'abord :** (en headless : trancher, noter dans la spec) changer la fourchette 0,8–1,2, l'ordre
-  des sources ou le format des fichiers publiés.
-- **Jamais :** inventer un identifiant ; donner une nouvelle date à un ancien prix ; ajouter une source non
-  officielle ; lire ou afficher `DATA_PUSH_KEY` ; affaiblir un test ; pousser sur `main` ; `--force`.
+- **Toujours :** test rouge avant le code ; un message dit ce qui a échoué et comment réessayer ; une station
+  publiée garde sa vraie position.
+- **Demander d'abord :** (en headless : trancher, noter dans la spec) changer un seuil, le format des fichiers
+  publiés ou le service worker.
+- **Jamais :** estimer un prix ; donner une nouvelle date à un ancien prix ; ajouter une source ; toucher
+  `apps/android` ; lire ou afficher `DATA_PUSH_KEY` ; affaiblir un test ; pousser sur `main` ; `--force`.
 
 ## Hors périmètre (différé)
 
-1. **Récupérer les 1 371 stations officielles** (C2) : compléter la référence avec les fichiers du dépôt.
-   Mesuré : 11 272 stations au lieu de 9 904 (×1,14, sans validation manuelle), 3 stations perdues par
-   ambiguïté. À décider par Angelo : c'est se fier à des identifiants vieux de cinq mois (code postal
-   identique pour 9 827 des 9 828 stations communes). Le retour de l'API règle aussi ce point.
-2. **Cause de la chute de 11 355 à 9 920 stations** : à lire dans les journaux des runs du 9 au 21/12.
-3. **Joindre l'API depuis GitHub** : ni nouveau service, ni NAS (demande).
-4. **Date du fichier national sur la fiche d'une station gardée** : `detailHeaderView` la masque quand
-   l'instant du prix est connu. La ligne principale montre bien l'ancienne date. Pas de changement
-   d'interface dans ce lot.
+1. **Application Android.** Sa lecture des erreurs n'a pas été examinée.
+2. **Copie servie par le service worker quand le réseau est coupé.** L'app reçoit un 200 et ne peut pas dire
+   que la copie est ancienne ; les prix portent leur date. Comportement existant, non cité par la demande.
+3. **Favoris loin de la position.** Ils restent sur « Chargement des favoris hors du rayon courant… » même
+   sans panne : seuls les fichiers proches sont cherchés. Défaut distinct.
+4. **Réessai automatique.** Le bouton et le rafraîchissement existant suffisent à la demande.
 
 ## Limites connues
 
-- Une référence où seuls les identifiants seraient permutés, coordonnées et adresses intactes, n'est pas
-  détectable sans une seconde source. La référence est notre propre publication : cas théorique.
-- L'app Android lit un instant `…Z` comme une heure locale : écart d'une à deux heures sur l'âge d'une
-  station gardée. Défaut existant pour `lastUpdate`.
-- La moyenne nationale du jour inclut les stations gardées : environ 1 % des prix, sept jours au plus.
-
-## Notes de construction (24/12/2026)
-
-Choix faits en construisant, sans changer les décisions ci-dessus :
-
-- **La couverture est contrôlée avant le plancher.** Avec une référence fausse, aucune ligne n'a
-  d'identifiant : « 0 stations, below the floor » cachait la vraie cause.
-- **Prix illisible n'est pas prix retiré (A4).** Une station listée avec un prix non plausible (« 15,99 »)
-  est gardée avec son ancien relevé. Seuls une vente restreinte ou des prix tous vides la retirent.
-- **Contradiction (A3) :** une voisine contraire au même point n'empêche pas de reconnaître la bonne
-  station. La ligne est refusée seulement si toutes les stations du point la contredisent.
-- **La commande n'est proposée que si l'option lève toutes les raisons (A6).** Un flux tronqué échoue au
-  plancher et au ratio : la commande mènerait à un second refus.
-- **Précision sur A2 :** l'usure ne s'accumule que si rien n'est publié. Quand le classeur passe
-  régulièrement, les absentes quittent la référence au bout de sept jours.
-- **S11 :** le `main` local de cette copie s'arrête au lot #52. La commande écrite compte donc le lot #57
-  dans le diff. Le périmètre est vérifié contre `origin/main`.
+- Une page HTML servie en 200 à la place d'un fichier est lue comme une absence, comme le veut la demande.
+  Notre hébergeur répond 404 dans ce cas (C2).
+- Aucun seuil ne limite le nombre de stations sous une clé non officielle : elles restent visibles, et le
+  résumé donne leur nombre.
 
 ## Questions ouvertes
 
-Aucune qui bloque. À confirmer en revue : la durée de sept jours (A4) et la récupération des 1 371 stations
-(Hors périmètre, 1).
+Aucune qui bloque. À confirmer en revue : l'ajout des bornes (D6) et la règle de latitude (D11).
