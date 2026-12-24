@@ -2,7 +2,7 @@ import { useFavorites } from '../state/FavoritesContext';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
 import { haversineKm } from '../lib/distance';
-import { favoritesNotice } from '../lib/loadNotices';
+import { favoritesNotice, findFavorites } from '../lib/loadNotices';
 import { retryMeta } from '../hooks/useMeta';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useI18n } from '../i18n';
@@ -24,7 +24,7 @@ export function FavoritesScreen() {
   const f = useFilters();
   const nav = useViewNav();
   const { lastRead, loading, retry } = useNearbyStations();
-  const found = lastRead?.stations.filter((s) => fav.favorites.has(s.id)) ?? [];
+  const found = findFavorites(lastRead?.stations ?? [], fav.favorites);
 
   const notice = favoritesNotice({
     total: fav.favorites.size,

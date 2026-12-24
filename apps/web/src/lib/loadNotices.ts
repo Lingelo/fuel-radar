@@ -6,6 +6,15 @@ import type { DataRead } from './dataFile';
 
 export type Notice = 'error' | 'stale' | null;
 
+/**
+ * The favorites among the stations read, one per id: a station whose
+ * department was corrected can be in two files at once, its old one being a
+ * copy. Counted twice, it would hide that another favorite is missing.
+ */
+export function findFavorites<S extends { id: number }>(stations: readonly S[], favorites: ReadonlySet<number>): S[] {
+  return [...new Map(stations.filter((s) => favorites.has(s.id)).map((s) => [s.id, s])).values()];
+}
+
 /** Favorites: null keeps the screen's own texts (loading, list). */
 export function favoritesNotice(s: {
   /** Favorites saved, and found so far. */

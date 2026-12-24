@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { LOCALE_TAGS, MESSAGES } from '../../src/i18n/messages.ts';
 import { historyChartView, readingSeries } from '../../src/lib/stationHistory.ts';
-import { favoritesNotice, trendsNotice } from '../../src/lib/loadNotices.ts';
+import { favoritesNotice, findFavorites, trendsNotice } from '../../src/lib/loadNotices.ts';
 
 /*
  * What the user reads when a file could not be loaded (SPEC D4): a failure, or
@@ -112,4 +112,15 @@ test('tendances : un échec est dit, au lieu de « historique jeune »', () => {
   assert.equal(trendsNotice('FR', { status: 'absent' }, read(countries)), null, 'fichier inexistant : pas une panne');
   assert.equal(trendsNotice('FR', { status: 'absent' }, failure()), 'error', 'ni archive ni série de secours');
   assert.equal(trendsNotice('FR', null, null), null, 'chargement en cours');
+});
+
+test('favoris : une station lue dans deux fichiers compte une fois, et ne cache pas un favori manquant', () => {
+  // It moved from PT-outros (a copy, that file is down) to PT-lisboa (just read).
+  const copy = { id: 1, fuels: { Gazole: { p: 1.4 } } };
+  const fresh = { id: 1, fuels: { Gazole: { p: 1.5 } } };
+  const read = [copy, { id: 7, fuels: {} }, fresh];
+  assert.deepEqual(findFavorites(read, new Set([1])), [fresh], 'la dernière lue');
+  const found = findFavorites(read, new Set([1, 2]));
+  assert.equal(favoritesNotice({ total: 2, resolved: found.length, failed: true, stale: true }), 'error');
+  assert.deepEqual(findFavorites([], new Set([1])), []);
 });
