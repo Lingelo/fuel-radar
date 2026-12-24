@@ -184,15 +184,15 @@ précédentes officielles. Texte du refus, option `accept_count_change` et comma
 `validateCountry` et par `runCountry` avec un faux site en ligne.
 
 **Acceptance criteria:**
-- [ ] S7 : parasite disparu (`00` ou `98`, `ES-00`, `PT-outros`) → pays publié, fichier et entrée d'index retirés
+- [x] S7 : parasite disparu (`00` ou `98`, `ES-00`, `PT-outros`) → pays publié, fichier et entrée d'index retirés
   verify: `node --test apps/web/scripts/test/official-keys.test.mjs`
-- [ ] S8 : vrai département disparu (`75`, `ES-52`, `PT-porto`) → refusé ; avec un parasite disparu aussi, seul le vrai est cité ; tests actuels inchangés
+- [x] S8 : vrai département disparu (`75`, `ES-52`, `PT-porto`) → refusé ; avec un parasite disparu aussi, seul le vrai est cité ; tests actuels inchangés
   verify: `node --test apps/web/scripts/test/official-keys.test.mjs apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] S9 : 101 FR, 52 ES égales à `ES_PROVINCE_CODES`, 18 PT ; clés du dépôt toutes officielles
+- [x] S9 : 101 FR, 52 ES égales à `ES_PROVINCE_CODES`, 18 PT ; clés du dépôt toutes officielles
   verify: `node --test apps/web/scripts/test/official-keys.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
+- [x] `npm --prefix apps/web test`
 
 **Dependencies:** None
 

@@ -38,3 +38,29 @@ export function countryOfKey(key) {
   if (key.startsWith('PT-')) return 'PT';
   return 'FR';
 }
+
+const twoDigits = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(2, '0'));
+
+/** The five overseas departments; Saint-Pierre-et-Miquelon (975) is not a department. */
+export const FR_OVERSEAS = Object.freeze(['971', '972', '973', '974', '976']);
+
+/**
+ * Real departments, provinces and districts, in the form of the data-file
+ * keys. Keys are built from raw source fields, so a mistyped field creates
+ * another one: such a key is published, never mandatory (validateCountry).
+ * Madeira and the Azores are autonomous regions, not districts: not here.
+ */
+export const OFFICIAL_KEYS = Object.freeze({
+  // 20 was split into 2A and 2B in 1976.
+  FR: Object.freeze([...twoDigits(1, 19), '2A', '2B', ...twoDigits(21, 95), ...FR_OVERSEAS]),
+  ES: Object.freeze(twoDigits(1, 52).map((code) => `ES-${code}`)),
+  PT: Object.freeze(
+    [
+      'aveiro', 'beja', 'braga', 'braganca', 'castelo-branco', 'coimbra', 'evora', 'faro', 'guarda',
+      'leiria', 'lisboa', 'portalegre', 'porto', 'santarem', 'setubal', 'viana-do-castelo', 'vila-real', 'viseu',
+    ].map((district) => `PT-${district}`),
+  ),
+});
+
+const officialKeys = new Set(Object.values(OFFICIAL_KEYS).flat());
+export const isOfficialKey = (key) => officialKeys.has(key);
