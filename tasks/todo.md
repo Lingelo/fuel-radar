@@ -67,7 +67,7 @@ jours, présente dans le classeur sans prix ou en vente restreinte, province san
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
 - [ ] S5 : province sans station fraîche → refusée par `runCountry` (« missing departments »)
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] API utilisée → aucune station gardée ; aucun identifiant en double
+- [ ] API utilisée → aucune station gardée ; aucun identifiant en double ; une station gardée a ses champs d'origine, `d` excepté (pas de clé de province dans le JSON)
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs apps/web/scripts/test/iberia.test.mjs`
 
 **Verification:**
@@ -84,13 +84,13 @@ jours, présente dans le classeur sans prix ou en vente restreinte, province san
 ## Task 4: Une vraie baisse peut être acceptée à la main (A5)
 
 **Description:** `process-data-iberia.mjs` passe `acceptedCountChanges().has('ES')` à `fetchSpain`. Avec
-l'option : seuil `MIN_COVERAGE_ACCEPTED` = 0,95 et stations absentes retirées au lieu d'être gardées. La
+l'option et une référence `live` : seuil `MIN_COVERAGE_ACCEPTED` = 0,95 et stations absentes retirées au lieu d'être gardées. La
 position et la contradiction restent exigées.
 
 **Acceptance criteria:**
 - [ ] S7 : 98 % refusé sans l'option, accepté avec, absentes retirées, run normal suivant accepté ; 94 % refusé même avec
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] Une référence décalée reste refusée avec l'option
+- [ ] Restent refusées avec l'option : une référence décalée ; la référence du dépôt (`origin: 'checkout'`) à 98 %
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
 
 **Verification:**
@@ -114,7 +114,8 @@ position et la contradiction restent exigées.
 **Description:** Une seule fonction produit la commande (`gh workflow run update-data.yml -f
 accept_count_change=<PAYS>`) pour les deux cas : refus de `runCountry` pour ratio ou province manquante, et
 refus de couverture entre 95 et 99 %. `validateCountry` signale ces deux motifs par un champ, sans changer le
-texte de `reasons`. Sous 95 %, le message dit que l'option n'aide pas. Pas de commande pour les autres refus
+texte de `reasons`. Sous 95 %, le message dit que l'option n'aide pas. Avec la référence du dépôt, il dit que le
+site en ligne est injoignable et que le run suivant réessaiera, sans commande (testé). Pas de commande non plus pour les autres refus
 (plancher, prix, doublons).
 
 **Acceptance criteria:**

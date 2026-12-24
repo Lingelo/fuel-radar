@@ -59,8 +59,11 @@ octets, 11 569 lignes), rapproché avec le code de `main` (`e54cf40`).
 - **C6 — L'app lit déjà un `d` ISO complet** (`priceAge.ts`, `stationHistory.ts`, `Time.kt` avec suffixe
   `Z`). `generate-history-countries.mjs` ne le lit pas : un `d` ISO du jour passe devant le jour seul, la
   date devient invalide et les points ES et ALL du jour sautent sans message.
-- **C7 — Retour de l'API.** 11 567 / 9 920 = ×1,17 : accepté (limite 1,2). La hausse serait refusée si la
-  publication passait sous 9 640 stations. Le message actuel donne les nombres, pas la commande.
+- **C7 — Retour de l'API.** Le classeur du 24/12 contient 11 390 stations publiables (9 904 + 1 486 ; les
+  autres n'ont pas de prix pour nos carburants) : la hausse attendue est d'environ ×1,15. Au pire, avec les
+  11 567 stations citées par la demande, ×1,17. Les deux passent (limite 1,2). La hausse serait refusée si la
+  publication passait sous 9 492 stations (9 640 au pire). Le message actuel donne les nombres, pas la
+  commande.
 - **C8 — Les 16 stations perdues** n'ont aucune ligne à moins de 110 m : aucune n'est présente sans prix.
 - Suite de départ : 421 tests, tous verts.
 
@@ -103,9 +106,12 @@ octets, 11 569 lignes), rapproché avec le code de `main` (`e54cf40`).
   - Sous 95 %, rien ne lève le refus : classeur partiel ou référence fausse. 95 % est l'ancien ordre de
     grandeur (5 % d'écart au plus).
   - La position et A3 restent exigées.
+  - **Seulement si la référence vient du site en ligne.** Celle du dépôt (98,34 %) reste à 99 %, avec ou sans
+    l'option : sinon l'option ferait accepter une référence vieillie.
 - **A6 — Le message donne la commande.** Refus pour nombre de stations ou province manquante (tous pays),
   et refus de couverture entre 95 et 99 % : « check the source, then run: gh workflow run update-data.yml
-  -f accept_count_change=ES ». Sous 95 %, le message dit que l'option n'aide pas.
+  -f accept_count_change=ES ». Sous 95 %, le message dit que l'option n'aide pas. Avec la référence du dépôt,
+  pas de commande : le message dit que le site en ligne est injoignable et que le run suivant réessaiera.
   - La fourchette 0,8–1,2 ne change pas : la hausse attendue passe (C7).
   - Le run reste vert jusqu'à 48 h (décision du lot #54), avec l'avertissement et la section du résumé.
 - **A7 — Trois nombres dans le résumé du job**, si le classeur est la source publiée : lignes sans
@@ -124,12 +130,13 @@ octets, 11 569 lignes), rapproché avec le code de `main` (`e54cf40`).
 ## Exigences
 
 - **R1 (`geoportal-xls.mjs`)** : `matchStationIds` applique A3 et compte `contradicted` ;
-  `checkIdCoverage(idStats, { acceptCountChange })` applique A1, A2 et A5. Les seuils sont justifiés en
+  `checkIdCoverage(idStats, { acceptCountChange, origin })` applique A1, A2 et A5. Les seuils sont justifiés en
   commentaire avec les mesures ci-dessus. Le pourcentage affiché est arrondi vers le bas : jamais
   « 99,0 % » pour un refus à 99 %.
 - **R2 (`geoportal-xls.mjs`)** : fonction pure `keepMissingStations(...)` pour A4. Elle rend les stations
   gardées par province, leur nombre, la date la plus ancienne et le nombre de retirées. Elle ne modifie
-  pas la référence. Province : la clé du fichier publié si elle est connue, sinon le code postal ; sans
+  pas la référence. Une station gardée est publiée avec ses champs d'origine, `d` excepté : aucun champ
+  interne (clé de province) n'arrive dans les fichiers. Province : la clé du fichier publié si elle est connue, sinon le code postal ; sans
   l'une ni l'autre, retirée.
 - **R3 (`spain-sources.mjs`, `process-data-iberia.mjs`)** : `fetchSpain` contrôle puis ajoute les stations
   gardées ; il reçoit `acceptCountChange` ; `maxUnidentifiedRatio` disparaît.
@@ -210,7 +217,7 @@ uniques, passés à `fetchSpain` avec les seuils de production.
 | S4 | **Absente jamais redatée** : instant réel gardé après deux runs du même jour ; retirée dans les cas d'A4 | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
 | S5 | **Province perdue** : toujours refusée malgré les stations gardées | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
 | S6 | **Retour de l'API** : 9 920 → 11 567 publié sans validation ; au-delà de ×1,2, refus avec la commande dans l'annotation et dans le résumé | `node --test apps/web/scripts/test/publish.test.mjs apps/web/scripts/test/meta.test.mjs` |
-| S7 | **Vraie baisse** : 98 % refusé avec la commande, accepté avec l'option, run suivant accepté ; 94 % refusé même avec l'option | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
+| S7 | **Vraie baisse** : 98 % refusé avec la commande, accepté avec l'option, run suivant accepté ; 94 % refusé même avec l'option ; référence du dépôt à 98 % refusée même avec l'option, sans commande dans le message | `node --test apps/web/scripts/test/spain-coverage.test.mjs` |
 | S8 | **Résumé** : sans identifiant, gardées, retirées, couverture ; absent si la source est l'API ; le job reste vert | `node --test apps/web/scripts/test/meta.test.mjs` |
 | S9 | **Historique** : point ES et point ALL présents avec un `d` ISO | `node --test apps/web/scripts/test/history-countries.test.mjs` |
 | S10 | **Vrai classeur, vrai site** : accepté, couverture ≥ 99 %, nombres affichés | `node apps/web/scripts/test/tools/probe-es-geoportal.mjs` |
