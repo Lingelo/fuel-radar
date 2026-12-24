@@ -27,11 +27,23 @@ export const MAX_REJECTED_PRICE_RATIO = 0.02;
  * on every run, since the baseline is the last published count. Set
  * FUEL_ACCEPT_COUNT_CHANGE=PT (comma-separated) for ONE manual run; it skips
  * the ratio check and the missing-department check (a province really
- * removed upstream) — floor, prices, median and duplicates still apply.
+ * removed upstream) — floor, prices, median and duplicates still apply. For
+ * ES it also lowers the bar of the Geoportal workbook (MIN_COVERAGE_ACCEPTED
+ * in geoportal-xls.mjs).
  */
 export function acceptedCountChanges(env = process.env) {
   const known = new Set(Object.keys(MIN_STATIONS));
   return new Set(String(env.FUEL_ACCEPT_COUNT_CHANGE ?? '').split(',').map((c) => c.trim().toUpperCase()).filter((c) => known.has(c)));
+}
+
+/**
+ * End of a refusal that the escape hatch above would lift: what to run, ready
+ * to paste. Only for those — next to any other reason it would send someone
+ * to a run that is refused again. No « ; » surrounded by spaces: the job summary
+ * splits the reasons on it (splitSourceReasons).
+ */
+export function acceptCountChangeHint(country) {
+  return `check the source, then run: gh workflow run update-data.yml -f accept_count_change=${country}`;
 }
 
 export function isPlausiblePrice(p) {
@@ -80,11 +92,13 @@ export function summarizeGroups(groups) {
  * measured 23/12/2026): publishing would DELETE that key's files, i.e. a
  * partial country, even when the station count stays within the ratio.
  * @param {{ previousStations?: number|null, previousKeys?: string[]|null, rejectedPrices?: number, acceptCountChange?: boolean }} context
- * @returns {{ ok: boolean, reasons: string[], summary: ReturnType<typeof summarizeGroups> }}
+ * @returns {{ ok: boolean, reasons: string[], acceptable: boolean, summary: ReturnType<typeof summarizeGroups> }}
+ *   `acceptable`: refused, and `acceptCountChange` would lift EVERY reason.
  */
 export function validateCountry(country, groups, { previousStations = null, previousKeys = null, rejectedPrices = 0, acceptCountChange = false } = {}) {
   const summary = summarizeGroups(groups);
   const reasons = [];
+  let liftable = 0; // reasons acceptCountChange would skip
   const floor = MIN_STATIONS[country] ?? 1;
 
   if (summary.stations < floor) {
@@ -94,6 +108,7 @@ export function validateCountry(country, groups, { previousStations = null, prev
     const ratio = summary.stations / previousStations;
     if (ratio < COUNT_RATIO.min || ratio > COUNT_RATIO.max) {
       reasons.push(`${summary.stations} stations vs ${previousStations} previously (×${ratio.toFixed(2)}, allowed ${COUNT_RATIO.min}–${COUNT_RATIO.max})`);
+      liftable++;
     }
   }
   if (!acceptCountChange && Array.isArray(previousKeys)) {
@@ -101,6 +116,7 @@ export function validateCountry(country, groups, { previousStations = null, prev
     if (missing.length > 0) {
       const more = missing.length > 5 ? ` +${missing.length - 5}` : '';
       reasons.push(`missing departments vs the last publication: ${missing.slice(0, 5).join(', ')}${more}`);
+      liftable++;
     }
   }
   const totalPriceLines = summary.priceCount + summary.invalidPrices + rejectedPrices;
@@ -117,5 +133,5 @@ export function validateCountry(country, groups, { previousStations = null, prev
   if (summary.invalidStations > 0) {
     reasons.push(`${summary.invalidStations} stations without coordinates or prices`);
   }
-  return { ok: reasons.length === 0, reasons, summary };
+  return { ok: reasons.length === 0, reasons, acceptable: reasons.length > 0 && liftable === reasons.length, summary };
 }

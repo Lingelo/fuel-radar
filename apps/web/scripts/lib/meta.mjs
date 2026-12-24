@@ -17,6 +17,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { COUNTRIES, countryOfKey } from './config.mjs';
+import { floorPercent } from './geoportal-xls.mjs';
 import { previousCountryInfo, readJsonFile } from './publish.mjs';
 import { isPlausiblePrice } from './validate.mjs';
 
@@ -157,6 +158,31 @@ export function sourceReport(statuses, { now = new Date(), maxAgeMs = COUNTRY_ST
     ? ['### Pays non mis à jour', '', `Rouge au-delà de ${limitH} h ; avant, la mise à jour suivante (toutes les 30 min environ) réessaie.`, '', ...items]
     : [];
   return { warnings, errors, summary };
+}
+
+/**
+ * What the Geoportal workbook gave, when it is the source Spain was published
+ * from: markdown lines of the job summary, empty otherwise (API, or Spain not
+ * updated — sourceReport then says why). Information only: none of these
+ * numbers makes a job fail, the guards have already accepted the publication.
+ * @returns {string[]}
+ */
+export function workbookSummary(statuses) {
+  const es = statuses?.ES;
+  const xls = es?.status === 'ok' ? es.stats?.xls : undefined;
+  if (!xls) return [];
+  const n = (value) => (value ?? 0).toLocaleString('fr-FR');
+  const { reference, byPosition } = xls.ids;
+  const origin = xls.reference === 'live' ? '' : ' — comparées aux fichiers du dépôt, site en ligne injoignable';
+  const oldest = xls.keptOldest ? ` (relevé le plus ancien : ${xls.keptOldest})` : '';
+  return [
+    '### Espagne : classeur du Geoportal',
+    '',
+    `- Stations publiées retrouvées : ${n(byPosition)} sur ${n(reference)} (${n(floorPercent(byPosition, reference))} %)${origin}`,
+    `- Lignes sans identifiant sûr, non publiées : ${n(es.stats.badId)}`,
+    `- Stations absentes gardées avec leur ancien prix : ${n(xls.kept)}${oldest}`,
+    `- Stations absentes retirées : ${n(xls.retired)}`,
+  ];
 }
 
 /**

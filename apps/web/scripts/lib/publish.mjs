@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, r
 import { join } from 'node:path';
 import { countryOfKey } from './config.mjs';
 import { fetchJson } from './http.mjs';
-import { acceptedCountChanges, validateCountry } from './validate.mjs';
+import { acceptCountChangeHint, acceptedCountChanges, validateCountry } from './validate.mjs';
 
 export function readJsonFile(path, fallback = null) {
   try {
@@ -271,7 +271,10 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
     const acceptCountChange = acceptedCountChanges().has(country);
     if (acceptCountChange) annotate('warning', `${country}: station-count ratio and missing-department checks skipped (FUEL_ACCEPT_COUNT_CHANGE)`, log);
     const verdict = validateCountry(country, groups, { previousStations: previous.stations, previousKeys, rejectedPrices: stats.rejectedPrices ?? 0, acceptCountChange });
-    if (!verdict.ok) throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}`);
+    if (!verdict.ok) {
+      const hint = verdict.acceptable ? ` — ${acceptCountChangeHint(country)}` : '';
+      throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}${hint}`);
+    }
     swapCountryFiles(cfg, country, groups);
     // A source that states when its snapshot was taken (daily file) is dated
     // by that instant, never later than now.

@@ -425,6 +425,67 @@ test('runCountry : FUEL_ACCEPT_COUNT_CHANGE=ES lève le garde-fou pour ES seulem
   }
 });
 
+// ─── Retour de l'API espagnole et commande de validation manuelle (S6) ──
+
+const ACCEPT_ES = 'check the source, then run: gh workflow run update-data.yml -f accept_count_change=ES';
+
+/** Site en ligne qui publie `n` stations espagnoles sur ES-01. */
+function liveSpainOf(n) {
+  return liveSite({
+    'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { ES: { stations: n, lastUpdate: '2026-11-29T10:00:00Z' } } },
+    'dept-bbox.json': { 'ES-01': [42, 43, -3, -2] },
+    'departments/ES-01.json': stations(n, { start: 100_000_001 }),
+  });
+}
+
+test('retour de l’API : 9 920 → 11 567 stations publié sans validation manuelle', async () => {
+  const st = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(11_567, { start: 100_000_001 }) } }), opts(liveSpainOf(9920).impl));
+  assert.equal(st.status, 'ok', st.error);
+  assert.equal(st.stations, 11_567);
+});
+
+test('hausse au-delà de ×1,2 : refus, avec la commande à lancer dans l’annotation, le statut et le résumé', async () => {
+  let st;
+  const prev = process.env.GITHUB_ACTIONS;
+  try {
+    // annotate n'écrit pas le même préfixe en local et sous GitHub Actions.
+    for (const [actions, prefix] of [['', '[error] '], ['true', '::error::']]) {
+      process.env.GITHUB_ACTIONS = actions;
+      const { lines, log } = capture();
+      st = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(11_567, { start: 100_000_001 }) } }), { ...opts(liveSpainOf(9600).impl), log });
+      assert.ok(lines.some((l) => l.startsWith(`${prefix}ES prices not updated`) && l.endsWith(ACCEPT_ES)), lines.join('\n'));
+    }
+  } finally {
+    if (prev === undefined) delete process.env.GITHUB_ACTIONS; else process.env.GITHUB_ACTIONS = prev;
+  }
+  assert.equal(st.status, 'stale');
+  assert.match(st.error, /11567 stations vs 9600 previously \(×1\.20, allowed 0\.8–1\.2\)/);
+  assert.ok(st.error.endsWith(ACCEPT_ES), st.error);
+  const ok = { status: 'ok', lastUpdate: NOW.toISOString() };
+  assert.ok(sourceReport({ FR: ok, ES: st, PT: ok }, { now: NOW }).summary.join('\n').includes(ACCEPT_ES));
+});
+
+test('province manquante : même commande, avec le code du pays concerné', async () => {
+  const { site } = liveSpain();
+  const es = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(5400, { start: 100_000_001 }) } }), opts(site.impl));
+  assert.ok(es.error.endsWith(ACCEPT_ES), es.error);
+  const pt = await runCountry('PT', async () => ({ groups: { 'PT-lisboa': stations(1600, { start: 200_000_001 }) } }), opts(liveSite({
+    'meta.json': { lastUpdate: '2026-11-29T10:00:00Z', countries: { PT: { stations: 3100, lastUpdate: '2026-11-29T10:00:00Z' } } },
+  }).impl));
+  assert.ok(pt.error.endsWith('accept_count_change=PT'), pt.error);
+});
+
+test('refus que l’option ne lèverait pas → pas de commande, même si le ratio est aussi en cause', async () => {
+  // Flux tronqué : plancher ET ratio.
+  const truncated = await runCountry('ES', async () => ({ groups: { 'ES-01': stations(3000, { start: 100_000_001 }) } }), opts(liveSpainOf(9920).impl));
+  assert.match(truncated.error, /below the floor.*previously/);
+  assert.doesNotMatch(truncated.error, /accept_count_change/);
+  const list = stations(9920, { start: 100_000_001 });
+  const duplicated = await runCountry('ES', async () => ({ groups: { 'ES-01': [...list, list[0]] } }), opts(liveSpainOf(9920).impl));
+  assert.match(duplicated.error, /duplicate station ids/);
+  assert.doesNotMatch(duplicated.error, /accept_count_change/);
+});
+
 // ─── Isolation ES/PT et rejeu du 22/12 (D8, S1, S7) ─────
 
 test('runCountriesIsolated : une exception inattendue côté ES n’empêche pas PT de tourner, le plantage est rendu', async () => {

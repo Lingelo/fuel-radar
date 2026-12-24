@@ -56,8 +56,16 @@ refusé.
   `dept-bbox.json` en ligne), même avec plus de 80 % des stations.
 
 Si le site en ligne ne donne pas ses clés, ce dernier contrôle est sauté avec un avertissement.
-Une province vraiment supprimée par la source demande un run manuel avec l'entrée
-`accept_count_change` (`FUEL_ACCEPT_COUNT_CHANGE`), qui lève le ratio et ce contrôle.
+
+**Quand le changement est réel**, par exemple une province vraiment supprimée par la source, un run
+manuel le valide. Le message de refus donne la commande, après vérification de la source :
+
+```sh
+gh workflow run update-data.yml -f accept_count_change=ES
+```
+
+L'option vaut pour ce run et ce pays. Elle lève le ratio et le contrôle des provinces, pas les
+autres. Le message ne la propose que si elle suffit à débloquer le pays.
 
 **Espagne : 5 sources, dans l'ordre** ([`apps/web/scripts/lib/spain-sources.mjs`](apps/web/scripts/lib/spain-sources.mjs)).
 Chaque source a ses reprises et son budget ; l'Espagne entière a 17 min.
@@ -74,6 +82,21 @@ La source 4 est sur le **même hôte** que la source 1. Elle n'aide que si c'est
 complète, volumineuse, qui échoue, pas si l'hôte est injoignable. Son format est supposé
 identique à celui de la réponse complète (`ListaEESSPrecio`, `Fecha`), sans vérification
 depuis GitHub. S'il diffère, la source est refusée proprement.
+
+**Le classeur (source 3) n'a pas d'identifiant de station**
+([`apps/web/scripts/lib/geoportal-xls.mjs`](apps/web/scripts/lib/geoportal-xls.mjs)). Chaque ligne
+reçoit celui de la station publiée au même endroit.
+
+- **Accepté** si 99 % au moins des stations publiées y sont, à la même position. Une référence
+  fausse ou vieillie, ou un classeur partiel, est refusé. Avec `accept_count_change=ES`, le seuil
+  descend à 95 %, sauf si le site en ligne est injoignable.
+- **Ligne inconnue** : comptée, pas publiée. Aucun identifiant n'est inventé.
+- **Station publiée absente du classeur** : gardée sept jours au plus, avec son ancien prix et
+  l'heure réelle de son relevé, jamais celle du nouveau. Elle est retirée si cette heure est
+  inconnue, si le classeur la liste sans prix public, ou avec `accept_count_change=ES`.
+
+Le résumé du job donne ces nombres. Pour savoir si le classeur passerait maintenant, sans rien écrire :
+`node apps/web/scripts/test/tools/probe-es-geoportal.mjs`.
 
 **Ce que dit le run.** La dernière étape, `Report failed sources` (`finalize-meta.mjs
 --check-sources`), tourne après le déploiement :

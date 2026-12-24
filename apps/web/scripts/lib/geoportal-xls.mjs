@@ -19,11 +19,18 @@
  * safely is left without an id: buildSpainGroups drops it and counts it in
  * `badId`. An id is never invented.
  *
+ * The other way round, two questions about the published stations:
+ *  - does the workbook still contain them (checkIdCoverage)? If not, the file
+ *    is partial or the reference is wrong, and the source is refused;
+ *  - what becomes of the few it lacks (keepMissingStations)? Kept for a few
+ *    days with the real instant of their reading, never dated again.
+ *
  * SheetJS (Apache-2.0) is loaded lazily, only when this source is reached; it
  * is a devDependency of the data scripts, never imported by the web app.
  */
 
-import { ES_FUEL_COLUMNS, ES_ID_OFFSET, normalizeBrand, parseCoord, parsePrice } from './iberia.mjs';
+import { ES_FUEL_COLUMNS, ES_ID_OFFSET, formatMadridFecha, normalizeBrand, parseCoord, parsePrice } from './iberia.mjs';
+import { acceptCountChangeHint } from './validate.mjs';
 
 export const GEOPORTAL_XLS_URL = 'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls';
 
@@ -34,8 +41,25 @@ export const OLE2_MAGIC = Buffer.from('d0cf11e0a1b11ae1', 'hex');
 export const MATCH_RADIUS_M = 2;
 /** Same postcode + address: accepted up to this distance (coordinates corrected upstream). */
 export const ADDRESS_MATCH_MAX_M = 500;
-/** Max share of publishable rows left without an id; above it the source is refused. */
-export const MAX_UNIDENTIFIED_RATIO = 0.05;
+/**
+ * Min share of the PUBLISHED stations the workbook must contain, by position.
+ * Measured on 24/12/2026 with the workbook of that day:
+ *   99.84 %  (9 904 of 9 920)    live reference, 3 days old → must pass, with
+ *                                room for six times that loss;
+ *   98.34 %  (11 166 of 11 355)  checkout files, 5 months old → must be refused
+ *                                (98 % would have let them in);
+ *   0 %                          same live reference shifted by 11 m.
+ * Rows we do not know are NOT part of it: 1 486 of them that day, all stations
+ * missing from the publication, none of them a loss.
+ */
+export const MIN_COVERAGE = 0.99;
+/**
+ * Same, for ONE manual run with accept_count_change=ES: a real fall (closures)
+ * checked by a human. Without it, 1.2 % of closures would freeze Spain for
+ * good. Below 95 %, nothing lifts the refusal: that is a partial workbook or a
+ * wrong reference, not closures.
+ */
+export const MIN_COVERAGE_ACCEPTED = 0.95;
 
 // INE province codes = MINETUR IDProvincia. Names as written in both the XLS
 // and the REST feed (all 52 checked against the REST payload of 03/09/2026).
@@ -177,6 +201,28 @@ export function distanceM(a, b) {
 // 0.001° cells (≈ 111 m × 80 m): a 2 m radius only ever needs the 3×3 block.
 const cellOf = (lat, lng) => `${Math.floor(lat * 1000)}|${Math.floor(lng * 1000)}`;
 
+function gridOf(points) {
+  const grid = new Map();
+  for (const p of points) {
+    const cell = cellOf(p.lat, p.lng);
+    if (grid.has(cell)) grid.get(cell).push(p);
+    else grid.set(cell, [p]);
+  }
+  return grid;
+}
+
+/** Reference stations with an official id and a position, each id once. */
+function usableStations(reference) {
+  const seen = new Set();
+  return (reference ?? []).filter((s) => {
+    const ideess = Number(s?.id) - ES_ID_OFFSET;
+    if (!Number.isInteger(ideess) || ideess <= 0 || ideess >= ES_ID_OFFSET || seen.has(ideess)) return false;
+    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) return false;
+    seen.add(ideess);
+    return true;
+  });
+}
+
 function within(index, p, radius) {
   const a = Math.floor(p.lat * 1000), b = Math.floor(p.lng * 1000);
   const out = [];
@@ -196,6 +242,16 @@ function within(index, p, radius) {
 function isPublishable(row) {
   if (row['Tipo Venta'] && row['Tipo Venta'] !== 'P') return false;
   return Object.keys(ES_FUEL_COLUMNS).some((c) => parsePrice(row[c]) !== undefined);
+}
+
+/**
+ * True when both postcode AND address are known on both sides and both differ:
+ * two different stations, whatever the distance. One of the two may change
+ * (street renamed, postcode corrected); 0 contradiction over the 9 904
+ * stations matched on 24/12/2026.
+ */
+function contradicts(row, ref) {
+  return Boolean(row.cp && ref.cp && row.addr && ref.addr) && row.cp !== ref.cp && row.addr !== ref.addr;
 }
 
 /** Among `items`, those agreeing with `target` on address, else on brand; unchanged if none. */
@@ -221,26 +277,22 @@ function narrow(items, target, keyOf, brandOf) {
  *
  *   1. position: the only reference station within MATCH_RADIUS_M; when there
  *      are several (two stations on one site), the one with the same postcode +
- *      address, else the same brand — still several → no id (ambiguous);
+ *      address, else the same brand — still several → no id (ambiguous).
+ *      Stations whose postcode AND address both differ from the row's are not
+ *      candidates; when nothing else is there → no id (contradicted): this is
+ *      what a reference with slipped coordinates looks like;
  *   2. else postcode + address, unique on both sides, within ADDRESS_MATCH_MAX_M
  *      (only when the reference has postcodes: the third-party CSV has none);
  *   3. one-to-one: an id claimed by several rows goes to the only claimant with
  *      the same address, else the same brand; otherwise to none (conflict).
  *
- * @returns {{ ids: string[], stats: { reference: number, matched: number, byPosition: number, byAddress: number, ambiguous: number, conflicts: number, unmatched: number } }}
+ * @returns {{ ids: string[], stats: { reference: number, matched: number, byPosition: number, byAddress: number, contradicted: number, ambiguous: number, conflicts: number, unmatched: number } }}
  */
 export function matchStationIds(rows, reference) {
-  const refs = [];
-  const seen = new Set();
-  for (const s of reference ?? []) {
-    const ideess = Number(s?.id) - ES_ID_OFFSET;
-    if (!Number.isInteger(ideess) || ideess <= 0 || ideess >= ES_ID_OFFSET || seen.has(ideess)) continue;
-    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
-    seen.add(ideess);
-    refs.push({ ideess: String(ideess), lat: s.lat, lng: s.lng, key: addressKey(s.cp, s.addr), brand: s.brand });
-  }
-  const grid = new Map();
-  for (const r of refs) (grid.get(cellOf(r.lat, r.lng)) ?? grid.set(cellOf(r.lat, r.lng), []).get(cellOf(r.lat, r.lng))).push(r);
+  const refs = usableStations(reference).map((s) => ({
+    ideess: String(s.id - ES_ID_OFFSET), lat: s.lat, lng: s.lng, cp: s.cp, addr: normAddress(s.addr), key: addressKey(s.cp, s.addr), brand: s.brand,
+  }));
+  const grid = gridOf(refs);
   const refByKey = new Map();
   for (const r of refs) if (r.key) refByKey.set(r.key, refByKey.has(r.key) ? null : r);
   const items = rows.map((row) => {
@@ -248,15 +300,18 @@ export function matchStationIds(rows, reference) {
     const lng = parseCoord(row['Longitud (WGS84)']);
     // Bad coordinates or nothing to publish: dropped later for that reason.
     if (lat === undefined || lng === undefined || !isPublishable(row)) return null;
-    return { lat, lng, key: addressKey(row['C.P.'], row['Dirección']), brand: normalizeBrand(row['Rótulo']) };
+    return { lat, lng, cp: row['C.P.'], addr: normAddress(row['Dirección']), key: addressKey(row['C.P.'], row['Dirección']), brand: normalizeBrand(row['Rótulo']) };
   });
   const rowKeyCount = new Map();
   for (const it of items) if (it?.key) rowKeyCount.set(it.key, (rowKeyCount.get(it.key) ?? 0) + 1);
 
-  const stats = { reference: refs.length, matched: 0, byPosition: 0, byAddress: 0, ambiguous: 0, conflicts: 0, unmatched: 0 };
+  const stats = { reference: refs.length, matched: 0, byPosition: 0, byAddress: 0, contradicted: 0, ambiguous: 0, conflicts: 0, unmatched: 0 };
   const proposals = items.map((it) => {
     if (!it) return null;
-    const candidates = narrow(within(grid, it, MATCH_RADIUS_M), it, (c) => c.key, (c) => c.brand);
+    const nearby = within(grid, it, MATCH_RADIUS_M);
+    const compatible = nearby.filter((c) => !contradicts(it, c));
+    if (nearby.length > 0 && compatible.length === 0) { stats.contradicted++; return null; }
+    const candidates = narrow(compatible, it, (c) => c.key, (c) => c.brand);
     if (candidates.length === 1) return { ref: candidates[0], how: 'byPosition', item: it };
     if (candidates.length > 1) { stats.ambiguous++; return null; }
     const byKey = it.key && rowKeyCount.get(it.key) === 1 ? refByKey.get(it.key) : undefined;
@@ -307,15 +362,117 @@ export async function geoportalXlsToMinetur(buffer, reference) {
   return geoportalRowsToMinetur(await parseGeoportalXls(buffer), reference);
 }
 
+// ─── Published stations the workbook lacks ────────────────
+
 /**
- * Throws when too many publishable stations could not be identified: a stale
- * or wrong reference would otherwise silently thin the map out.
- * `badId` (from buildSpainGroups) counts exactly the publishable rows without an id.
+ * How long a published station missing from the workbook stays online. Long
+ * enough for a passing absence (once retired, only the API can give its id
+ * back), short enough not to keep a closed station: the app already flags a
+ * price older than 72 h.
  */
-export function checkIdCoverage(stats, published, { maxRatio = MAX_UNIDENTIFIED_RATIO } = {}) {
-  const unidentified = stats?.badId ?? 0;
-  const total = published + unidentified;
-  if (total > 0 && unidentified / total > maxRatio) {
-    throw new Error(`${unidentified} of ${total} stations could not be matched to a station id (max ${Math.round(maxRatio * 100)} %)`);
+export const KEEP_MISSING_MS = 7 * 24 * 3600_000;
+
+const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[\d:.]*Z$/;
+const madridDay = (epochMs) => formatMadridFecha(epochMs).slice(0, 10).split('/').reverse().join('-');
+
+/**
+ * The instant a published price was read, as `…Z`, or null when it cannot be
+ * told: `d` itself when it already is one, else the previous publication's
+ * instant when it falls on the day `d` in Madrid.
+ */
+function readingInstant(d, previousLastUpdate) {
+  if (typeof d !== 'string') return null;
+  if (UTC_INSTANT.test(d)) return Number.isFinite(Date.parse(d)) ? d : null;
+  const previous = Date.parse(previousLastUpdate ?? '');
+  return Number.isFinite(previous) && madridDay(previous) === d ? new Date(previous).toISOString() : null;
+}
+
+/** True when the ministry lists the station but gives no price to the public any more (a misprint is not that). */
+function isWithdrawn(row) {
+  if (row['Tipo Venta'] && row['Tipo Venta'] !== 'P') return true;
+  return Object.keys(ES_FUEL_COLUMNS).every((c) => !row[c]);
+}
+
+/**
+ * What becomes of the published stations absent from the fresh groups: kept
+ * with their old price and the REAL instant of its reading, or retired.
+ *
+ * The instant must be a full one: a bare day equal to the country's day would
+ * be displayed with the country's new hour (src/lib/priceAge.ts), i.e. an old
+ * price would look fresh. Unknown instant → retired. Also retired: older than
+ * KEEP_MISSING_MS before `snapshot`; listed by the workbook without a public
+ * price; province unknown, or without any fresh station (keeping the old ones
+ * would hide a lost province from the missing-department guard).
+ *
+ * Pure: neither the reference nor `groups` is modified.
+ * @param {{ stations: object[], provinces?: Map<number, string> }} reference
+ *   `provinces`: station id → key of its published file; else the postcode tells.
+ * @param {{ rows: object[], groups: Record<string, object[]>, snapshot: number, previousLastUpdate?: string|null, keep?: boolean }} context
+ *   `rows`: MINETUR-shaped workbook rows; `snapshot`: their instant (epoch ms);
+ *   `keep: false` retires every absent station.
+ * @returns {{ groups: Record<string, object[]>, kept: number, keptOldest: string|null, retired: number }}
+ *   `groups`: the kept stations only.
+ */
+export function keepMissingStations({ stations, provinces }, { rows, groups, snapshot, previousLastUpdate, keep = true }) {
+  const fresh = new Set(Object.values(groups).flat().map((s) => s.id));
+  const withdrawn = gridOf(rows.filter(isWithdrawn).flatMap((row) => {
+    const lat = parseCoord(row['Latitud']);
+    const lng = parseCoord(row['Longitud (WGS84)']);
+    return lat === undefined || lng === undefined ? [] : [{ lat, lng, key: addressKey(row['C.P.'], row['Dirección']) }];
+  }));
+
+  const out = { groups: {}, kept: 0, keptOldest: null, retired: 0 };
+  for (const s of usableStations(stations)) {
+    if (fresh.has(s.id)) continue;
+    const code = provinceCode('', s.cp);
+    const province = provinces?.get(s.id) ?? (code && `ES-${code}`);
+    const key = addressKey(s.cp, s.addr);
+    const fuels = Object.entries(s.fuels ?? {}).map(([fuel, f]) => [fuel, { ...f, d: readingInstant(f?.d, previousLastUpdate) }]);
+    const oldest = fuels.map(([, f]) => f.d).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+    const keepable = keep
+      && groups[province]?.length > 0
+      && fuels.length > 0 && fuels.every(([, f]) => f.d !== null)
+      && snapshot - Date.parse(oldest) <= KEEP_MISSING_MS
+      && !within(withdrawn, s, MATCH_RADIUS_M).some((row) => row.key && row.key === key);
+    if (!keepable) { out.retired++; continue; }
+    (out.groups[province] ??= []).push({ ...s, fuels: Object.fromEntries(fuels) });
+    out.kept++;
+    if (out.keptOldest === null || Date.parse(oldest) < Date.parse(out.keptOldest)) out.keptOldest = oldest;
   }
+  return out;
+}
+
+// ─── Is it the same country? ──────────────────────────────
+
+/** Share in %, one decimal, rounded DOWN: a refusal at 98.998 % must not read « 99 % ». */
+export function floorPercent(part, total) {
+  return Math.floor((part * 1000) / total) / 10;
+}
+
+/**
+ * Throws when the workbook and the reference are not about the same stations:
+ * a partial workbook, or a wrong or stale reference. Measures how many of the
+ * published stations are found, never how many rows are unknown to us — a new
+ * station is not a loss.
+ *
+ * Only matches BY POSITION count. A station found by its address alone keeps
+ * its id but proves nothing: shifted by 11 m, the live reference still gives
+ * 9 517 of its 9 920 ids that way (measured 24/12/2026).
+ *
+ * `acceptCountChange` lowers the bar to MIN_COVERAGE_ACCEPTED, for a `live`
+ * reference only: the checkout's (98.34 %) would otherwise get in. The message
+ * says what to run when that option is the way out, and that it is not otherwise.
+ * @param {ReturnType<typeof matchStationIds>['stats']} idStats
+ * @param {{ acceptCountChange?: boolean, origin?: 'live'|'checkout' }} [context]
+ */
+export function checkIdCoverage({ reference, byPosition }, { acceptCountChange = false, origin = 'live' } = {}) {
+  if (!(reference > 0)) throw new Error('no published station to compare the workbook with (empty station-id reference)');
+  const min = acceptCountChange && origin === 'live' ? MIN_COVERAGE_ACCEPTED : MIN_COVERAGE;
+  const coverage = byPosition / reference;
+  if (coverage >= min) return;
+  let next;
+  if (origin !== 'live') next = 'compared with the old checkout files because the live site was unreachable, the next run will retry';
+  else if (coverage >= MIN_COVERAGE_ACCEPTED) next = acceptCountChangeHint('ES');
+  else next = `partial workbook or wrong reference, accept_count_change does not lift this below ${MIN_COVERAGE_ACCEPTED * 100} %`;
+  throw new Error(`only ${byPosition} of the ${reference} published stations found (${floorPercent(byPosition, reference)} %, min ${min * 100} %) — ${next}`);
 }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
 import {
-  MAX_UNIDENTIFIED_RATIO,
+  MIN_COVERAGE,
   checkIdCoverage,
   geoportalXlsToMinetur,
   matchStationIds,
@@ -159,11 +159,29 @@ test('provinceCode : nom officiel (accents, casse), repli sur le code postal, si
   assert.equal(provinceCode('', ''), undefined);
 });
 
-test('checkIdCoverage : refus au-delà de 5 % de stations publiables sans id', () => {
-  assert.equal(MAX_UNIDENTIFIED_RATIO, 0.05);
-  assert.doesNotThrow(() => checkIdCoverage({ badId: 5 }, 95));
-  assert.throws(() => checkIdCoverage({ badId: 6 }, 94), /6 of 100 stations could not be matched to a station id \(max 5 %\)/);
-  assert.doesNotThrow(() => checkIdCoverage({}, 0));
+test('matchStationIds : code postal ET adresse contraires → pas d’id, même au même point', () => {
+  const other = matchStationIds([row(40.4, -3.7, { 'C.P.': '41001', 'Dirección': 'AVENIDA NUEVA, 9' })], [ref(7, 40.4, -3.7)]);
+  assert.deepEqual(other.ids, ['']);
+  assert.equal(other.stats.contradicted, 1);
+  assert.equal(other.stats.byPosition, 0);
+  // Un seul des deux change (rue renommée, code postal corrigé) : même station.
+  assert.deepEqual(matchStationIds([row(40.4, -3.7, { 'Dirección': 'AVENIDA NUEVA, 9' })], [ref(7, 40.4, -3.7)]).ids, ['7']);
+  assert.deepEqual(matchStationIds([row(40.4, -3.7, { 'C.P.': '41001' })], [ref(7, 40.4, -3.7)]).ids, ['7']);
+  // Référence sans code postal (CSV tiers) : rien à contredire.
+  assert.deepEqual(matchStationIds([row(40.4, -3.7, { 'Dirección': 'AVENIDA NUEVA, 9' })], [ref(7, 40.4, -3.7, { cp: '' })]).ids, ['7']);
+  // Une voisine contraire n'empêche pas de reconnaître la bonne station du même point.
+  const both = matchStationIds([row(40.4, -3.7)], [ref(7, 40.4, -3.7, { cp: '41001', addr: 'OTRA' }), ref(8, 40.4, -3.7, { addr: 'CALLE MAYOR, 1 BIS' })]);
+  assert.deepEqual(both.ids, ['8']);
+  assert.equal(both.stats.contradicted, 0);
+});
+
+test('checkIdCoverage : refus sous 99 % de stations publiées retrouvées par position ; référence vide refusée', () => {
+  assert.equal(MIN_COVERAGE, 0.99);
+  assert.doesNotThrow(() => checkIdCoverage({ reference: 100, byPosition: 99 }));
+  assert.throws(() => checkIdCoverage({ reference: 100, byPosition: 98 }), /only 98 of the 100 published stations found \(98 %, min 99 %\)/);
+  // L'adresse seule ne prouve rien.
+  assert.throws(() => checkIdCoverage({ reference: 100, byPosition: 98, byAddress: 2, matched: 100 }), /98 of the 100/);
+  assert.throws(() => checkIdCoverage({ reference: 0, byPosition: 0 }), /no published station to compare/);
 });
 
 // ─── Cas invalides ──────────────────────────────────────
@@ -222,9 +240,9 @@ function fakeFetch(routes) {
 }
 const xlsResponse = () => new Response(xls(), { status: 200, headers: { 'content-type': 'application/vnd.ms-excel' } });
 
-function chain(routes, { env = {}, now = XLS_NOW, loadReference = async () => ({ stations: reference(), origin: 'live' }), maxUnidentifiedRatio = 0.1, log = quiet } = {}) {
+function chain(routes, { env = {}, now = XLS_NOW, loadReference = async () => ({ stations: reference(), origin: 'live' }), log = quiet } = {}) {
   const f = fakeFetch(routes);
-  const run = fetchSpain({ sources: spainSources(env), fetchImpl: f.impl, sleep: async () => {}, log, now, minStations: 3, loadReference, maxUnidentifiedRatio });
+  const run = fetchSpain({ sources: spainSources(env), fetchImpl: f.impl, sleep: async () => {}, log, now, minStations: 3, loadReference });
   return { run, calls: f.calls };
 }
 
@@ -250,10 +268,11 @@ test('chaîne ES : API officielle en panne → XLS officiel publié, feed offici
   assert.equal(meta.countries.ES.lastUpdate, '2026-09-02T03:00:00.000Z');
 });
 
-test('chaîne ES : XLS refusé (trop de stations sans id, référence absente, périmé, HTML) → source suivante, raison listée', async () => {
+test('chaîne ES : XLS refusé (trop de stations publiées perdues, référence absente, périmé, HTML) → source suivante, raison listée', async () => {
   const routes = { [GEOPORTAL]: xlsResponse };
-  const lowCoverage = await chain(routes, { maxUnidentifiedRatio: MAX_UNIDENTIFIED_RATIO }).run.catch((e) => e);
-  assert.match(lowCoverage.message, /geoportalgasolineras\.es: 1 of 12 stations could not be matched to a station id \(max 5 %\)/);
+  const gone = { ...reference()[0], id: ES_ID_OFFSET + 99_999, lat: 41.9, addr: 'CALLE CERRADA, 1' };
+  const lowCoverage = await chain(routes, { loadReference: async () => ({ stations: [...reference(), gone], origin: 'live' }) }).run.catch((e) => e);
+  assert.match(lowCoverage.message, /geoportalgasolineras\.es: only 11 of the 12 published stations found \(91\.6 %, min 99 %\)/);
 
   const noRef = await chain(routes, { loadReference: async () => { throw new Error('no station-id reference (live site: HTTP 404)'); } }).run.catch((e) => e);
   assert.match(noRef.message, /geoportalgasolineras\.es: no station-id reference \(live site: HTTP 404\)/);

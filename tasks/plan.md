@@ -1,83 +1,77 @@
-# Plan : l'heure exacte partout, une fiche qui ne se contredit plus
+# Plan : la source de secours espagnole n'est plus refusée à tort
 
-Source spec : [`SPEC.md`](../SPEC.md) (portes SPEC et PLAN validées d'avance, 23/12/2026).
-Plan précédent archivé (lot #56, fusionné, toutes cases cochées) :
-[`docs/plans/2026-12-23-012-historique-carte-rechargee-plan.md`](../docs/plans/2026-12-23-012-historique-carte-rechargee-plan.md).
+Source spec : [`SPEC.md`](../SPEC.md) (portes SPEC et PLAN validées d'avance, 24/12/2026).
+Plan précédent archivé (lot #57, fusionné ; la case S10 y est restée décochée) :
+[`docs/plans/2026-12-23-013-heure-exacte-releves-plan.md`](../docs/plans/2026-12-23-013-heure-exacte-releves-plan.md).
 
 ## Vue d'ensemble
 
-Un module pur, `readingTime.ts`, décide de tous les libellés d'heure et de jour, dans le fuseau de la
-station. Trois surfaces le branchent : la fiche d'une borne, l'âge des prix, l'en-tête de la fiche
-carburant. L'unité et la source de la bulle sont indépendantes de ce module.
-
-Aucun robot, aucune donnée publiée, aucun workflow, rien d'Android (R8).
-
-## Dépendances
+Le contrôle du classeur change d'ensemble : il mesure la part des stations **publiées** retrouvées, plus
+la part des lignes inconnues. Autour de lui : garder les absentes avec leur vraie date, dire quoi lancer
+quand une validation manuelle est nécessaire, écrire les nombres dans le résumé.
 
 ```
-              T1 readingTime.ts (fuseaux, libellés, i18n)
-                 │
-      ┌──────────┼─────────────────┐
-      ▼          ▼                 ▼
- T2 fiche     T3 âge des prix   (fuseau)
-    borne        (pur + tests)
-      │          │
-      │          ▼
-      │       T4 hook + écrans, fuseau de la station,
-      │          StaleReading
-      │          │
-      │          ├──────────────► T5 bandeau et Réglages (fuseau du pays)
-      │          ▼
-      │       T6 en-tête de la fiche (tarif d'abord)
-      │          │
-      │          ▼
-      │       T7 €/L et source dans la bulle
-      │          │
-      └────┬─────┘
-           ▼
-        T8 bout en bout ──► T9 vérification finale S1-S12
+classeur ──> matchStationIds ──> buildSpainGroups ──> contrôles sur le neuf ──> + absentes gardées ──> runCountry
+   ▲           (T1 : A3)                               plancher, âge,            (T3 : A4)              ratio, provinces
+   │                                                   couverture (T1, T4)                              (T5 : commande)
+référence = site en ligne <───────────────── publication suivante <───────────────────────────────────────┘
+                                                         │
+                                                         ├─> generate-history-countries (T2)
+                                                         └─> résumé du job (T6)
 ```
 
-T2 est parallélisable avec T3 à T7 (fichiers disjoints, sauf `messages.ts` et
-`render-reading.test.mjs`). T4, T6 et T7 touchent `StationDetailScreen` ou `StationPopover` : dans l'ordre.
+## Décisions d'architecture
 
-## Décisions d'implémentation (complètent la spec, sans la changer)
+- **La couverture se compte par position seulement.** L'adresse rattrape 96 % d'une référence décalée : elle
+  donne un identifiant, pas une preuve.
+- **Les contrôles passent avant l'ajout des absentes.** Dans l'ordre inverse, les anciennes stations
+  masqueraient un classeur partiel et une province perdue.
+- **Les absentes restent dans la référence suivante**, donc au dénominateur : une perte lente et cumulée
+  finit par être vue. C'est pourquoi `accept_count_change` doit les retirer.
+- **`keepMissingStations` est pure et vit dans `geoportal-xls.mjs`** : elle ne concerne que cette source.
+  `runCountry`, commun aux trois pays, ne change que son message.
+- **T2 passe avant T3** : dès qu'une station gardée porte un `d` ISO, l'historique national perdrait ses
+  points du jour.
 
-- **Signature du hook.** `ageOf(station.id, fp)` devient `ageOf(station, fp)` : les Canaries se
-  reconnaissent aux coordonnées, pas à l'identifiant.
-- **`sourceLineView` garde sa signature et sa forme** `{ source, reading, late, reason }` : un test existant
-  la compare entière, et trois rendus de `PriceSourceLine` ne reçoivent que `view`. `detailHeaderView` la
-  compose, et porte seule la règle « ne pas répéter la date en Espagne ». La ligne principale est une prop
-  facultative de `PriceSourceLine`.
-- **Fuseau par défaut dans `priceAge`.** Paramètre facultatif ; sans lui, le fuseau principal du pays de
-  l'identifiant, jamais celui de la machine. Les tests existants gardent leurs appels.
-- **Fuseau de l'appareil.** Lu une fois par le hook (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
-  et passé en paramètre. Une fonction pure qui le lirait elle-même rendrait les tests dépendants du
-  runner.
-- **« Hier » par le calendrier.** Comparer les jours `YYYY-MM-DD` dans le fuseau de la station, sans
-  soustraire 24 h : un jour de changement d'heure dure 23 ou 25 h.
-- **`formatInstantAge` reste tel quel** (au-delà d'une semaine il renvoie une date). `readingTime.ts` a sa
-  propre fonction de durée, sinon on lirait « 14 déc. à 08:05 · 14/12/2026 ».
-- **`evAvailabilityAgeHours` reste utilisé** par la branche « plus de 4 h » : pas de code mort, tests
-  existants intacts.
-- **Horloge en e2e.** `page.clock.install({ time })`, qui laisse le temps s'écouler. `setFixedTime` figerait
-  `Date.now()`, dont les animations de Leaflet dépendent.
-- **`useMeta` en SSR** rend `meta` nul : la source de la bulle est donc testée par sa fonction pure, et le
-  rendu SSR vérifie l'organisme par défaut du pays.
+## Ordre des tâches
+
+| Tâche | Contenu | Dépend de |
+|---|---|---|
+| T1 | Couverture par position, contradiction, seuil de 99 % | — |
+| T2 | L'historique national lit un `d` ISO | — |
+| | *Point de contrôle : le classeur du 23/12 serait accepté* | T1, T2 |
+| T3 | Absentes gardées sept jours avec leur vraie date | T1, T2 |
+| T4 | `accept_count_change=ES` accepte une vraie baisse | T3 |
+| | *Point de contrôle : données* | T3, T4 |
+| T5 | Le refus donne la commande à lancer | T4 |
+| T6 | Les nombres dans le résumé du job | T3 |
+| T7 | Documentation et mesure réelle | T4, T5, T6 |
+| T8 | Vérification finale | toutes |
+
+T1 vient d'abord : c'est le correctif, et le point le plus risqué. T1 et T2 sont indépendantes. T5 et T6
+aussi, une fois T4 faite. Le reste est séquentiel (`spain-sources.mjs` est commun à T1, T3 et T4).
+
+Entre T1 et T3, une station absente est retirée, comme aujourd'hui : aucun état intermédiaire ne publie une
+fausse date.
 
 ## Risques
 
 | Risque | Impact | Parade |
 |---|---|---|
-| FR et PT restent au jour : « l'heure exacte partout » n'est pas atteint pour ces tarifs (C1) | Fort (attente d'Angelo) | Dit en tête du compte rendu ; lot « données » proposé dans la spec |
-| Un fuseau oublié passe sur un runner en UTC (Lisbonne = UTC en hiver) | Moyen | Instant d'été ; S2 rejoue les tests sous 3 fuseaux |
-| Attentes de tests modifiées, prises pour un affaiblissement | Moyen | Liste fermée dans la spec (A7), valeurs exactes |
-| Libellés plus longs coupés à 390 px | Moyen | Heure en premier ; contrôle de largeur dans l'e2e (T8) |
-| L'alerte « pays non rafraîchi » se perd en réécrivant l'en-tête | Fort | Cas dédié dans S5 ; tests `PriceSourceLine` existants gardés |
-| Navigateur Playwright non téléchargeable en session de build | Faible | La session le dit et ne coche pas ; le job CI `e2e`, bloquant, le prouve |
+| Ancien prix affiché avec la date du jour | Fort | Instant ISO obligatoire, sinon retirée ; test de deux runs le même jour, lu par `priceAge` (T3) |
+| Référence décalée acceptée grâce aux adresses | Fort | Couverture par position ; test avec adresses uniques et intactes (T1) |
+| Province perdue masquée par les stations gardées | Fort | Rien n'est gardé dans une province sans station fraîche ; test à travers `runCountry` (T3) |
+| Points d'historique perdus sans message | Moyen | T2 avant T3, test sur le script réel |
+| Seuil de 99 % trop strict, Espagne de nouveau figée | Moyen | Marge de 6 mesurée ; sortie par `accept_count_change` (T4), écrite dans le message (T5) |
+| Message découpé par le résumé (séparateur « ; ») | Faible | Test de `splitSourceReasons` sur le vrai message (T5) |
+| Geoportal injoignable depuis GitHub | Moyen | Hors de notre contrôle : « répond par moments ». Le run suivant réessaie |
 
-## Points de contrôle
+## Preuve en conditions réelles
 
-- Après T2 : format et bornes complets, livrables seuls.
-- Après T5 : toutes les dates de relevé sont à l'heure de la station.
-- Après T7 : la demande est couverte ; restent les preuves de bout en bout.
+La sonde de T7 télécharge le vrai classeur et le compare au site en ligne, sans rien écrire. La preuve
+finale est le premier run GitHub après la fusion : résumé avec la section du classeur, et
+`countries.ES.status` à `ok` dans `meta.json`. Elle ne peut pas être obtenue avant la fusion.
+
+## Questions ouvertes
+
+Voir la spec : durée de sept jours ; récupération des 1 371 stations officielles (lot séparé).
