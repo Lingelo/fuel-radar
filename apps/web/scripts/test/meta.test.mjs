@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipelineConfig } from '../lib/config.mjs';
-import { COUNTRY_STALE_MS, sourceReport, splitSourceReasons, workbookSummary } from '../lib/meta.mjs';
+import { COUNTRY_STALE_MS, buildMeta, sourceReport, splitSourceReasons, unofficialKeysReport, workbookSummary } from '../lib/meta.mjs';
 import { writeStatus } from '../lib/publish.mjs';
 
 const NOW = new Date('2026-12-23T12:00:00Z');
@@ -157,6 +157,53 @@ test('les nombres du classeur ne font échouer ni avertir aucun job', () => {
   assert.deepEqual(sourceReport({ FR: ok(), ES: es, PT: ok() }, { now: NOW }), { warnings: [], errors: [], summary: [] });
 });
 
+// ─── Clés non officielles (D12, S11) ────────────────────
+
+const UNOFFICIAL = {
+  present: [{ key: 'PT-outros', stations: 3 }],
+  gone: [
+    { key: 'PT-lisbon', stations: 4, moved: { 'PT-lisboa': 2, 'PT-porto': 1 }, missing: [200_000_042] },
+    { key: 'PT-x', unknown: true },
+  ],
+};
+
+test('unofficialKeysReport : clés présentes et disparues, devenir des stations, « devenir inconnu »', () => {
+  const { notices, summary } = unofficialKeysReport({ FR: ok(), ES: ok(), PT: { ...ok(), unofficialKeys: UNOFFICIAL } });
+  const text = plain(summary);
+  assert.match(text, /^### Clés non officielles$/m);
+  assert.match(text, /^- \*\*PT-outros\*\* — publiée : 3 stations, à leur vraie position\.$/m);
+  assert.match(text, /^- \*\*PT-lisbon\*\* — disparue : 2 stations rangées sous PT-lisboa, 1 station rangée sous PT-porto, 1 station absente des données publiées \(200000042\)\.$/m);
+  assert.match(text, /^- \*\*PT-x\*\* — disparue : devenir inconnu/m);
+  assert.equal(notices.length, 3);
+  assert.match(notices[1], /PT-lisbon.*PT-lisboa.*200000042/);
+});
+
+test('unofficialKeysReport : longue liste d’absentes coupée, avec le total', () => {
+  const missing = Array.from({ length: 25 }, (_, i) => i + 1);
+  const { summary } = unofficialKeysReport({ FR: { ...ok(), unofficialKeys: { present: [], gone: [{ key: '00', stations: 25, moved: {}, missing }] } } });
+  assert.match(plain(summary), /25 stations absentes des données publiées \(1, 2, .*20, \+5\)/);
+});
+
+test('unofficialKeysReport : rien quand tout est officiel ou que le pays n’a pas été publié', () => {
+  assert.deepEqual(unofficialKeysReport({ FR: ok(), ES: ok(), PT: ok() }), { notices: [], summary: [] });
+  assert.deepEqual(unofficialKeysReport({}), { notices: [], summary: [] });
+  assert.deepEqual(unofficialKeysReport({ PT: { ...ok(), status: 'stale', unofficialKeys: UNOFFICIAL } }), { notices: [], summary: [] });
+});
+
+test('unofficialKeysReport : le texte distant ne casse pas le markdown', () => {
+  const key = 'x|<img src=x>\n# titre';
+  const { summary } = unofficialKeysReport({ FR: { ...ok(), unofficialKeys: { present: [{ key, stations: 1 }], gone: [{ key, stations: 1, moved: {}, missing: ['<b>|\n7'] }] } } });
+  const items = summary.filter((l) => l.startsWith('- '));
+  assert.equal(items.length, 2);
+  for (const line of items) assert.doesNotMatch(line, /[<|\n]/);
+});
+
+test('meta.json : contrat public sans nouveau champ', () => {
+  const meta = buildMeta({ statuses: { FR: ok(), ES: ok(), PT: { ...ok(), unofficialKeys: UNOFFICIAL } }, previousMeta: null, now: NOW });
+  assert.deepEqual(Object.keys(meta).sort(), ['countries', 'generatedAt', 'lastUpdate']);
+  assert.deepEqual(Object.keys(meta.countries.PT).sort(), ['feed', 'lastUpdate', 'stations', 'status']);
+});
+
 // ─── finalize-meta.mjs --check-sources (S3) ─────────────
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'finalize-meta.mjs');
@@ -178,6 +225,26 @@ test('finalize-meta.mjs : la section du classeur est écrite dans le résumé du
     assert.equal(res.status, 0, res.stderr);
     const text = plain([readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')]);
     assert.match(text, /### Données publiées[\s\S]*\n\n### Espagne : classeur du Geoportal\n\n- Stations publiées retrouvées : 9 904 sur 9 920/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('finalize-meta.mjs : clés non officielles dans le résumé et en notice, sortie 0', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fuel-finalize-'));
+  try {
+    const env = { ...process.env, FUEL_DATA_DIR: join(dir, 'data'), FUEL_PIPELINE_DIR: join(dir, 'pipeline'), FUEL_LIVE_BASE_URL: '', GITHUB_STEP_SUMMARY: join(dir, 'summary.md'), GITHUB_ACTIONS: 'true' };
+    const cfg = pipelineConfig(env);
+    const now = new Date().toISOString();
+    for (const [name, st] of Object.entries({ FR: ok(), ES: ok(), PT: { ...ok(), unofficialKeys: UNOFFICIAL } })) writeStatus(cfg, name, { ...st, lastUpdate: now });
+    mkdirSync(cfg.deptDir, { recursive: true });
+    const keys = ['75', 'ES-28', 'PT-outros'];
+    keys.forEach((k, i) => writeFileSync(join(cfg.deptDir, `${k}.json`), JSON.stringify([{ id: i + 1, lat: 40, lng: -3, fuels: { Gazole: { p: 1.5, d: '2026-12-24' } } }])));
+    writeFileSync(join(cfg.dataDir, 'dept-bbox.json'), JSON.stringify(Object.fromEntries(keys.map((k) => [k, [0, 0, 0, 0]]))));
+    const res = spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /\n\n### Clés non officielles\n\n[\s\S]*- \*\*PT-outros\*\*/);
+    assert.match(res.stderr + res.stdout, /^::notice::PT: unofficial key PT-outros/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

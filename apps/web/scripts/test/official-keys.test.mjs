@@ -177,3 +177,48 @@ test('Portugal : un district réduit à rien va sous PT-outros, sans perdre la s
   assert.deepEqual(ids, { 'PT-outros': [1, 2, 3], 'PT-lisboa': [4], 'PT-lisbon': [5], 'PT-porto': [6] });
   await assertPublished('PT', groups);
 });
+
+// ─── Devenir des stations (S11) ─────────────────────────
+
+/** Log that keeps the annotations. */
+function recorder() {
+  const lines = [];
+  return { lines, log: { log() {}, warn: (l) => lines.push(l), error: (l) => lines.push(l) } };
+}
+
+test('clé disparue : chaque station est suivie — rangée ailleurs, ou absente avec son identifiant', async () => {
+  const list = enough('PT');
+  const [moved, movedToo, lost] = [1, 2, 3].map((n) => station(OFFSET.PT + n));
+  const live = liveSite('PT', { 'PT-lisboa': list, 'PT-outros': [moved, movedToo, lost] });
+  const { lines, log } = recorder();
+  const status = await run('PT', { 'PT-lisboa': [...list, moved], 'PT-porto': [movedToo] }, live, log);
+  assert.equal(status.status, 'ok', status.error);
+  assert.deepEqual(status.unofficialKeys, {
+    present: [],
+    gone: [{ key: 'PT-outros', stations: 3, moved: { 'PT-lisboa': 1, 'PT-porto': 1 }, missing: [lost.id] }],
+  });
+  assert.deepEqual(readJson(join(cfg.statusDir, 'PT.json')).unofficialKeys, status.unofficialKeys, 'gardé pour le résumé du job');
+  assert.deepEqual(lines, []);
+});
+
+test('clé non officielle présente : annoncée avec son nombre de stations, sans relire le site', async () => {
+  const list = enough('FR');
+  const live = liveSite('FR', { 13: list, '00': [station(1)] });
+  const status = await run('FR', { 13: list, '00': [station(1), station(2)], 98: [station(3)] }, live);
+  assert.deepEqual(status.unofficialKeys, { present: [{ key: '00', stations: 2 }, { key: '98', stations: 1 }], gone: [] });
+  assert.deepEqual(live.calls.filter((p) => p.startsWith('departments/')), []);
+});
+
+test('relecture impossible : « devenir inconnu », la publication continue', async () => {
+  const list = enough('ES');
+  const live = liveSite('ES', { 'ES-28': list, 'ES-00': [station(OFFSET.ES + 1)] }, { broken: ['departments/ES-00.json'] });
+  const status = await run('ES', { 'ES-28': list }, live);
+  assert.equal(status.status, 'ok', status.error);
+  assert.deepEqual(status.unofficialKeys, { present: [], gone: [{ key: 'ES-00', unknown: true }] });
+});
+
+test('tout est officiel : aucun champ dans le statut', async () => {
+  const list = enough('PT');
+  const status = await run('PT', { 'PT-lisboa': list }, liveSite('PT', { 'PT-lisboa': list }));
+  assert.equal('unofficialKeys' in status, false);
+});

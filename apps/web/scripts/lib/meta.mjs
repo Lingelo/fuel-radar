@@ -185,6 +185,47 @@ export function workbookSummary(statuses) {
   ];
 }
 
+/** Station ids listed in the job summary before « +N »; the status file holds them all. */
+const MAX_LISTED_IDS = 20;
+
+/**
+ * Keys that are no real department, province or district (runCountry,
+ * followUnofficialKeys), for the countries published by this run: no station
+ * disappears silently. Information only, it fails no job.
+ * @returns {{ notices: string[], summary: string[] }} `summary`: markdown lines, empty when every key is official
+ */
+export function unofficialKeysReport(statuses) {
+  const notices = [];
+  const items = [];
+  const stations = (n) => `${n.toLocaleString('fr-FR')} station${n > 1 ? 's' : ''}`;
+  for (const c of COUNTRIES) {
+    const st = statuses?.[c];
+    if (st?.status !== 'ok' || !st.unofficialKeys) continue;
+    for (const { key, stations: n } of st.unofficialKeys.present) {
+      notices.push(`${c}: unofficial key ${key} published with ${n} station(s) — check the source field`);
+      items.push(`- **${mdSafe(key)}** — publiée : ${stations(n)}, à leur vraie position.`);
+    }
+    for (const { key, unknown, moved, missing } of st.unofficialKeys.gone) {
+      if (unknown) {
+        notices.push(`${c}: unofficial key ${key} is gone, what became of its stations is unknown (live file unreadable)`);
+        items.push(`- **${mdSafe(key)}** — disparue : devenir inconnu, son fichier en ligne n’a pas pu être relu.`);
+        continue;
+      }
+      const ids = missing.slice(0, MAX_LISTED_IDS).join(', ') + (missing.length > MAX_LISTED_IDS ? `, +${missing.length - MAX_LISTED_IDS}` : '');
+      const fates = Object.entries(moved).map(([to, n]) => `${stations(n)} rangée${n > 1 ? 's' : ''} sous ${to}`);
+      if (missing.length > 0) fates.push(`${stations(missing.length)} absente${missing.length > 1 ? 's' : ''} des données publiées (${ids})`);
+      const now = Object.entries(moved).map(([to, n]) => `${n} now under ${to}`);
+      if (missing.length > 0) now.push(`${missing.length} no longer published (${ids})`);
+      notices.push(`${c}: unofficial key ${key} is gone — ${now.join(', ') || 'it held no station'}`);
+      items.push(`- **${mdSafe(key)}** — disparue : ${mdSafe(fates.join(', ') || 'elle ne contenait aucune station')}.`);
+    }
+  }
+  const summary = items.length
+    ? ['### Clés non officielles', '', 'Ni département, ni province, ni district : un champ mal saisi dans la source. Rien n’est bloqué.', '', ...items]
+    : [];
+  return { notices, summary };
+}
+
 /**
  * Whole-publication coherence, run right before the build. Errors block the
  * deploy (the previous site stays online); warnings are only reported.

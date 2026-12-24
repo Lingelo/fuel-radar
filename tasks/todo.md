@@ -234,13 +234,13 @@ publication maintenue. Résultat dans le fichier de statut ; `notice` et section
 de `meta.mjs`.
 
 **Acceptance criteria:**
-- [ ] S11 : une station passée de `PT-outros` à `PT-lisboa` est annoncée comme rangée sous `PT-lisboa` ; une station absente est citée avec son identifiant ; relecture en échec → « devenir inconnu », statut `ok`
+- [x] S11 : une station passée de `PT-outros` à `PT-lisboa` est annoncée comme rangée sous `PT-lisboa` ; une station absente est citée avec son identifiant ; relecture en échec → « devenir inconnu », statut `ok`
   verify: `node --test apps/web/scripts/test/official-keys.test.mjs`
-- [ ] S11 : section absente quand tout est officiel ; texte distant échappé ; `meta.json` sans nouveau champ
+- [x] S11 : section absente quand tout est officiel ; texte distant échappé ; `meta.json` sans nouveau champ
   verify: `node --test apps/web/scripts/test/meta.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint`
 
 **Dependencies:** Task 7, Task 8
 
