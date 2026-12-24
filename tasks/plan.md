@@ -28,6 +28,9 @@ Robot
   et la dernière bonne copie restent dans `data.ts`.
 - **La copie du navigateur entre dans le cache mémoire avec une génération impossible (`-1`).** Elle est donc
   visible par la fiche (`loadedDepartments`), mais toujours relue sur le réseau.
+- **T1 ajoute les lectures avec statut à côté des anciennes** (`readX` à côté de `fetchX`, comme
+  `readDepartment` et `fetchDepartment` aujourd'hui). T2, T4 et T5 retirent celles qu'elles remplacent : le
+  projet compile à chaque étape.
 - **`stale` s'ajoute à `failed`, sans le remplacer.** Les tests actuels de `loadFiles` restent valables.
 - **Listes officielles dans `config.mjs`**, module sans dépendance interne. Importer `ES_PROVINCE_CODES` dans
   `validate.mjs` créerait un cycle (`geoportal-xls` → `iberia` → `validate`). Un test garantit l'égalité.
@@ -65,7 +68,7 @@ n'est pire que l'actuel.
 | Une vraie absence devient une erreur (ES et PT n'ont pas d'historique par station) | Fort | 404 = absent, testé pour stations et historiques (T1, T4) |
 | Anciens prix pris pour des prix du jour | Fort | Puce « derniers prix connus » ; chaque prix garde sa date ; copie jamais marquée fraîche (T1, T3) |
 | Rafale de requêtes vers un hébergeur en panne | Moyen | Avec copies, un déplacement dans les mêmes fichiers ne relance rien (T2) |
-| Cadrage perdu après « Réessayer » | Moyen | `fitReady` attend un rayon sans échec (T3), vérifié en bout en bout (T10) |
+| Cadrage perdu après « Réessayer », ou carte qui saute en arrière | Moyen | Règle de D5 dans une fonction pure testée (T3), vérifiée en bout en bout (T10) |
 | Un vrai département disparu passe inaperçu | Fort | Tests de refus pour les trois pays, parasite et vrai disparus ensemble (T7) |
 | Faute de frappe vers une clé d'outre-mer | Moyen | Règle de latitude (T8) ; sortie manuelle par `accept_count_change=FR` |
 | `MapScreen.tsx` (1 457 lignes) touché par T3 et T6 | Faible | Tâches séquentielles, logique dans les modules purs |

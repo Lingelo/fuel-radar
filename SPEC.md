@@ -72,10 +72,14 @@ Vérifiés le 24/12/2026 sur `21a722f` (= `origin/main`).
   | 200 d'un autre type, JSON illisible ou de mauvaise forme | échec |
   | réseau coupé | échec |
 
+  - *Exception :* l'index des zones (`dept-bbox.json`) existe toujours. Un 404 y est un échec, sinon tout le
+    pays semblerait vide.
+
 - **D2 — Un échec n'est jamais mémorisé.** La lecture suivante refait la requête.
 - **D3 — La dernière bonne copie : la mémoire, sinon le cache du service worker.** En échec et sans copie en
   mémoire, la page lit `caches.match(url)`. Cette copie est marquée périmée : elle sert à l'affichage et à la
-  fiche, jamais comme lecture réussie.
+  fiche, jamais comme lecture réussie. Elle passe les mêmes contrôles de type et de forme qu'une réponse du
+  réseau.
   - *Écarté :* faire répondre le service worker avec sa copie sur 503. L'app recevrait un 200, croirait la
     lecture réussie, ne dirait rien et ne réessaierait pas.
 - **D4 — Deux messages, partout les mêmes, avec « Réessayer ».**
@@ -84,16 +88,21 @@ Vérifiés le 24/12/2026 sur `21a722f` (= `origin/main`).
     (neutre).
   - `meta.json` n'a pas de message propre : Réglages montre déjà « — ». Il est redemandé au prochain écran
     qui l'utilise et par « Réessayer ».
-- **D5 — Carte.** Une seule puce, comme aujourd'hui : échec > chargement > bienvenue > zoomez > **derniers
-  prix connus** > aucun prix. Le rayon et la vue partagent la puce, et le bouton relance les deux.
+- **D5 — Carte.** Une seule puce, comme aujourd'hui : échec > chargement > **derniers prix connus** >
+  bienvenue > zoomez > aucun prix. Le rayon et la vue partagent la puce, et le bouton relance les deux.
+  - « Derniers prix connus » passe avant « bienvenue » : sans position, celle-ci est toujours affichée et
+    cacherait le message.
+  - En mode Bornes, l'état du rayon carburant est ignoré.
   - Un échec **partiel** du rayon est annoncé : « Moins cher » porte alors sur une liste incomplète.
   - Avec des copies, déplacer la carte dans les mêmes fichiers ne relance rien. « Réessayer », une nouvelle
     zone ou le rafraîchissement relancent. *Trade-off :* moins de requêtes vers un hébergeur en difficulté,
     au prix d'un geste de l'utilisateur.
-  - Le cadrage automatique attend que le rayon soit chargé sans échec. Sinon il serait consommé à vide et la
-    carte ne se recadrerait pas après « Réessayer ».
+  - Cadrage automatique : dès que le chargement est fini avec au moins une station, ou sans échec. Après un
+    échec total, il reste en attente pour cadrer après « Réessayer ». Il est abandonné si l'utilisateur déplace
+    la carte entre-temps : elle ne doit pas sauter en arrière.
 - **D6 — Bornes incluses.** Même défaut, même règle. Le message « Bornes indisponibles pour le moment »
   existe déjà ; il s'affiche aussi quand une partie des tuiles manque, et reçoit « Réessayer ».
+  Tuile servie par une copie : « Mise à jour impossible : dernières données connues. », avec le même bouton.
   *Trade-off :* petit ajout à la demande, qui ne cite que les appelants de `data.ts`.
 
 ### Clés officielles
@@ -113,7 +122,8 @@ Vérifiés le 24/12/2026 sur `21a722f` (= `origin/main`).
   lettre). Plus de « / » dans un nom de fichier.
 - **D11 — Un code postal d'outre-mer sur une station de métropole va sous `00`.** Inverser deux chiffres de
   `79400` donne `97400`, donc `974`, une clé officielle : la faute corrigée, la France serait bloquée. Règle :
-  clé d'outre-mer et latitude au-dessus de 40° (l'outre-mer est entièrement sous 20°).
+  une des cinq clés d'outre-mer de D7 et latitude au-dessus de 40° (ces cinq départements sont sous 20°).
+  Saint-Pierre-et-Miquelon (`975`) n'en fait pas partie : clé non officielle, publiée telle quelle.
   - *Limite :* l'historique de cette station reste rangé sous `974` et n'apparaît pas sur sa fiche tant que
     la source n'est pas corrigée.
 - **D12 — Rien ne disparaît en silence.** Chaque run publié dit, en `notice` et dans le résumé du job :
@@ -130,7 +140,7 @@ Vérifiés le 24/12/2026 sur `21a722f` (= `origin/main`).
   `DataRead<T> = ok | absent | error + cached`.
 - **R2 (`data.ts`, `deptIndex.ts`)** : D2 et D3 pour stations, historiques, méta et index. Les fichiers de
   stations doivent être des tableaux, les autres des objets. Plus aucun appelant ne reçoit `[]` ou `{}` à la
-  place d'un échec.
+  place d'un échec : les fonctions `fetch…` qui aplatissent un échec sont retirées avec leur dernier appelant.
 - **R3 (`viewportStations.ts`, `useViewportStations`, `useNearbyStations`, `MapScreen`)** : D4 et D5.
   `loadFiles` rend en plus `stale: string[]` ; `failed` garde son sens. Index en échec : échec du rayon, même
   si le géocodage français de secours a trouvé un département (les voisins restent inconnus).
@@ -207,14 +217,14 @@ if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
 | S2 | **404 et page HTML de repli** : absent, une seule requête dans la même génération | `node --test apps/web/scripts/test/data-reads.test.mjs` |
 | S3 | **Dernière bonne copie** : 503 après une lecture réussie rend la copie de mémoire ; après redémarrage, celle du cache du navigateur ; `caches` absent ou en erreur : échec sans plantage | `node --test apps/web/scripts/test/data-reads.test.mjs` |
 | S4 | **Historiques, méta, index et bornes** : même règle, nouvel essai = nouvelle requête | `node --test apps/web/scripts/test/data-reads.test.mjs` |
-| S5 | **Puce de la carte** : échec du rayon ou de la vue, partiel ou total, et derniers prix connus, dans l'ordre de D5 | `node --test apps/web/scripts/test/viewport-stations.test.mjs` |
+| S5 | **Puce de la carte** : échec du rayon ou de la vue, partiel ou total, et derniers prix connus, dans l'ordre de D5 ; rayon ignoré en mode Bornes ; règle de cadrage | `node --test apps/web/scripts/test/viewport-stations.test.mjs` |
 | S6 | **Messages** : échec et derniers prix connus dans les quatre langues, avec le bouton ; historique en échec : jamais « Un seul relevé » | `node --test apps/web/scripts/test/render-load.test.mjs` |
 | S7 | **Clé parasite disparue : acceptée**, pays publié, fichier et entrée d'index retirés, en FR, ES et PT | `node --test apps/web/scripts/test/official-keys.test.mjs` |
 | S8 | **Vrai département disparu : refusé**, avec le même texte et la même commande, en FR, ES et PT ; parasite et vrai disparus ensemble : refusé, seul le vrai est cité | `node --test apps/web/scripts/test/official-keys.test.mjs apps/web/scripts/test/publish.test.mjs` |
 | S9 | **Listes officielles** : 101 FR, 52 ES (égales à `ES_PROVINCE_CODES`), 18 PT ; toutes les clés de `dept-bbox.json` sont officielles | `node --test apps/web/scripts/test/official-keys.test.mjs` |
 | S10 | **Aucune station perdue** : champs abîmés de C7 publiés sous une clé sûre, total inchangé ; `97400` en métropole sous `00` | `node --test apps/web/scripts/test/official-keys.test.mjs` |
 | S11 | **Résumé du job** : clés non officielles présentes et disparues, devenir des stations, « devenir inconnu » si la relecture échoue ; rien quand tout est officiel | `node --test apps/web/scripts/test/meta.test.mjs apps/web/scripts/test/official-keys.test.mjs` |
-| S12 | **Parcours utilisateur** : 503 sur une zone, sur le rayon, sur l'index et sur la fiche : message, puis « Réessayer » affiche les stations | `npm --prefix apps/web run test:e2e` |
+| S12 | **Parcours utilisateur** : 503 sur une zone, sur le rayon, sur l'index et sur la fiche : message, puis « Réessayer » affiche les stations. 503 après un chargement réussi : les épingles restent, « derniers prix connus » s'affiche, « Réessayer » l'efface | `npm --prefix apps/web run test:e2e` |
 | S13 | **Périmètre** (R12) intact | `git diff --quiet $(git merge-base origin/main HEAD) -- apps/android apps/web/public/data apps/web/vite.config.ts .github` |
 | S14 | Suite, lint, types, build et tests du push verts | `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b) && npm --prefix apps/web run build && node --test .github/checks/` |
 

@@ -7,10 +7,11 @@ Commandes lancées depuis la racine du dépôt. Pour chaque tâche : test rouge 
 ## Task 1: Une réponse en erreur n'est plus une absence (D1, D2, D3, R1, R2)
 
 **Description:** Créer `lib/dataFile.ts` : statut lu avant le type ; 404 ou 200 `text/html` = inexistant ; tout le
-reste lève. `data.ts` et `deptIndex.ts` l'utilisent. Lectures typées `DataRead<T>` (`ok`, `absent`,
-`error` + `cached`) pour stations, historiques et méta. En échec sans copie en mémoire, lire
-`caches.match(url, { ignoreVary: true })`, protégé contre l'absence de `caches` et les exceptions, et ranger la
-copie dans le cache mémoire avec la génération `-1`. Un index lu depuis cette copie est rendu mais pas mémorisé.
+reste lève. `data.ts` et `deptIndex.ts` l'utilisent ; pour l'index, un 404 est un échec. Ajouter pour les
+historiques et la méta des fonctions `readX` typées `DataRead<T>` (`ok`, `absent`, `error` + `cached`), **à
+côté** des `fetchX` actuelles, qui les enveloppent et gardent leur type : T2, T4 et T5 les retirent. En échec sans
+copie en mémoire, lire `caches.match(url, { ignoreVary: true })`, protégé contre l'absence de `caches` et les
+exceptions, avec les mêmes contrôles de type et de forme que le réseau, et ranger la copie dans le cache mémoire avec la génération `-1`. Un index lu depuis cette copie est rendu mais pas mémorisé.
 Test avec le vrai module chargé par Vite, `fetch` et `caches` simulés, module neuf par test.
 
 **Acceptance criteria:**
@@ -18,7 +19,7 @@ Test avec le vrai module chargé par Vite, `fetch` et `caches` simulés, module 
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
 - [ ] S2 : 404 et 200 HTML → absent, une requête ; 503 en HTML → échec
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
-- [ ] S3, S4 : copie de mémoire, copie du navigateur, `caches` absent ou en erreur ; même règle pour historiques, méta et index
+- [ ] S3, S4 : copie de mémoire, copie du navigateur, copie HTML refusée, `caches` absent ou en erreur, index en 404 = échec ; même règle pour historiques, méta et index
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
 
 **Verification:**
@@ -64,13 +65,17 @@ couverture ».
 
 **Description:** Composant `LoadNotice` (`kind` : `error` ou `stale`, texte, `onRetry`), sans `useI18n` pour être
 rendu en test. `MapScreen` : la puce l'utilise pour les deux états ; un seul bouton relance le rayon, la vue et
-`meta.json` ; les états vides de la liste (bureau et téléphone) montrent l'échec du rayon ; `fitReady` attend un
-rayon sans échec. Textes en quatre langues.
+`meta.json` ; les états vides de la liste (bureau et téléphone) montrent l'échec du rayon. L'état
+du rayon ne compte qu'avec `view.fuelPins`. Cadrage selon D5 : prêt si le chargement est fini avec au moins une
+station ou sans échec ; en attente après un échec total, abandonné dès que l'utilisateur déplace la carte. Textes
+en quatre langues.
 
 **Acceptance criteria:**
 - [ ] S6 : `LoadNotice` rendu dans les quatre langues : `role="alert"` pour l'échec, bouton présent dans les deux cas
   verify: `node --test apps/web/scripts/test/render-load.test.mjs`
 - [ ] Une liste vide après un échec ne dit jamais « aucune station » : le choix du message est une fonction pure de `viewportStations.ts`, commune au bureau et au téléphone (parcours réel en T10)
+  verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
+- [ ] S5 : cadrage (complet, partiel, échec total puis « Réessayer », échec total puis déplacement) et rayon ignoré en mode Bornes, en fonctions pures
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
 - [ ] Tests existants de la carte inchangés et verts
   verify: `npm --prefix apps/web test`
@@ -103,6 +108,8 @@ Historique absent (404) : inchangé.
   verify: `node --test apps/web/scripts/test/render-load.test.mjs apps/web/scripts/test/station-history.test.mjs`
 - [ ] Historique 404 (ES, PT) : rendu actuel conservé, tests inchangés
   verify: `node --test apps/web/scripts/test/render-history.test.mjs`
+- [ ] `fetchDeptHistory` (qui rend `{}` en échec) n'existe plus
+  verify: `! grep -rn "fetchDeptHistory" apps/web/src`
 
 **Verification:**
 - [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
@@ -111,7 +118,7 @@ Historique absent (404) : inchangé.
 
 **Files likely touched:**
 - `apps/web/src/screens/StationDetailScreen.tsx`, `apps/web/src/lib/stationHistory.ts`
-- `apps/web/src/i18n/messages.ts`
+- `apps/web/src/lib/data.ts`, `apps/web/src/i18n/messages.ts`
 - `apps/web/scripts/test/render-load.test.mjs`, `apps/web/scripts/test/station-history.test.mjs`
 
 **Estimated scope:** M
@@ -128,6 +135,8 @@ lue ; la relance de la carte redemande `meta.json`.
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
 - [ ] Échec : ni « Chargement des favoris… » ni « historique jeune » ; choix du message dans une fonction pure testée
   verify: `node --test apps/web/scripts/test/render-load.test.mjs`
+- [ ] Les dernières fonctions qui aplatissent un échec n'existent plus
+  verify: `! grep -rnE "\b(fetchDepartment|fetchMeta|fetchNationalHistory|fetchCountriesHistory)\b" apps/web/src`
 
 **Verification:**
 - [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
@@ -136,7 +145,7 @@ lue ; la relance de la carte redemande `meta.json`.
 
 **Files likely touched:**
 - `apps/web/src/screens/FavoritesScreen.tsx`, `apps/web/src/screens/TrendsScreen.tsx`
-- `apps/web/src/hooks/useMeta.ts`
+- `apps/web/src/hooks/useMeta.ts`, `apps/web/src/lib/data.ts`
 - `apps/web/scripts/test/data-reads.test.mjs`, `apps/web/scripts/test/render-load.test.mjs`
 
 **Estimated scope:** M
@@ -144,7 +153,7 @@ lue ; la relance de la carte redemande `meta.json`.
 ## Task 6: Les bornes suivent la même règle (D6, R6)
 
 **Description:** `ev.ts` utilise `readDataFile`. Une tuile en échec n'est pas mise en cache ; `fetchEvAround` rend
-`failed` si une tuile manque sans copie. `useNearbyEvStations` expose `retry`. La puce « Bornes indisponibles pour
+`failed` si une tuile manque sans copie, `stale` si une copie la remplace (« dernières données connues »). `useNearbyEvStations` expose `retry`. La puce « Bornes indisponibles pour
 le moment » s'affiche aussi en cas d'échec partiel, avec « Réessayer » ; la liste du téléphone montre le même
 message que celle du bureau.
 
@@ -249,7 +258,10 @@ de `meta.mjs`.
 
 **Description:** `load-failure.spec.ts`, sur bureau et téléphone, avec des réponses 503 simulées : zone espagnole ;
 fichier `64.json` (rayon) ; `dept-bbox.json` ; fiche ouverte par son adresse. Dans chaque cas : message, puis
-« Réessayer » affiche les stations. Cas 404 : aucun message d'échec. README racine : clés officielles, devenir des
+« Réessayer » affiche les stations. Pour la fiche, prendre une station d'Île-de-France : sans position, la page ne
+cherche que dans ces huit fichiers. Dernière bonne copie : charger, passer les fichiers en 503, émettre
+l'événement `online` de `window` (il déclenche le rafraîchissement) ; les épingles restent, « derniers prix
+connus » s'affiche, « Réessayer » l'efface. Cas 404 : aucun message d'échec. README racine : clés officielles, devenir des
 autres stations. `apps/web/README.md` : règle de lecture des fichiers.
 
 **Acceptance criteria:**
