@@ -239,11 +239,13 @@ export function checkSpainResult(payload, groups, { now = new Date(), minStation
  * stations giving the XLS rows their ids (see loadSpainReference); without it
  * the XLS source is refused. Those the workbook lacks are kept for a few days
  * with the instant of their last reading (keepMissingStations).
+ * `acceptCountChange` (manual run, accept_count_change=ES): a real fall of the
+ * workbook is accepted down to MIN_COVERAGE_ACCEPTED and those stations retired.
  * @returns {Promise<{ groups: Record<string, object[]>, stats: object, feed: { id: string, official: boolean }, snapshotAt: string }>}
  *   `snapshotAt` = the payload's own instant, used as the country's lastUpdate.
  * @throws {Error} listing every source and why it was not used
  */
-export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate, loadReference } = {}) {
+export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, sleep, log = console, now = new Date(), minStations, maxAgeMs, previousLastUpdate, loadReference, acceptCountChange = false } = {}) {
   const published = Date.parse(previousLastUpdate ?? '');
   const failures = [];
   for (const source of sources) {
@@ -264,16 +266,17 @@ export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, 
       const result = extraStats ? { ...built, stats: { ...built.stats, ...extraStats } } : built;
       // Before the floor: with a wrong reference nothing gets an id, and « 0
       // stations » would hide the cause.
-      if (source.format === 'geoportal-xls') checkIdCoverage(result.stats.xls.ids);
+      if (source.format === 'geoportal-xls') checkIdCoverage(result.stats.xls.ids, { acceptCountChange, origin: reference.origin });
       const snapshot = checkSpainResult(payload, result.groups, {
         now, minStations, maxAgeMs: maxAgeMs ?? source.maxAgeMs, notBefore: source.official ? undefined : published,
       });
       if (source.format === 'geoportal-xls') {
         // Last, once every check has passed on the fresh stations alone: old
         // ones must not vouch for a partial workbook. Live reference only: the
-        // checkout's prices are months old.
+        // checkout's prices are months old. None after an accepted fall: kept in
+        // the publication, they would have the next run refused again.
         const missing = keepMissingStations(reference, {
-          rows: payload.ListaEESSPrecio, groups: result.groups, snapshot, previousLastUpdate, keep: reference.origin === 'live',
+          rows: payload.ListaEESSPrecio, groups: result.groups, snapshot, previousLastUpdate, keep: reference.origin === 'live' && !acceptCountChange,
         });
         for (const [key, list] of Object.entries(missing.groups)) result.groups[key] = [...result.groups[key], ...list];
         Object.assign(result.stats.xls, { kept: missing.kept, keptOldest: missing.keptOldest, retired: missing.retired });

@@ -88,13 +88,13 @@ l'option et une référence `live` : seuil `MIN_COVERAGE_ACCEPTED` = 0,95 et sta
 position et la contradiction restent exigées.
 
 **Acceptance criteria:**
-- [ ] S7 : 98 % refusé sans l'option, accepté avec, absentes retirées, run normal suivant accepté ; 94 % refusé même avec
+- [x] S7 : 98 % refusé sans l'option, accepté avec, absentes retirées, run normal suivant accepté ; 94 % refusé même avec
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] Restent refusées avec l'option : une référence décalée ; la référence du dépôt (`origin: 'checkout'`) à 98 %
+- [x] Restent refusées avec l'option : une référence décalée ; la référence du dépôt (`origin: 'checkout'`) à 98 %
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
+- [x] `npm --prefix apps/web test`
 
 **Dependencies:** Task 3
 
@@ -106,8 +106,9 @@ position et la contradiction restent exigées.
 **Estimated scope:** S
 
 ## Checkpoint: données (après T3-T4)
-- [ ] Suite et lint : `npm --prefix apps/web test && npm --prefix apps/web run lint`
+- [x] Suite et lint : `npm --prefix apps/web test && npm --prefix apps/web run lint`
 - [ ] App et données du dépôt intactes : `git diff --quiet $(git merge-base main HEAD) -- apps/web/src apps/android apps/web/public/data`
+- [x] Même contrôle contre la vraie base (le `main` local est en retard, il compte le lot #57 dans le diff) : `git diff --quiet origin/main...HEAD -- apps/web/src apps/android apps/web/public/data`
 
 ## Task 5: Le refus dit quoi lancer (A6, R5)
 

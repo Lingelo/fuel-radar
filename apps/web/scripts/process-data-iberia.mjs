@@ -20,6 +20,7 @@ import { fetchJson } from './lib/http.mjs';
 import { PT_FUELS, buildPortugalGroups, ptFuelUrl } from './lib/iberia.mjs';
 import { runCountriesIsolated, runCountry } from './lib/publish.mjs';
 import { ES_DEADLINE_MS, fetchSpain, loadSpainReference } from './lib/spain-sources.mjs';
+import { acceptedCountChanges } from './lib/validate.mjs';
 
 const cfg = pipelineConfig();
 // Per request; each country is also bounded as a whole by runCountry's
@@ -34,6 +35,7 @@ async function produceSpain({ signal, previous }) {
   const result = await fetchSpain({
     signal,
     previousLastUpdate: previous.lastUpdate,
+    acceptCountChange: acceptedCountChanges().has('ES'),
     // Only called if the Geoportal XLS is reached (it carries no station id).
     loadReference: ({ signal: sourceSignal }) => loadSpainReference(cfg, { signal: sourceSignal }),
   });
