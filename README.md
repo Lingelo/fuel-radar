@@ -52,10 +52,25 @@ refusé.
 - sous le plancher (FR 5 000, ES 5 000, PT 1 500 stations) ;
 - hors de 0,8–1,2 fois le nombre de stations publié ;
 - avec trop de prix ou une médiane non plausibles ;
-- s'il **perd un département ou une province** de la publication précédente (clés de
-  `dept-bbox.json` en ligne), même avec plus de 80 % des stations.
+- s'il **perd un département, une province ou un district officiel** de la publication précédente
+  (clés de `dept-bbox.json` en ligne), même avec plus de 80 % des stations.
 
 Si le site en ligne ne donne pas ses clés, ce dernier contrôle est sauté avec un avertissement.
+
+**Clés officielles et autres clés.** Le nom de chaque fichier de stations est une clé. Seules les
+clés officielles sont obligatoires d'une publication à l'autre : 101 départements français, 52
+provinces espagnoles, 18 districts portugais (`OFFICIAL_KEYS`,
+[`apps/web/scripts/lib/config.mjs`](apps/web/scripts/lib/config.mjs)). Une clé non officielle vient
+d'un champ mal saisi dans la source : `00` (code postal illisible, ou d'outre-mer pour une station
+de métropole), `ES-00` (province illisible), `PT-outros` (district absent). Elle peut disparaître
+sans bloquer le pays.
+
+Ses stations ne sont jamais perdues en silence :
+
+- tant qu'elle existe, elles sont publiées et visibles sur la carte, à leur vraie position ;
+- quand elle disparaît, la section « Clés non officielles » du résumé du job dit où chaque station
+  est rangée, ou donne les identifiants des stations absentes des données publiées. Si l'ancien
+  fichier en ligne ne peut pas être relu, elle dit « devenir inconnu ». Le run reste vert.
 
 **Quand le changement est réel**, par exemple une province vraiment supprimée par la source, un run
 manuel le valide. Le message de refus donne la commande, après vérification de la source :

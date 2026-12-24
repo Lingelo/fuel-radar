@@ -251,8 +251,8 @@ de `meta.mjs`.
 **Estimated scope:** M
 
 ## Checkpoint: robot (après T7-T9)
-- [ ] Suite : `npm --prefix apps/web test`
-- [ ] Périmètre : `git diff --quiet $(git merge-base origin/main HEAD) -- apps/android apps/web/public/data .github`
+- [x] Suite : `npm --prefix apps/web test`
+- [x] Périmètre : `git diff --quiet $(git merge-base origin/main HEAD) -- apps/android apps/web/public/data .github`
 
 ## Task 10: Parcours de bout en bout et documentation (S12, R11)
 
@@ -265,13 +265,13 @@ connus » s'affiche, « Réessayer » l'efface. Cas 404 : aucun message d'échec
 autres stations. `apps/web/README.md` : règle de lecture des fichiers.
 
 **Acceptance criteria:**
-- [ ] S12 : les parcours passent sur bureau et téléphone ; après « Réessayer » sur le rayon, la carte se cadre sur les stations
+- [x] S12 : les parcours passent sur bureau et téléphone ; après « Réessayer » sur le rayon, la carte se cadre sur les stations
   verify: `npm --prefix apps/web run test:e2e`
-- [ ] README à jour
+- [x] README à jour
   verify: `grep -n "clé non officielle" README.md && grep -n "derniers prix connus" apps/web/README.md`
 
 **Verification:**
-- [ ] Si Chromium ne s'installe pas (`npm --prefix apps/web run test:e2e:install`), noter l'erreur exacte et laisser S12 décochée : la CI lance ces tests
+- [x] Si Chromium ne s'installe pas (`npm --prefix apps/web run test:e2e:install`), noter l'erreur exacte et laisser S12 décochée : la CI lance ces tests
 
 **Dependencies:** Task 3, Task 4, Task 5, Task 6, Task 9
 
