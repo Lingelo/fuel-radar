@@ -144,11 +144,11 @@ publiées), stations gardées avec la date la plus ancienne, stations retirées.
 classeur ou si l'Espagne n'a pas été mise à jour.
 
 **Acceptance criteria:**
-- [ ] S8 : les quatre nombres présents, zéro compris ; section absente pour l'API et pour un statut `stale` ; aucun effet sur `errors` ni sur le code de sortie
+- [x] S8 : les quatre nombres présents, zéro compris ; section absente pour l'API et pour un statut `stale` ; aucun effet sur `errors` ni sur le code de sortie
   verify: `node --test apps/web/scripts/test/meta.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test`
+- [x] `npm --prefix apps/web test`
 
 **Dependencies:** Task 3
 

@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipelineConfig } from '../lib/config.mjs';
-import { COUNTRY_STALE_MS, sourceReport, splitSourceReasons } from '../lib/meta.mjs';
+import { COUNTRY_STALE_MS, sourceReport, splitSourceReasons, workbookSummary } from '../lib/meta.mjs';
 import { writeStatus } from '../lib/publish.mjs';
 
 const NOW = new Date('2026-12-23T12:00:00Z');
@@ -118,9 +118,70 @@ test('splitSourceReasons : une raison par source, échéance du pays comprise', 
   assert.deepEqual(splitSourceReasons(undefined), ['unknown reason']);
 });
 
+// ─── Classeur du Geoportal dans le résumé du job (A7) ───
+
+/** Statut ES publié depuis le classeur, avec les nombres mesurés le 24/12/2026. */
+const fromWorkbook = (xls = {}) => ({
+  ...ok({ id: 'geoportalgasolineras.es', official: true }),
+  stats: { badId: 1486, xls: { rows: 11_569, reference: 'live', ids: { reference: 9920, byPosition: 9904, byAddress: 0, matched: 9904 }, kept: 16, keptOldest: '2026-12-21T12:00:00.000Z', retired: 0, ...xls } },
+});
+/** Espaces insécables des nombres français ramenées à des espaces simples. */
+const plain = (lines) => lines.join('\n').replace(/[\u00a0\u202f]/g, ' ');
+
+test('workbookSummary : couverture, lignes sans identifiant, stations gardées et retirées, zéro compris', () => {
+  const text = plain(workbookSummary({ FR: ok(), ES: fromWorkbook(), PT: ok() }));
+  assert.match(text, /^### Espagne : classeur du Geoportal$/m);
+  assert.match(text, /^- Stations publiées retrouvées : 9 904 sur 9 920 \(99,8 %\)$/m);
+  assert.match(text, /^- Lignes sans identifiant sûr, non publiées : 1 486$/m);
+  assert.match(text, /^- Stations absentes gardées avec leur ancien prix : 16 \(relevé le plus ancien : 2026-12-21T12:00:00\.000Z\)$/m);
+  assert.match(text, /^- Stations absentes retirées : 0$/m);
+  const none = plain(workbookSummary({ ES: fromWorkbook({ kept: 0, keptOldest: null, retired: 3 }) }));
+  assert.match(none, /^- Stations absentes gardées avec leur ancien prix : 0$/m);
+  assert.match(none, /^- Stations absentes retirées : 3$/m);
+});
+
+test('workbookSummary : dit quand les identifiants viennent des fichiers du dépôt', () => {
+  assert.doesNotMatch(plain(workbookSummary({ ES: fromWorkbook() })), /dépôt/);
+  assert.match(plain(workbookSummary({ ES: fromWorkbook({ reference: 'checkout' }) })), /fichiers du dépôt/);
+});
+
+test('workbookSummary : rien si la source est l’API, si l’Espagne n’a pas été mise à jour ou sans statut', () => {
+  assert.deepEqual(workbookSummary({ ES: { ...ok(), stats: { badId: 0 } } }), []);
+  assert.deepEqual(workbookSummary({ ES: ok() }), []);
+  assert.deepEqual(workbookSummary({ ES: { ...fromWorkbook(), status: 'stale' } }), []);
+  assert.deepEqual(workbookSummary({}), []);
+});
+
+test('les nombres du classeur ne font échouer ni avertir aucun job', () => {
+  const es = { ...fromWorkbook({ kept: 90, retired: 400 }), lastUpdate: NOW.toISOString() };
+  assert.deepEqual(sourceReport({ FR: ok(), ES: es, PT: ok() }, { now: NOW }), { warnings: [], errors: [], summary: [] });
+});
+
 // ─── finalize-meta.mjs --check-sources (S3) ─────────────
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'finalize-meta.mjs');
+
+test('finalize-meta.mjs : la section du classeur est écrite dans le résumé du job, sortie 0', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fuel-finalize-'));
+  try {
+    const env = { ...process.env, FUEL_DATA_DIR: join(dir, 'data'), FUEL_PIPELINE_DIR: join(dir, 'pipeline'), FUEL_LIVE_BASE_URL: '', GITHUB_STEP_SUMMARY: join(dir, 'summary.md') };
+    delete env.GITHUB_ACTIONS;
+    const cfg = pipelineConfig(env);
+    const now = new Date().toISOString();
+    for (const [name, st] of Object.entries({ FR: ok(), ES: fromWorkbook(), PT: ok() })) writeStatus(cfg, name, { ...st, lastUpdate: now });
+    mkdirSync(cfg.deptDir, { recursive: true });
+    const keys = ['75', 'ES-28', 'PT-lisboa'];
+    keys.forEach((k, i) => writeFileSync(join(cfg.deptDir, `${k}.json`), JSON.stringify([{ id: i + 1, lat: 40, lng: -3, fuels: { Gazole: { p: 1.5, d: '2026-12-24' } } }])));
+    writeFileSync(join(cfg.dataDir, 'dept-bbox.json'), JSON.stringify(Object.fromEntries(keys.map((k) => [k, [0, 0, 0, 0]]))));
+
+    const res = spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    const text = plain([readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')]);
+    assert.match(text, /### Données publiées[\s\S]*\n\n### Espagne : classeur du Geoportal\n\n- Stations publiées retrouvées : 9 904 sur 9 920/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 function runCheckSources(statuses) {
   const dir = mkdtempSync(join(tmpdir(), 'fuel-check-sources-'));
