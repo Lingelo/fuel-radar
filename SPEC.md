@@ -274,6 +274,9 @@ if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   et la station seraient rangés sous deux clés.
 - **Relecture d'une clé disparue** : deux essais par fichier, une minute au plus pour toutes. Au-delà, « devenir
   inconnu ».
+- **Copie après redémarrage, vérifiée à la main** (24/12/2026) : build de production, vrai service worker,
+  serveur local passé en 503. La fiche s'affiche depuis la copie avec « derniers prix connus », puis
+  « Réessayer » efface le message. Les e2e bloquent le service worker : ce cas n'est pas rejoué par la CI.
 - **Non vérifié** : aucune vraie erreur 503 de l'hébergeur n'a été provoquée ; le résumé du job n'a pas été vu
   sur un vrai run GitHub.
 

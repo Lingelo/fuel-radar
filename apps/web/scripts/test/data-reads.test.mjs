@@ -112,6 +112,21 @@ describe('fichier de stations : une réponse en erreur est un échec, un nouvel 
   }
 });
 
+describe('France, Espagne, Portugal : 503 puis 200 = échec puis stations ; 404 = zone sans station', () => {
+  for (const key of ['75', '2A', 'ES-28', 'PT-lisboa']) {
+    test(key, async () => {
+      const file = `departments/${key}.json`;
+      answers[file] = [html(503), json(STATIONS), html(404)];
+      const { readDepartment, invalidateStations } = await loadData();
+      assert.deepEqual(await readDepartment(key), { status: 'error', cached: null });
+      assert.deepEqual(await readDepartment(key), { status: 'ok', stations: STATIONS });
+      invalidateStations();
+      assert.deepEqual(await readDepartment(key), { status: 'absent' });
+      assert.deepEqual(requests, [file, file, file]);
+    });
+  }
+});
+
 // ─── Fichier de stations : absent (S2) ──────────────────
 
 describe('fichier inexistant : zone sans station, connue après une seule requête', () => {
