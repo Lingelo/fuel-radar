@@ -192,13 +192,13 @@ export async function fetchLiveCountry(cfg, country, { fetchImpl = fetch, log = 
  * @returns {Promise<{ present: { key: string, stations: number }[], gone: ({ key: string, unknown: true } | { key: string, stations: number, moved: Record<string, number>, missing: number[] })[] } | null>}
  *   null when every key is official.
  */
-export async function followUnofficialKeys(cfg, groups, previousKeys, { fetchImpl = fetch, log = console, sleep } = {}) {
+export async function followUnofficialKeys(cfg, groups, previousKeys, { fetchImpl = fetch, log = console, sleep, deadlineMs = 60_000 } = {}) {
   const present = Object.keys(groups).filter((k) => !isOfficialKey(k) && groups[k].length > 0).sort().map((key) => ({ key, stations: groups[key].length }));
   const goneKeys = (previousKeys ?? []).filter((k) => !isOfficialKey(k) && !groups[k]?.length).sort();
   if (present.length === 0 && goneKeys.length === 0) return null;
   const keyOf = new Map(goneKeys.length > 0 ? Object.entries(groups).flatMap(([key, list]) => list.map((s) => [s.id, key])) : []);
   // One deadline for all of them: a report must not delay the publication.
-  const http = { fetchImpl, log, sleep, attempts: 2, baseDelayMs: 1000, timeoutMs: 15_000, signal: AbortSignal.timeout(60_000) };
+  const http = { fetchImpl, log, sleep, attempts: 2, baseDelayMs: 1000, timeoutMs: 15_000, signal: AbortSignal.timeout(deadlineMs) };
   const gone = await mapLimit(goneKeys, 4, async (key) => {
     try {
       const list = await fetchJson(`${cfg.liveBaseUrl}departments/${encodeURIComponent(key)}.json`, http);

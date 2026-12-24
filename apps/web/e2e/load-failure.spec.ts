@@ -232,3 +232,46 @@ test('9. bornes en 503 : « Bornes indisponibles », puis « Réessayer » affic
   await expect(error).toHaveCount(0);
   await expect(page.locator('.ev-pin')).toBeInViewport();
 });
+
+test('10. favori affiché depuis une copie : l’avertissement et le focus restent pendant un « Réessayer » lent, sans demande en double', async ({ page }) => {
+  await page.addInitScript((id) => localStorage.setItem('fuelfinder-favorites-v1', JSON.stringify([id])), LOCAL.id);
+  const FILES = /\/data\/(departments\/[^/]+|meta)\.json/;
+  let down = false;
+  const refused: string[] = [];
+  await page.route(FILES, async (route) => {
+    if (!down) return route.fallback();
+    refused.push(new URL(route.request().url()).pathname);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Service Unavailable</h1>' });
+  });
+  await page.goto('/');
+  await searchBayonne(page);
+  await expect(stationMarkers(page).first()).toBeAttached();
+  await page.evaluate(() => { window.location.hash = '#/favoris'; });
+  const card = page.getByRole('main').getByRole('article');
+  await expect(card).toHaveCount(1);
+
+  down = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const stale = page.getByRole('status').filter({ hasText: LAST_KNOWN });
+  await expect(stale).toBeVisible();
+  const button = stale.getByRole('button', { name: 'Réessayer' });
+  await expect(button).not.toHaveAttribute('aria-disabled');
+
+  refused.length = 0;
+  await button.click();
+  // Old prices on screen are never left without their warning, not even while asking again.
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await expect(card).toHaveCount(1);
+  await expect(button).not.toHaveAttribute('aria-disabled');
+  // The same button from start to end: a notice taken away and put back would lose the focus.
+  await expect(button).toBeFocused();
+  await page.waitForTimeout(500); // a second round of requests would start right after the first
+  expect(refused.filter((p) => p.endsWith('/64.json'))).toHaveLength(1);
+  expect(refused.filter((p) => p.endsWith('/meta.json')), '« Réessayer » redemande aussi meta.json (D4)').toHaveLength(1);
+
+  down = false;
+  await button.click();
+  await expect(stale).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+});

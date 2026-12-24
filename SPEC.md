@@ -87,7 +87,9 @@ Vérifiés le 24/12/2026 sur `21a722f` (= `origin/main`).
   - Tout est affiché mais une partie vient d'une copie : « Mise à jour impossible : derniers prix connus. »
     (neutre).
   - `meta.json` n'a pas de message propre : Réglages montre déjà « — ». Il est redemandé au prochain écran
-    qui l'utilise et par « Réessayer ».
+    qui l'utilise et par « Réessayer », sur tous les écrans qui ont ce bouton.
+  - Pendant un nouvel essai, un prix affiché depuis une copie garde un message : le même sur la fiche, les
+    favoris et les tendances ; « Chargement… » sur la carte, qui n'a qu'une puce (D5).
 - **D5 — Carte.** Une seule puce, comme aujourd'hui : échec > chargement > **derniers prix connus** >
   bienvenue > zoomez > aucun prix. Le rayon et la vue partagent la puce, et le bouton relance les deux.
   - « Derniers prix connus » passe avant « bienvenue » : sans position, celle-ci est toujours affichée et
@@ -274,6 +276,11 @@ if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   et la station seraient rangés sous deux clés.
 - **Relecture d'une clé disparue** : deux essais par fichier, une minute au plus pour toutes. Au-delà, « devenir
   inconnu ».
+- **Favoris (revue du 24/12/2026)** : l'écran se déduit du dernier chargement *terminé* du rayon (`lastRead`).
+  Avant, l'avertissement « derniers prix connus » disparaissait pendant « Réessayer », et les mêmes fichiers
+  étaient demandés deux fois pendant une panne.
+- **Index des zones contrôlé jusqu'aux valeurs** (quatre nombres par zone, au moins une zone) : il est gardé
+  toute la session, une réponse de maintenance en JSON aurait laissé la carte vide sans message.
 - **Copie après redémarrage, vérifiée à la main** (24/12/2026) : build de production, vrai service worker,
   serveur local passé en 503. La fiche s'affiche depuis la copie avec « derniers prix connus », puis
   « Réessayer » efface le message. Les e2e bloquent le service worker : ce cas n'est pas rejoué par la CI.

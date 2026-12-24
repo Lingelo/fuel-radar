@@ -1,35 +1,21 @@
-import { useEffect, useState } from 'react';
 import { useFavorites } from '../state/FavoritesContext';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
-import { readDepartment } from '../lib/data';
-import { zonesAround } from '../lib/deptIndex';
 import { haversineKm } from '../lib/distance';
 import { favoritesNotice } from '../lib/loadNotices';
-import { loadFiles } from '../lib/viewportStations';
+import { retryMeta } from '../hooks/useMeta';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useI18n } from '../i18n';
 import { LoadNotice } from '../components/LoadNotice';
 import { StationCard } from '../components/StationCard';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Icon } from '../components/Icon';
-import type { Station } from '../types';
-
-interface Resolved {
-  stations: Station[];
-  /** A file that could hold a favorite could not be read. */
-  failed: boolean;
-  /** Some of the files searched were copies. */
-  stale: boolean;
-}
-
-const NOTHING: Resolved = { stations: [], failed: false, stale: false };
 
 /**
- * Favorites are stored as raw station IDs in localStorage. To resolve them
- * we first try the cache populated by useNearbyStations, then fall back to
- * loading any nearby department on demand. A favorite missing because of a
- * failed read is announced (favoritesNotice); one that is simply in no nearby
+ * Favorites are stored as raw station IDs in localStorage. They are looked up
+ * in the files useNearbyStations has read around the position (whole
+ * departments, not only the radius). A favorite missing because of a failed
+ * read is announced (favoritesNotice); one that is simply in no nearby
  * department is not.
  */
 export function FavoritesScreen() {
@@ -37,53 +23,17 @@ export function FavoritesScreen() {
   const { t } = useI18n();
   const f = useFilters();
   const nav = useViewNav();
-  const { stations: nearby, loading, loadedFor, outcome, retry } = useNearbyStations();
-  const [resolved, setResolved] = useState<Resolved>(NOTHING);
-
-  useEffect(() => {
-    const ids = [...fav.favorites];
-    if (ids.length === 0) {
-      setResolved(NOTHING);
-      return;
-    }
-    // The radius first: its files are the ones searched here. Every load of
-    // it (« Réessayer » included) gives a new `nearby`, which runs this again.
-    if (f.userLocation && loadedFor !== f.userLocation) return;
-    let cancelled = false;
-    (async () => {
-      const fromNearby = new Map<number, Station>();
-      for (const s of nearby) {
-        if (fav.favorites.has(s.id)) fromNearby.set(s.id, s);
-      }
-      let failed = false;
-      let stale = false;
-      if (f.userLocation && (outcome !== 'ok' || ids.some((id) => !fromNearby.has(id)))) {
-        // Best-effort lookup: scan the departments around the user
-        // (bbox index covers France + Spain + Portugal).
-        const { keys, index } = await zonesAround(f.userLocation.lat, f.userLocation.lng, Math.max(f.radiusKm, 15));
-        const files = await loadFiles(keys, readDepartment);
-        for (const s of files.stations) {
-          if (fav.favorites.has(s.id)) fromNearby.set(s.id, s);
-        }
-        failed = index === 'failed' || files.failed.length > 0;
-        stale = index === 'copy' || files.stale.length > 0;
-      }
-      if (cancelled) return;
-      setResolved({ stations: [...fromNearby.values()], failed, stale });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [fav.favorites, nearby, loadedFor, outcome, f.userLocation, f.radiusKm]);
+  const { lastRead, loading, retry } = useNearbyStations();
+  const found = lastRead?.stations.filter((s) => fav.favorites.has(s.id)) ?? [];
 
   const notice = favoritesNotice({
     total: fav.favorites.size,
-    resolved: resolved.stations.length,
-    failed: resolved.failed,
-    stale: resolved.stale,
+    resolved: found.length,
+    failed: lastRead?.failed ?? false,
+    stale: lastRead?.stale ?? false,
   });
 
-  const enriched = resolved.stations
+  const enriched = found
     .map((s) => ({
       station: s,
       distance: f.userLocation
@@ -118,7 +68,10 @@ export function FavoritesScreen() {
             kind={notice}
             text={t(notice === 'error' ? 'map.viewportError' : 'load.stale')}
             retryLabel={t('common.retry')}
-            onRetry={retry}
+            onRetry={() => {
+              retry();
+              void retryMeta();
+            }}
             busy={loading}
           />
         )}

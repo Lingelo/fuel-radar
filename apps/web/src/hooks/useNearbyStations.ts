@@ -8,6 +8,16 @@ import { useFilters } from '../state/FiltersContext';
 import { useForegroundRefresh } from './useForegroundRefresh';
 import type { Coords, Station } from '../types';
 
+/** What the files around the position said, the last time they were all asked for. */
+interface FilesRead {
+  /** Every station of these files, beyond the radius too. */
+  stations: Station[];
+  /** Something is missing: a file, or the zone index. */
+  failed: boolean;
+  /** Part of it comes from copies. */
+  stale: boolean;
+}
+
 interface Result {
   stations: Station[];
   loading: boolean;
@@ -18,6 +28,11 @@ interface Result {
   loadedFor: Coords | null;
   /** 'failed' = the list is incomplete, or empty for want of an answer (SPEC D4, D5). */
   outcome: LoadOutcome;
+  /**
+   * The last FINISHED load, kept while the next one runs (unlike `outcome`):
+   * prices shown from a copy keep their warning until the answer is there.
+   */
+  lastRead: FilesRead | null;
   /** Loads again: only what failed or came from a copy goes back to the network. */
   retry: () => void;
 }
@@ -38,6 +53,7 @@ export function useNearbyStations(): Result {
   const [loading, setLoading] = useState(false);
   const [loadedFor, setLoadedFor] = useState<Coords | null>(null);
   const [outcome, setOutcome] = useState<LoadOutcome>('ok');
+  const [lastRead, setLastRead] = useState<FilesRead | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -80,11 +96,17 @@ export function useNearbyStations(): Result {
 
       setStations(within);
       setOutcome(loadOutcome(index, files));
+      setLastRead({
+        stations: files.stations,
+        failed: index === 'failed' || files.failed.length > 0,
+        stale: index === 'copy' || files.stale.length > 0,
+      });
       setLoadedFor(userLocation);
       setLoading(false);
     })().catch(() => {
       if (!cancelled) {
         setOutcome('failed');
+        setLastRead((prev) => ({ stations: prev?.stations ?? [], failed: true, stale: prev?.stale ?? false }));
         setLoadedFor(userLocation);
         setLoading(false);
       }
@@ -97,5 +119,5 @@ export function useNearbyStations(): Result {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  return { stations, loading, loadedFor, outcome, retry };
+  return { stations, loading, loadedFor, outcome, lastRead, retry };
 }

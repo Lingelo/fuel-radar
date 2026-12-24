@@ -1,9 +1,19 @@
-import { createDataStore, dataOf, isRecord, type DataRead } from './dataFile';
+import { createDataStore, dataOf, isRecord, type DataRead, type Shape } from './dataFile';
 import { boundingBox } from './department';
 import { findOverlappingDepts, type DeptBbox } from './deptOverlap';
 import type { IndexRead } from './viewportStations';
 
 export { findOverlappingDepts, type DeptBbox };
+
+/**
+ * Kept for the whole session, so checked down to its values: a maintenance
+ * answer in valid JSON would otherwise leave the map empty without a word.
+ */
+const isIndex: Shape = (body) => {
+  if (!isRecord(body)) return false;
+  const zones = Object.values(body as Record<string, unknown>);
+  return zones.length > 0 && zones.every((z) => Array.isArray(z) && z.length === 4 && z.every(Number.isFinite));
+};
 
 /**
  * Read once per session: the zones hardly ever change. The file always
@@ -12,7 +22,7 @@ export { findOverlappingDepts, type DeptBbox };
  */
 const indexFile = createDataStore<DeptBbox>({
   url: (name) => `${import.meta.env.BASE_URL}data/${name}`,
-  isValid: isRecord,
+  isValid: isIndex,
   alwaysExists: true,
 });
 

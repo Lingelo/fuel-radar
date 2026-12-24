@@ -287,7 +287,7 @@ describe('index des zones', () => {
   const INDEX = { 'ES-20': [43, 43.4, -2.6, -1.7] };
   const loadIndex = () => load('/src/lib/deptIndex.ts');
 
-  for (const [name, answer] of Object.entries({ 503: status(503), '404 (il existe toujours)': html(404), 'page HTML': html(200), 'tableau': json([]) })) {
+  for (const [name, answer] of Object.entries({ 503: status(503), '404 (il existe toujours)': html(404), 'page HTML': html(200), 'tableau': json([]), 'JSON de maintenance': json({ message: 'maintenance' }), 'index vide': json({}), 'zone incomplète': json({ ...INDEX, 64: [43, 43.5, null, -0.1] }) })) {
     test(`${name} : échec, un nouvel essai refait la requête`, async () => {
       answers['dept-bbox.json'] = [answer, json(INDEX)];
       const { readDeptBbox } = await loadIndex();

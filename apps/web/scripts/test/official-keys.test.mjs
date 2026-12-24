@@ -7,7 +7,7 @@ import { OFFICIAL_KEYS, isOfficialKey, pipelineConfig } from '../lib/config.mjs'
 import { getDepartment, groupByDepartment, parseFranceLines } from '../lib/france.mjs';
 import { ES_PROVINCE_CODES } from '../lib/geoportal-xls.mjs';
 import { buildPortugalGroups, buildSpainGroups } from '../lib/iberia.mjs';
-import { runCountry } from '../lib/publish.mjs';
+import { followUnofficialKeys, runCountry } from '../lib/publish.mjs';
 import { MIN_STATIONS, validateCountry } from '../lib/validate.mjs';
 
 /*
@@ -215,6 +215,12 @@ test('relecture impossible : « devenir inconnu », la publication continue', as
   const status = await run('ES', { 'ES-28': list }, live);
   assert.equal(status.status, 'ok', status.error);
   assert.deepEqual(status.unofficialKeys, { present: [], gone: [{ key: 'ES-00', unknown: true }] });
+});
+
+test('site qui ne répond pas : la relecture s’arrête à sa limite, « devenir inconnu »', { timeout: 5000 }, async () => {
+  const silentSite = (url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  const followed = await followUnofficialKeys(cfg, { 75: [station(1)] }, ['00', '98', '75'], { fetchImpl: silentSite, log: silent, deadlineMs: 30 });
+  assert.deepEqual(followed, { present: [], gone: [{ key: '00', unknown: true }, { key: '98', unknown: true }] });
 });
 
 test('tout est officiel : aucun champ dans le statut', async () => {

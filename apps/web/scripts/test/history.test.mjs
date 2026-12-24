@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { groupByDepartment, parseFranceLines } from '../lib/france.mjs';
 import {
   RETENTION_DAYS,
   annualArchiveUrl,
@@ -73,4 +74,17 @@ test('historique par station : fusion par département, stations anciennes conse
   assert.ok(merged[3], 'station absente de la nouvelle archive gardée');
   // Une seule mesure : pas de courbe, station non publiée.
   assert.equal(mergeDeptHistory({}, byDept.get('2A'), NOW)[2], undefined);
+});
+
+test('code postal entouré d’espaces : l’historique est rangé sous le même département que la station', async () => {
+  const pdv = (id, cp) => [`<pdv id="${id}" latitude="4885000" longitude="235000" cp="${cp}" pop="R">`, '<prix nom="Gazole" id="1" maj="2026-11-29 08:00:00" valeur="1.6"/>', '</pdv>'];
+  const lines = [...pdv(1, ' 1000'), ...pdv(2, '75001 '), ...pdv(3, '1000')];
+  const history = stationHistoryByDept((await parseHistoryLines(lines)).stations);
+  const { stations } = await parseFranceLines(lines, { now: NOW });
+  const ids = (entries) => Object.fromEntries([...entries].map(([dept, list]) => [dept, list]));
+  assert.deepEqual(
+    ids([...history].map(([dept, byId]) => [dept, Object.keys(byId).map(Number)])),
+    ids(Object.entries(groupByDepartment(stations)).map(([dept, list]) => [dept, list.map((s) => s.id)])),
+  );
+  assert.deepEqual([...history.keys()].sort(), ['01', '75']);
 });

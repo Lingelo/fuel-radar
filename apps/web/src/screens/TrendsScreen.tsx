@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
+import { retryMeta } from '../hooks/useMeta';
 import {
   readCountriesHistory,
   readNationalHistory,
@@ -67,6 +68,7 @@ export function TrendsScreen() {
   const retry = () => {
     setRetrying(true);
     setAttempt((n) => n + 1);
+    void retryMeta();
   };
   const notice = trendsNotice(scope, national, countries);
 

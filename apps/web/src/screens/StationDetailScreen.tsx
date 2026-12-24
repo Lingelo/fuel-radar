@@ -15,6 +15,7 @@ import { detailHeaderView } from '../lib/source';
 import { useI18n } from '../i18n';
 import { MESSAGES } from '../i18n/messages';
 import { useForegroundRefresh } from '../hooks/useForegroundRefresh';
+import { retryMeta } from '../hooks/useMeta';
 import { useFreshnessClock, usePriceAgeView } from '../hooks/usePriceAgeView';
 import { Icon } from '../components/Icon';
 import { LoadNotice } from '../components/LoadNotice';
@@ -93,6 +94,7 @@ export function StationDetailScreen({ stationId }: Props) {
   const retry = () => {
     setRetrying(true);
     setAttempt((n) => n + 1);
+    void retryMeta();
   };
   // Background refreshes (app resumed) update prices in place; only a new
   // station (or one not found yet) shows the loading state.

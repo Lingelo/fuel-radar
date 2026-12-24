@@ -50,15 +50,12 @@ export async function readDepartment(dept: string): Promise<FileRead> {
   return r.status === 'ok' ? { status: 'ok', stations: r.data } : r;
 }
 
-
 /** Station files already in memory, whatever their age (SPEC A13: a pin's page opens without a new lookup). */
 export function loadedDepartments(): [string, Station[]][] {
   return stationFiles.loaded();
 }
 
-
 export const readMeta = (): Promise<DataRead<MetaData>> => metaFile.read();
-
 
 export interface NationalHistory {
   fuels: Record<string, [number, number][]>;
@@ -66,7 +63,6 @@ export interface NationalHistory {
 }
 
 export const readNationalHistory = (): Promise<DataRead<NationalHistory>> => nationalFile.read();
-
 
 export type TrendScope = 'ALL' | 'FR' | 'ES' | 'PT';
 
@@ -83,10 +79,8 @@ export interface CountriesHistory {
 
 export const readCountriesHistory = (): Promise<DataRead<CountriesHistory>> => countriesFile.read();
 
-
 /** Per-station price history of a whole department; absent for Spain and Portugal (no such file). */
 export const readDeptHistory = (dept: string): Promise<DataRead<StationHistoryData>> => deptHistories.read(dept);
-
 
 /**
  * Age of a reading (Settings, Trends). Same rules as the station prices
