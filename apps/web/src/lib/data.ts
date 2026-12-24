@@ -60,10 +60,6 @@ export function loadedDepartments(): [string, Station[]][] {
   return stationFiles.loaded();
 }
 
-export async function fetchDepartments(depts: string[]): Promise<Station[]> {
-  const results = await Promise.all(depts.map(fetchDepartment));
-  return results.flat();
-}
 
 export const readMeta = (): Promise<DataRead<MetaData>> => metaFile.read();
 

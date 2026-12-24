@@ -42,15 +42,15 @@ mêmes fichiers, sans nouvelle requête. `useNearbyStations` passe par `loadFile
 couverture ».
 
 **Acceptance criteria:**
-- [ ] S5 : `loadFiles` distingue échec, copie et absence ; ses tests actuels passent sans changement
+- [x] S5 : `loadFiles` distingue échec, copie et absence ; ses tests actuels passent sans changement
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] S5 : ordre de `mapStatus` testé avec un échec du rayon seul, de la vue seule, et des copies seules
+- [x] S5 : ordre de `mapStatus` testé avec un échec du rayon seul, de la vue seule, et des copies seules
   verify: `node --test apps/web/scripts/test/viewport-stations.test.mjs`
-- [ ] `fetchDepartments` (qui aplatit les échecs en `[]`) n'existe plus
+- [x] `fetchDepartments` (qui aplatit les échecs en `[]`) n'existe plus
   verify: `! grep -rn "fetchDepartments" apps/web/src`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && (cd apps/web && npx tsc -b)`
+- [x] `npm --prefix apps/web test && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** Task 1
 

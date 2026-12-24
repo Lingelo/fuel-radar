@@ -6,6 +6,7 @@ import {
   MAX_VIEWPORT_FILES,
   findLoadedStation,
   loadFiles,
+  loadOutcome,
   mapStatus,
   viewportPins,
   viewportPlan,
@@ -173,4 +174,51 @@ test('findLoadedStation : trouve une station ES dans les fichiers chargés, avec
   assert.equal(hit.station.id, 100014196);
   assert.equal(findLoadedStation(files, 42), null);
   assert.equal(findLoadedStation(new Map(), 42), null);
+});
+
+// ─── Échec et derniers prix connus (SPEC D4, D5) ────────
+
+test('loadFiles : une copie est signalée (stale), sans être un échec ; une absence n’est ni l’un ni l’autre', async () => {
+  const reads = {
+    'ES-20': { status: 'ok', stations: [st(1)] },
+    'ES-31': { status: 'error', cached: null },
+    'ES-48': { status: 'absent' },
+    64: { status: 'error', cached: [st(3)] },
+  };
+  const r = await loadFiles(['ES-20', 'ES-31', 'ES-48', '64'], async (k) => reads[k]);
+  assert.deepEqual(r.failed, ['ES-31']);
+  assert.deepEqual(r.stale, ['64']);
+  assert.deepEqual(r.stations.map((s) => s.id), [1, 3]);
+});
+
+test('loadOutcome : échec (même partiel, ou index illisible) > copie (fichier ou index) > tout est lu', () => {
+  const read = { failed: [], stale: [] };
+  assert.equal(loadOutcome('ok', read), 'ok');
+  assert.equal(loadOutcome('ok', { failed: [], stale: ['64'] }), 'stale');
+  assert.equal(loadOutcome('ok', { failed: ['40'], stale: ['64'] }), 'failed');
+  assert.equal(loadOutcome('copy', read), 'stale');
+  assert.equal(loadOutcome('copy', { failed: ['40'], stale: [] }), 'failed');
+  // Fallback geocoding found one department: its neighbours are still unknown.
+  assert.equal(loadOutcome('failed', read), 'failed');
+});
+
+test('mapStatus : un échec du rayon seul s’affiche, même pendant le chargement de la vue', () => {
+  assert.equal(mapStatus({ ...IDLE, viewport: 'ready', radius: 'failed' }), 'viewportError');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'loading', radius: 'failed' }), 'viewportError');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'error', radius: 'stale' }), 'viewportError', 'échec de la vue seule');
+});
+
+test('mapStatus : « derniers prix connus » passe après l’échec et le chargement, avant bienvenue, zoomez et « aucun prix »', () => {
+  assert.equal(mapStatus({ ...IDLE, viewport: 'ready', radius: 'stale' }), 'stalePrices');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'ready', viewportStale: true }), 'stalePrices');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'ready', viewportStale: true, hasLocation: false }), 'stalePrices', 'la bienvenue ne le cache pas');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'tooWide', radius: 'stale', noStationsForFuel: true }), 'stalePrices');
+  assert.equal(mapStatus({ ...IDLE, loading: true, radius: 'stale' }), 'loading');
+  assert.equal(mapStatus({ ...IDLE, viewport: 'error', radius: 'stale', viewportStale: true }), 'viewportError');
+});
+
+test('mapStatus : en mode Bornes, l’état du rayon carburant est ignoré', () => {
+  assert.equal(mapStatus({ ...IDLE, fuelMode: false, radius: 'failed' }), null);
+  assert.equal(mapStatus({ ...IDLE, fuelMode: false, radius: 'stale' }), null);
+  assert.equal(mapStatus({ ...IDLE, fuelMode: false, radius: 'failed', loading: true }), 'loading', 'chargement des bornes');
 });

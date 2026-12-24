@@ -44,28 +44,53 @@ export type FileRead =
   /** Network failure; `cached` = last good copy, if any. */
   | { status: 'error'; cached: Station[] | null };
 
+export interface LoadedFiles {
+  stations: Station[];
+  /** Files that could not be read and have no copy. */
+  failed: string[];
+  /** Files shown from their last good copy. */
+  stale: string[];
+}
+
 /**
  * Reads every file (in parallel). A file has FAILED only when its read
  * failed AND no copy was cached (A9): a failure must say « failure », never
- * look like « no station ».
+ * look like « no station ». A file shown from a copy is `stale`: its prices
+ * are the last known ones, and that has to be said too (SPEC D4).
  */
 export async function loadFiles(
   keys: readonly string[],
   readOne: (key: string) => Promise<FileRead>,
-): Promise<{ stations: Station[]; failed: string[] }> {
+): Promise<LoadedFiles> {
   const reads = await Promise.all(
     keys.map((k) => readOne(k).catch((): FileRead => ({ status: 'error', cached: null }))),
   );
   const stations: Station[] = [];
   const failed: string[] = [];
+  const stale: string[] = [];
   reads.forEach((r, i) => {
     if (r.status === 'ok') stations.push(...r.stations);
     else if (r.status === 'error') {
-      if (r.cached) stations.push(...r.cached);
-      else failed.push(keys[i]);
+      if (r.cached) {
+        stations.push(...r.cached);
+        stale.push(keys[i]);
+      } else failed.push(keys[i]);
     }
   });
-  return { stations, failed };
+  return { stations, failed, stale };
+}
+
+/** What a finished load is worth: complete, shown (partly) from copies, or incomplete. */
+export type LoadOutcome = 'ok' | 'stale' | 'failed';
+
+/**
+ * Outcome of a radius load. `index` = how the zone index was read: without
+ * it the zones around are unknown, so the load has failed even when the
+ * fallback geocoding found one department.
+ */
+export function loadOutcome(index: 'ok' | 'copy' | 'failed', files: Pick<LoadedFiles, 'failed' | 'stale'>): LoadOutcome {
+  if (index === 'failed' || files.failed.length > 0) return 'failed';
+  return index === 'copy' || files.stale.length > 0 ? 'stale' : 'ok';
 }
 
 export interface ViewportPin {
@@ -112,12 +137,14 @@ export function viewportPins(stations: readonly Station[], o: ViewportPinOptions
 
 export type ViewportStatus = 'idle' | 'loading' | 'ready' | 'tooWide' | 'error';
 
-export type MapStatusKind = 'viewportError' | 'loading' | 'welcome' | 'tooWide' | 'noStationsFuel';
+export type MapStatusKind = 'viewportError' | 'loading' | 'stalePrices' | 'welcome' | 'tooWide' | 'noStationsFuel';
 
 /**
  * The ONE status chip of the map (A10): they share the same spot, so they
  * are ranked instead of stacked. Without a position the welcome beats
- * « Zoomez » (first launch is at zoom 6, which is tooWide).
+ * « Zoomez » (first launch is at zoom 6, which is tooWide). The radius and
+ * the view share the « failure » and « last known prices » chips; the latter
+ * beats the welcome, which would hide it as long as there is no position.
  */
 export function mapStatus(s: {
   viewport: ViewportStatus;
@@ -125,9 +152,17 @@ export function mapStatus(s: {
   loading: boolean;
   hasLocation: boolean;
   noStationsForFuel: boolean;
+  /** Pins of the view shown from copies. */
+  viewportStale?: boolean;
+  /** Last load of the fuel radius. */
+  radius?: LoadOutcome;
+  /** False in « Bornes » mode: the fuel radius is not on screen. */
+  fuelMode?: boolean;
 }): MapStatusKind | null {
-  if (s.viewport === 'error') return 'viewportError';
+  const radius = s.fuelMode === false ? 'ok' : (s.radius ?? 'ok');
+  if (s.viewport === 'error' || radius === 'failed') return 'viewportError';
   if (s.loading || s.viewport === 'loading') return 'loading';
+  if (s.viewportStale || radius === 'stale') return 'stalePrices';
   if (!s.hasLocation) return 'welcome';
   if (s.viewport === 'tooWide') return 'tooWide';
   if (s.noStationsForFuel) return 'noStationsFuel';
