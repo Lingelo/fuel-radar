@@ -21,7 +21,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { countryOfKey } from './config.mjs';
-import { ES_PROVINCE_CODES, GEOPORTAL_XLS_URL, checkIdCoverage, geoportalRowsToMinetur, parseGeoportalXls } from './geoportal-xls.mjs';
+import { ES_PROVINCE_CODES, GEOPORTAL_XLS_URL, checkIdCoverage, geoportalRowsToMinetur, keepMissingStations, parseGeoportalXls } from './geoportal-xls.mjs';
 import { fetchBuffer, fetchJson, fetchText } from './http.mjs';
 import { ES_LEGACY_URL, ES_THIRD_PARTY_CSV_URL, ES_URL, buildSpainGroups, spainSnapshotTime, thirdPartyCsvToMinetur } from './iberia.mjs';
 import { annotate, fetchLiveCountry, mapLimit, readJsonFile } from './publish.mjs';
@@ -109,13 +109,15 @@ export function spainSources(env = process.env, sources = ES_SOURCES) {
 /**
  * Station-id reference for the XLS source: the last published ES stations
  * (live site), else the checkout's ES files (older, still official ids).
- * @returns {Promise<{ stations: object[], origin: 'live'|'checkout' }>}
+ * `provinces` (live only): station id → key of its published file.
+ * @returns {Promise<{ stations: object[], origin: 'live'|'checkout', provinces?: Map<number, string> }>}
  */
 export async function loadSpainReference(cfg, { signal, fetchImpl, log = console, sleep } = {}) {
   try {
     const live = await fetchLiveCountry(cfg, 'ES', { signal, fetchImpl, log, sleep });
     const stations = Object.values(live.groups).flat();
-    if (stations.length > 0) return { stations, origin: 'live' };
+    const provinces = new Map(Object.entries(live.groups).flatMap(([key, list]) => list.map((s) => [s?.id, key])));
+    if (stations.length > 0) return { stations, origin: 'live', provinces };
     throw new Error('no ES station on the live site');
   } catch (err) {
     if (signal?.aborted) throw err;
@@ -198,7 +200,7 @@ async function loadPayload(source, http, { loadReference, log }) {
     const reference = await loadReference({ signal: http.signal });
     const { payload, xlsStats } = geoportalRowsToMinetur(parsed, reference.stations);
     log.log(`  ${source.id}: ${buffer.length} bytes, Fecha ${payload.Fecha ?? 'absent'}, ids from the ${reference.origin} publication ${JSON.stringify(xlsStats)}`);
-    return { payload, extraStats: { xls: { ...xlsStats, reference: reference.origin } } };
+    return { payload, reference, extraStats: { xls: { ...xlsStats, reference: reference.origin } } };
   }
   return { payload: await fetchJson(source.url, http) };
 }
@@ -233,9 +235,10 @@ export function checkSpainResult(payload, groups, { now = new Date(), minStation
  * older than it is refused — a day-old CSV must not replace fresher official
  * prices kept online. Official sources are bounded by their max age only.
  * `minStations` / `maxAgeMs` override the floor and every source's max age (tests).
- * `loadReference({ signal })` → `{ stations, origin }`: published ES stations
- * giving the XLS rows their ids (see loadSpainReference); without it the XLS
- * source is refused.
+ * `loadReference({ signal })` → `{ stations, origin, provinces }`: published ES
+ * stations giving the XLS rows their ids (see loadSpainReference); without it
+ * the XLS source is refused. Those the workbook lacks are kept for a few days
+ * with the instant of their last reading (keepMissingStations).
  * @returns {Promise<{ groups: Record<string, object[]>, stats: object, feed: { id: string, official: boolean }, snapshotAt: string }>}
  *   `snapshotAt` = the payload's own instant, used as the country's lastUpdate.
  * @throws {Error} listing every source and why it was not used
@@ -256,7 +259,7 @@ export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, 
     const sourceSignal = signal ? AbortSignal.any([signal, budget]) : budget;
     log.log(`Fetching Spanish stations from ${source.id}${source.official ? '' : ' (NON-OFFICIAL)'}...`);
     try {
-      const { payload, extraStats } = await loadPayload(source, { ...source.http, signal: sourceSignal, fetchImpl, sleep, log }, { loadReference, log });
+      const { payload, extraStats, reference } = await loadPayload(source, { ...source.http, signal: sourceSignal, fetchImpl, sleep, log }, { loadReference, log });
       const built = buildSpainGroups(payload, { now });
       const result = extraStats ? { ...built, stats: { ...built.stats, ...extraStats } } : built;
       // Before the floor: with a wrong reference nothing gets an id, and « 0
@@ -265,6 +268,16 @@ export async function fetchSpain({ sources = spainSources(), signal, fetchImpl, 
       const snapshot = checkSpainResult(payload, result.groups, {
         now, minStations, maxAgeMs: maxAgeMs ?? source.maxAgeMs, notBefore: source.official ? undefined : published,
       });
+      if (source.format === 'geoportal-xls') {
+        // Last, once every check has passed on the fresh stations alone: old
+        // ones must not vouch for a partial workbook. Live reference only: the
+        // checkout's prices are months old.
+        const missing = keepMissingStations(reference, {
+          rows: payload.ListaEESSPrecio, groups: result.groups, snapshot, previousLastUpdate, keep: reference.origin === 'live',
+        });
+        for (const [key, list] of Object.entries(missing.groups)) result.groups[key] = [...result.groups[key], ...list];
+        Object.assign(result.stats.xls, { kept: missing.kept, keptOldest: missing.keptOldest, retired: missing.retired });
+      }
       if (!source.official) {
         annotate('warning', `ES: prices taken from the NON-OFFICIAL source ${source.id} (official sources: ${failures.join(' ; ') || 'none tried'})`, log);
       }

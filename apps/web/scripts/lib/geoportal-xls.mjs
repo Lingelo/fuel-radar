@@ -23,7 +23,7 @@
  * is a devDependency of the data scripts, never imported by the web app.
  */
 
-import { ES_FUEL_COLUMNS, ES_ID_OFFSET, normalizeBrand, parseCoord, parsePrice } from './iberia.mjs';
+import { ES_FUEL_COLUMNS, ES_ID_OFFSET, formatMadridFecha, normalizeBrand, parseCoord, parsePrice } from './iberia.mjs';
 
 export const GEOPORTAL_XLS_URL = 'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls';
 
@@ -187,6 +187,28 @@ export function distanceM(a, b) {
 // 0.001° cells (≈ 111 m × 80 m): a 2 m radius only ever needs the 3×3 block.
 const cellOf = (lat, lng) => `${Math.floor(lat * 1000)}|${Math.floor(lng * 1000)}`;
 
+function gridOf(points) {
+  const grid = new Map();
+  for (const p of points) {
+    const cell = cellOf(p.lat, p.lng);
+    if (grid.has(cell)) grid.get(cell).push(p);
+    else grid.set(cell, [p]);
+  }
+  return grid;
+}
+
+/** Reference stations with an official id and a position, each id once. */
+function usableStations(reference) {
+  const seen = new Set();
+  return (reference ?? []).filter((s) => {
+    const ideess = Number(s?.id) - ES_ID_OFFSET;
+    if (!Number.isInteger(ideess) || ideess <= 0 || ideess >= ES_ID_OFFSET || seen.has(ideess)) return false;
+    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) return false;
+    seen.add(ideess);
+    return true;
+  });
+}
+
 function within(index, p, radius) {
   const a = Math.floor(p.lat * 1000), b = Math.floor(p.lng * 1000);
   const out = [];
@@ -253,17 +275,10 @@ function narrow(items, target, keyOf, brandOf) {
  * @returns {{ ids: string[], stats: { reference: number, matched: number, byPosition: number, byAddress: number, contradicted: number, ambiguous: number, conflicts: number, unmatched: number } }}
  */
 export function matchStationIds(rows, reference) {
-  const refs = [];
-  const seen = new Set();
-  for (const s of reference ?? []) {
-    const ideess = Number(s?.id) - ES_ID_OFFSET;
-    if (!Number.isInteger(ideess) || ideess <= 0 || ideess >= ES_ID_OFFSET || seen.has(ideess)) continue;
-    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
-    seen.add(ideess);
-    refs.push({ ideess: String(ideess), lat: s.lat, lng: s.lng, cp: s.cp, addr: normAddress(s.addr), key: addressKey(s.cp, s.addr), brand: s.brand });
-  }
-  const grid = new Map();
-  for (const r of refs) (grid.get(cellOf(r.lat, r.lng)) ?? grid.set(cellOf(r.lat, r.lng), []).get(cellOf(r.lat, r.lng))).push(r);
+  const refs = usableStations(reference).map((s) => ({
+    ideess: String(s.id - ES_ID_OFFSET), lat: s.lat, lng: s.lng, cp: s.cp, addr: normAddress(s.addr), key: addressKey(s.cp, s.addr), brand: s.brand,
+  }));
+  const grid = gridOf(refs);
   const refByKey = new Map();
   for (const r of refs) if (r.key) refByKey.set(r.key, refByKey.has(r.key) ? null : r);
   const items = rows.map((row) => {
@@ -332,6 +347,88 @@ export function geoportalRowsToMinetur({ Fecha, rows }, reference) {
 export async function geoportalXlsToMinetur(buffer, reference) {
   return geoportalRowsToMinetur(await parseGeoportalXls(buffer), reference);
 }
+
+// ─── Published stations the workbook lacks ────────────────
+
+/**
+ * How long a published station missing from the workbook stays online. Long
+ * enough for a passing absence (once retired, only the API can give its id
+ * back), short enough not to keep a closed station: the app already flags a
+ * price older than 72 h.
+ */
+export const KEEP_MISSING_MS = 7 * 24 * 3600_000;
+
+const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[\d:.]*Z$/;
+const madridDay = (epochMs) => formatMadridFecha(epochMs).slice(0, 10).split('/').reverse().join('-');
+
+/**
+ * The instant a published price was read, as `…Z`, or null when it cannot be
+ * told: `d` itself when it already is one, else the previous publication's
+ * instant when it falls on the day `d` in Madrid.
+ */
+function readingInstant(d, previousLastUpdate) {
+  if (typeof d !== 'string') return null;
+  if (UTC_INSTANT.test(d)) return Number.isFinite(Date.parse(d)) ? d : null;
+  const previous = Date.parse(previousLastUpdate ?? '');
+  return Number.isFinite(previous) && madridDay(previous) === d ? new Date(previous).toISOString() : null;
+}
+
+/** True when the ministry lists the station but gives no price to the public any more (a misprint is not that). */
+function isWithdrawn(row) {
+  if (row['Tipo Venta'] && row['Tipo Venta'] !== 'P') return true;
+  return Object.keys(ES_FUEL_COLUMNS).every((c) => !row[c]);
+}
+
+/**
+ * What becomes of the published stations absent from the fresh groups: kept
+ * with their old price and the REAL instant of its reading, or retired.
+ *
+ * The instant must be a full one: a bare day equal to the country's day would
+ * be displayed with the country's new hour (src/lib/priceAge.ts), i.e. an old
+ * price would look fresh. Unknown instant → retired. Also retired: older than
+ * KEEP_MISSING_MS before `snapshot`; listed by the workbook without a public
+ * price; province unknown, or without any fresh station (keeping the old ones
+ * would hide a lost province from the missing-department guard).
+ *
+ * Pure: neither the reference nor `groups` is modified.
+ * @param {{ stations: object[], provinces?: Map<number, string> }} reference
+ *   `provinces`: station id → key of its published file; else the postcode tells.
+ * @param {{ rows: object[], groups: Record<string, object[]>, snapshot: number, previousLastUpdate?: string|null, keep?: boolean }} context
+ *   `rows`: MINETUR-shaped workbook rows; `snapshot`: their instant (epoch ms);
+ *   `keep: false` retires every absent station.
+ * @returns {{ groups: Record<string, object[]>, kept: number, keptOldest: string|null, retired: number }}
+ *   `groups`: the kept stations only.
+ */
+export function keepMissingStations({ stations, provinces }, { rows, groups, snapshot, previousLastUpdate, keep = true }) {
+  const fresh = new Set(Object.values(groups).flat().map((s) => s.id));
+  const withdrawn = gridOf(rows.filter(isWithdrawn).flatMap((row) => {
+    const lat = parseCoord(row['Latitud']);
+    const lng = parseCoord(row['Longitud (WGS84)']);
+    return lat === undefined || lng === undefined ? [] : [{ lat, lng, key: addressKey(row['C.P.'], row['Dirección']) }];
+  }));
+
+  const out = { groups: {}, kept: 0, keptOldest: null, retired: 0 };
+  for (const s of usableStations(stations)) {
+    if (fresh.has(s.id)) continue;
+    const code = provinceCode('', s.cp);
+    const province = provinces?.get(s.id) ?? (code && `ES-${code}`);
+    const key = addressKey(s.cp, s.addr);
+    const fuels = Object.entries(s.fuels ?? {}).map(([fuel, f]) => [fuel, { ...f, d: readingInstant(f?.d, previousLastUpdate) }]);
+    const oldest = fuels.map(([, f]) => f.d).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+    const keepable = keep
+      && groups[province]?.length > 0
+      && fuels.length > 0 && fuels.every(([, f]) => f.d !== null)
+      && snapshot - Date.parse(oldest) <= KEEP_MISSING_MS
+      && !within(withdrawn, s, MATCH_RADIUS_M).some((row) => row.key && row.key === key);
+    if (!keepable) { out.retired++; continue; }
+    (out.groups[province] ??= []).push({ ...s, fuels: Object.fromEntries(fuels) });
+    out.kept++;
+    if (out.keptOldest === null || Date.parse(oldest) < Date.parse(out.keptOldest)) out.keptOldest = oldest;
+  }
+  return out;
+}
+
+// ─── Is it the same country? ──────────────────────────────
 
 /** Share in %, one decimal, rounded DOWN: a refusal at 98.998 % must not read « 99 % ». */
 export function floorPercent(part, total) {

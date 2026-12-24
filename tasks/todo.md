@@ -63,15 +63,15 @@ jours, présente dans le classeur sans prix ou en vente restreinte, province san
 `stats.xls` : `kept`, `keptOldest`, `retired`.
 
 **Acceptance criteria:**
-- [ ] S4 : deux runs le même jour → instant inchangé, et `priceAge` rend cet instant, pas celui du pays ; revenue → identifiant et prix neufs ; chaque cas de retrait d'A4 testé ; référence non modifiée
+- [x] S4 : deux runs le même jour → instant inchangé, et `priceAge` rend cet instant, pas celui du pays ; revenue → identifiant et prix neufs ; chaque cas de retrait d'A4 testé ; référence non modifiée
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] S5 : province sans station fraîche → refusée par `runCountry` (« missing departments »)
+- [x] S5 : province sans station fraîche → refusée par `runCountry` (« missing departments »)
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs`
-- [ ] API utilisée → aucune station gardée ; aucun identifiant en double ; une station gardée a ses champs d'origine, `d` excepté (pas de clé de province dans le JSON)
+- [x] API utilisée → aucune station gardée ; aucun identifiant en double ; une station gardée a ses champs d'origine, `d` excepté (pas de clé de province dans le JSON)
   verify: `node --test apps/web/scripts/test/spain-coverage.test.mjs apps/web/scripts/test/iberia.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint`
 
 **Dependencies:** Tasks 1, 2
 
