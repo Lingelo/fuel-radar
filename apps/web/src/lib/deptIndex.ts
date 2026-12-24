@@ -1,31 +1,25 @@
+import { createDataStore, dataOf, isRecord, type DataRead } from './dataFile';
 import { boundingBox } from './department';
 import { findOverlappingDepts, type DeptBbox } from './deptOverlap';
 
 export { findOverlappingDepts, type DeptBbox };
 
-const BASE = import.meta.env.BASE_URL;
+/**
+ * Read once per session: the zones hardly ever change. The file always
+ * exists, so its absence is a failure — otherwise a whole country would look
+ * empty (SPEC D1).
+ */
+const indexFile = createDataStore<DeptBbox>({
+  url: (name) => `${import.meta.env.BASE_URL}data/${name}`,
+  isValid: isRecord,
+  alwaysExists: true,
+});
 
-let promise: Promise<DeptBbox | null> | null = null;
+/** The zone index: read, or failed — with the last good copy, if any. */
+export const readDeptBbox = (): Promise<DataRead<DeptBbox>> => indexFile.read('dept-bbox.json');
 
 export async function fetchDeptBbox(): Promise<DeptBbox | null> {
-  if (!promise) {
-    promise = (async () => {
-      try {
-        const res = await fetch(`${BASE}data/dept-bbox.json`);
-        if (!res.ok) return null;
-        const ct = res.headers.get('content-type') ?? '';
-        if (!ct.includes('json')) return null;
-        return (await res.json()) as DeptBbox;
-      } catch {
-        return null;
-      }
-    })().then((index) => {
-      // A failed read is not kept: the next call (« Réessayer », SPEC A9) asks again.
-      if (!index) promise = null;
-      return index;
-    });
-  }
-  return promise;
+  return dataOf(await readDeptBbox());
 }
 
 /**

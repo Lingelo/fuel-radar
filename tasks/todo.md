@@ -15,15 +15,15 @@ exceptions, avec les mêmes contrôles de type et de forme que le réseau, et ra
 Test avec le vrai module chargé par Vite, `fetch` et `caches` simulés, module neuf par test.
 
 **Acceptance criteria:**
-- [ ] S1 : 503 → échec, nouvel essai → stations, deux requêtes ; idem 500, 429, 403, JSON illisible, tableau attendu mais objet reçu, réseau coupé
+- [x] S1 : 503 → échec, nouvel essai → stations, deux requêtes ; idem 500, 429, 403, JSON illisible, tableau attendu mais objet reçu, réseau coupé
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
-- [ ] S2 : 404 et 200 HTML → absent, une requête ; 503 en HTML → échec
+- [x] S2 : 404 et 200 HTML → absent, une requête ; 503 en HTML → échec
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
-- [ ] S3, S4 : copie de mémoire, copie du navigateur, copie HTML refusée, `caches` absent ou en erreur, index en 404 = échec ; même règle pour historiques, méta et index
+- [x] S3, S4 : copie de mémoire, copie du navigateur, copie HTML refusée, `caches` absent ou en erreur, index en 404 = échec ; même règle pour historiques, méta et index
   verify: `node --test apps/web/scripts/test/data-reads.test.mjs`
 
 **Verification:**
-- [ ] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
+- [x] `npm --prefix apps/web test && npm --prefix apps/web run lint && (cd apps/web && npx tsc -b)`
 
 **Dependencies:** None
 
