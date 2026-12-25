@@ -11,7 +11,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { countryOfKey } from './config.mjs';
+import { countryOfKey, isOfficialKey } from './config.mjs';
 import { fetchJson } from './http.mjs';
 import { acceptCountChangeHint, acceptedCountChanges, validateCountry } from './validate.mjs';
 
@@ -182,6 +182,42 @@ export async function fetchLiveCountry(cfg, country, { fetchImpl = fetch, log = 
   return { groups, bbox };
 }
 
+/**
+ * What became of the stations filed under an unofficial key (a mistyped
+ * source field, validateCountry): the keys published now, and those gone
+ * since the last publication, whose live file is read to follow each station.
+ * Information only: it never throws, a file that cannot be read gives
+ * `unknown`.
+ * @param {string[]|null} previousKeys keys of the last publication
+ * @returns {Promise<{ present: { key: string, stations: number }[], gone: ({ key: string, unknown: true } | { key: string, stations: number, moved: Record<string, number>, missing: number[] })[] } | null>}
+ *   null when every key is official.
+ */
+export async function followUnofficialKeys(cfg, groups, previousKeys, { fetchImpl = fetch, log = console, sleep, deadlineMs = 60_000 } = {}) {
+  const present = Object.keys(groups).filter((k) => !isOfficialKey(k) && groups[k].length > 0).sort().map((key) => ({ key, stations: groups[key].length }));
+  const goneKeys = (previousKeys ?? []).filter((k) => !isOfficialKey(k) && !groups[k]?.length).sort();
+  if (present.length === 0 && goneKeys.length === 0) return null;
+  const keyOf = new Map(goneKeys.length > 0 ? Object.entries(groups).flatMap(([key, list]) => list.map((s) => [s.id, key])) : []);
+  // One deadline for all of them: a report must not delay the publication.
+  const http = { fetchImpl, log, sleep, attempts: 2, baseDelayMs: 1000, timeoutMs: 15_000, signal: AbortSignal.timeout(deadlineMs) };
+  const gone = await mapLimit(goneKeys, 4, async (key) => {
+    try {
+      const list = await fetchJson(`${cfg.liveBaseUrl}departments/${encodeURIComponent(key)}.json`, http);
+      const moved = {};
+      const missing = [];
+      for (const { id } of list) {
+        const now = keyOf.get(id);
+        if (now) moved[now] = (moved[now] ?? 0) + 1;
+        else missing.push(id);
+      }
+      return { key, stations: list.length, moved, missing };
+    } catch (err) {
+      log.warn(`  departments/${key}.json could not be read back (${err.message}) — what became of its stations is unknown`);
+      return { key, unknown: true };
+    }
+  });
+  return { present, gone };
+}
+
 export function writeStatus(cfg, name, status) {
   mkdirSync(cfg.statusDir, { recursive: true });
   writeJsonAtomic(join(cfg.statusDir, `${name}.json`), { ...status, writtenAt: new Date().toISOString() });
@@ -275,12 +311,13 @@ export async function runCountry(country, produce, { cfg, fetchImpl = fetch, log
       const hint = verdict.acceptable ? ` — ${acceptCountChangeHint(country)}` : '';
       throw new Error(`rejected by publication guards: ${verdict.reasons.join('; ')}${hint}`);
     }
+    const unofficialKeys = await followUnofficialKeys(cfg, groups, previousKeys, { fetchImpl, log, sleep });
     swapCountryFiles(cfg, country, groups);
     // A source that states when its snapshot was taken (daily file) is dated
     // by that instant, never later than now.
     const snapshot = Date.parse(snapshotAt ?? '');
     const lastUpdate = Number.isFinite(snapshot) && snapshot < now.getTime() ? new Date(snapshot).toISOString() : now.toISOString();
-    status = { country, status: 'ok', lastUpdate, stations: verdict.summary.stations, departments: verdict.summary.departments, stats, feed };
+    status = { country, status: 'ok', lastUpdate, stations: verdict.summary.stations, departments: verdict.summary.departments, stats, feed, ...(unofficialKeys && { unofficialKeys }) };
     log.log(`${country}: published ${verdict.summary.stations} stations in ${verdict.summary.departments} departments.`);
   } catch (cause) {
     const err = deadline.aborted ? new Error(`source deadline of ${Math.round(deadlineMs / 1000)} s exceeded (${cause.message})`) : cause;

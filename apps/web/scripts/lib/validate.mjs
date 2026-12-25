@@ -6,6 +6,8 @@
  *  - per country (validateCountry): only aggregate signals reject a publication.
  */
 
+import { isOfficialKey } from './config.mjs';
+
 /** €/L. Covers E85/GPL (~0,7) up to motorway premium fuel, rejects unit slips (1789). */
 export const PRICE_BOUNDS = Object.freeze({ min: 0.2, max: 5 });
 
@@ -91,6 +93,9 @@ export function summarizeGroups(groups) {
  * hole in the feed, not a normal change (the smallest key holds 10 stations,
  * measured 23/12/2026): publishing would DELETE that key's files, i.e. a
  * partial country, even when the station count stays within the ratio.
+ * Only official keys count: a key made from a mistyped field (« PT-outros »)
+ * disappears as soon as the source is corrected, and that must not freeze the
+ * prices of the whole country.
  * @param {{ previousStations?: number|null, previousKeys?: string[]|null, rejectedPrices?: number, acceptCountChange?: boolean }} context
  * @returns {{ ok: boolean, reasons: string[], acceptable: boolean, summary: ReturnType<typeof summarizeGroups> }}
  *   `acceptable`: refused, and `acceptCountChange` would lift EVERY reason.
@@ -112,7 +117,7 @@ export function validateCountry(country, groups, { previousStations = null, prev
     }
   }
   if (!acceptCountChange && Array.isArray(previousKeys)) {
-    const missing = previousKeys.filter((k) => !Array.isArray(groups[k]) || groups[k].length === 0).sort();
+    const missing = previousKeys.filter((k) => isOfficialKey(k) && (!Array.isArray(groups[k]) || groups[k].length === 0)).sort();
     if (missing.length > 0) {
       const more = missing.length > 5 ? ` +${missing.length - 5}` : '';
       reasons.push(`missing departments vs the last publication: ${missing.slice(0, 5).join(', ')}${more}`);

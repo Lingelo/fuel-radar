@@ -7,6 +7,7 @@
  * fixture in tests.
  */
 
+import { FR_OVERSEAS, UNREADABLE_KEY } from './config.mjs';
 import { isPlausiblePrice } from './validate.mjs';
 
 // Fuel ids of the feed → app fuel names.
@@ -110,7 +111,10 @@ function isActive(debut, fin, now) {
   return !Number.isFinite(end) || end > now;
 }
 
-export function getDepartment(cp) {
+/** Postcode → department key. Anything but five digits is unreadable: `7/001` must not become a file name. */
+export function getDepartment(rawCp) {
+  const cp = String(rawCp ?? '').trim();
+  if (!/^\d{5}$/.test(cp)) return UNREADABLE_KEY.FR;
   // DOM-TOM: 97xxx → 971, 972, 973, 974, 976
   if (cp.startsWith('97')) return cp.substring(0, 3);
   // Corse: 20xxx → 2A or 2B
@@ -119,6 +123,19 @@ export function getDepartment(cp) {
     return num < 20200 ? '2A' : '2B';
   }
   return cp.substring(0, 2);
+}
+
+/** The five overseas departments are all south of 20° N, mainland France and Corsica north of 41°. */
+const MAINLAND_MIN_LAT = 40;
+
+/**
+ * Department key of a station. An overseas postcode on a mainland station is
+ * a typing error (79400 → 97400): kept under an official key, it would block
+ * France the day the source corrects it.
+ */
+function departmentOf(station) {
+  const dept = getDepartment(station.cp);
+  return FR_OVERSEAS.includes(dept) && station.lat > MAINLAND_MIN_LAT ? UNREADABLE_KEY.FR : dept;
 }
 
 const RE_PDV = /<pdv\s+id="(\d+)"\s+latitude="([^"]*?)"\s+longitude="([^"]*?)"\s+cp="([^"]*?)"\s+pop="([^"]*?)"/;
@@ -152,7 +169,7 @@ export async function parseFranceLines(lines, { now = new Date() } = {}) {
           id: parseInt(id, 10),
           lat: parseFloat(latRaw) / 100000,
           lng: parseFloat(lngRaw) / 100000,
-          cp: cp.padStart(5, '0'),
+          cp: cp.trim().padStart(5, '0'),
           addr: '',
           city: '',
           // pop="A" (autoroute) vs "R" (route) is the official road classification.
@@ -223,7 +240,7 @@ export async function parseFranceLines(lines, { now = new Date() } = {}) {
 export function groupByDepartment(stations, brandMap = new Map()) {
   const groups = {};
   for (const station of stations.values()) {
-    const dept = getDepartment(station.cp);
+    const dept = departmentOf(station);
     const entry = {
       id: station.id,
       lat: station.lat,

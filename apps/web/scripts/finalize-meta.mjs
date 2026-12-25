@@ -20,7 +20,7 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COUNTRIES, pipelineConfig } from './lib/config.mjs';
-import { buildMeta, checkPublication, runBlockers, sourceReport, workbookSummary } from './lib/meta.mjs';
+import { buildMeta, checkPublication, runBlockers, sourceReport, unofficialKeysReport, workbookSummary } from './lib/meta.mjs';
 import { annotate, fetchPreviousMeta, readStatuses, writeJsonAtomic } from './lib/publish.mjs';
 
 const cfg = pipelineConfig();
@@ -45,6 +45,9 @@ async function finalize() {
   summary(['### Données publiées', '', '| Pays | Statut | Stations | Dernière mise à jour | Source des prix | Détail |', '|---|---|---|---|---|---|', ...rows, '', `\`lastUpdate\` affiché : ${meta.lastUpdate}`]);
   const workbook = workbookSummary(statuses);
   if (workbook.length > 0) summary(['', ...workbook]);
+  const unofficial = unofficialKeysReport(statuses);
+  if (unofficial.summary.length > 0) summary(['', ...unofficial.summary]);
+  for (const n of unofficial.notices) annotate('notice', n);
 
   const check = checkPublication(cfg);
   const errors = [...runBlockers(statuses, { liveConfigured: Boolean(cfg.liveBaseUrl) }), ...check.errors];

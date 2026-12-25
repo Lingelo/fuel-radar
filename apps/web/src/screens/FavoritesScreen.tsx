@@ -1,67 +1,39 @@
-import { useEffect, useState } from 'react';
 import { useFavorites } from '../state/FavoritesContext';
 import { useFilters } from '../state/FiltersContext';
 import { useViewNav } from '../state/ViewContext';
-import { fetchDepartment } from '../lib/data';
-import { deptsAround } from '../lib/deptIndex';
 import { haversineKm } from '../lib/distance';
+import { favoritesNotice, findFavorites } from '../lib/loadNotices';
+import { retryMeta } from '../hooks/useMeta';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useI18n } from '../i18n';
+import { LoadNotice } from '../components/LoadNotice';
 import { StationCard } from '../components/StationCard';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Icon } from '../components/Icon';
-import type { Station } from '../types';
 
 /**
- * Favorites are stored as raw station IDs in localStorage. To resolve them
- * we first try the cache populated by useNearbyStations, then fall back to
- * loading any nearby department on demand. Stations not in any loaded dept
- * are silently skipped.
+ * Favorites are stored as raw station IDs in localStorage. They are looked up
+ * in the files useNearbyStations has read around the position (whole
+ * departments, not only the radius). A favorite missing because of a failed
+ * read is announced (favoritesNotice); one that is simply in no nearby
+ * department is not.
  */
 export function FavoritesScreen() {
   const fav = useFavorites();
   const { t } = useI18n();
   const f = useFilters();
   const nav = useViewNav();
-  const { stations: nearby } = useNearbyStations();
-  const [resolved, setResolved] = useState<Station[]>([]);
+  const { lastRead, loading, retry } = useNearbyStations();
+  const found = findFavorites(lastRead?.stations ?? [], fav.favorites);
 
-  useEffect(() => {
-    const ids = [...fav.favorites];
-    if (ids.length === 0) {
-      setResolved([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const fromNearby = new Map<number, Station>();
-      for (const s of nearby) {
-        if (fav.favorites.has(s.id)) fromNearby.set(s.id, s);
-      }
-      const missing = ids.filter((id) => !fromNearby.has(id));
-      if (missing.length > 0 && f.userLocation) {
-        // Best-effort lookup: scan the departments around the user
-        // (bbox index covers France + Spain + Portugal).
-        const tryDepts = new Set<string>(
-          (await deptsAround(f.userLocation.lat, f.userLocation.lng, Math.max(f.radiusKm, 15))) ??
-            [],
-        );
-        for (const dept of tryDepts) {
-          const list = await fetchDepartment(dept);
-          for (const s of list) {
-            if (fav.favorites.has(s.id)) fromNearby.set(s.id, s);
-          }
-        }
-      }
-      if (cancelled) return;
-      setResolved([...fromNearby.values()]);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [fav.favorites, nearby, f.userLocation, f.radiusKm]);
+  const notice = favoritesNotice({
+    total: fav.favorites.size,
+    resolved: found.length,
+    failed: lastRead?.failed ?? false,
+    stale: lastRead?.stale ?? false,
+  });
 
-  const enriched = resolved
+  const enriched = found
     .map((s) => ({
       station: s,
       distance: f.userLocation
@@ -91,7 +63,20 @@ export function FavoritesScreen() {
           </div>
         )}
 
-        {fav.favorites.size > 0 && enriched.length === 0 && (
+        {notice && (
+          <LoadNotice
+            kind={notice}
+            text={t(notice === 'error' ? 'map.viewportError' : 'load.stale')}
+            retryLabel={t('common.retry')}
+            onRetry={() => {
+              retry();
+              void retryMeta();
+            }}
+            busy={loading}
+          />
+        )}
+
+        {fav.favorites.size > 0 && enriched.length === 0 && notice !== 'error' && (
           <div className="bg-surface-container border border-outline-variant rounded-xl p-lg text-center">
             <p className="text-body-sm text-on-surface-variant">
               {t('fav.loadingOutside')}

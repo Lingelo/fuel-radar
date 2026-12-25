@@ -9,7 +9,8 @@ import { useViewNav } from '../state/ViewContext';
 import { useFavorites } from '../state/FavoritesContext';
 import { useNearbyStations } from '../hooks/useNearbyStations';
 import { useViewportStations } from '../hooks/useViewportStations';
-import { mapStatus, viewportPins, type Bounds } from '../lib/viewportStations';
+import { retryMeta } from '../hooks/useMeta';
+import { chargerStatus, emptyListReason, fitStep, mapStatus, viewportPins, type Bounds } from '../lib/viewportStations';
 import { useI18n } from '../i18n';
 import { haversineKm, formatDistance } from '../lib/distance';
 import { darkTiles } from '../lib/tiles';
@@ -27,6 +28,7 @@ import { FilterSheet } from '../components/FilterSheet';
 import { StationPopover } from '../components/StationPopover';
 import { StationListItem } from '../components/StationListItem';
 import { InstallButton } from '../components/InstallButton';
+import { LoadNotice } from '../components/LoadNotice';
 import { StaleDataBanner } from '../components/StaleDataBanner';
 import { Icon } from '../components/Icon';
 import { useEv } from '../state/EvContext';
@@ -110,9 +112,39 @@ function MapRecenter({
   return null;
 }
 
+/** Keys with which Leaflet moves or zooms the focused map. */
+const MAP_KEYS = /^(Arrow|[+=-]$)/;
+
+/**
+ * Calls back when the USER moves the map. Leaflet's movestart/zoomstart also
+ * fire for our own flyTo, so the gestures themselves are listened to.
+ */
+function onUserMove(map: L.Map, callback: () => void): () => void {
+  const el = map.getContainer();
+  const onTouch = (e: TouchEvent) => {
+    if (e.touches.length > 1) callback(); // pinch; one finger = dragstart
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (MAP_KEYS.test(e.key)) callback();
+  };
+  map.on('dragstart', callback);
+  el.addEventListener('wheel', callback, { passive: true });
+  el.addEventListener('dblclick', callback);
+  el.addEventListener('touchstart', onTouch, { passive: true });
+  el.addEventListener('keydown', onKey);
+  return () => {
+    map.off('dragstart', callback);
+    el.removeEventListener('wheel', callback);
+    el.removeEventListener('dblclick', callback);
+    el.removeEventListener('touchstart', onTouch);
+    el.removeEventListener('keydown', onKey);
+  };
+}
+
 /**
  * Frames a new position and its nearest stations once their data is ready
  * (SPEC R2), once per `fitKey`: afterwards the user keeps control of the map.
+ * After a total failure it waits for « Réessayer » (fitStep).
  * The paddings keep the stations clear of the mobile overlays (search + chips
  * on top, list pill + nav bar at the bottom).
  */
@@ -121,18 +153,39 @@ function FitToNearest({
   origin,
   points,
   ready,
+  failed,
 }: {
   fitKey: string | null;
   origin: { lat: number; lng: number } | null;
   points: readonly { lat: number; lng: number }[];
   ready: boolean;
+  /** The load ended with something missing. */
+  failed: boolean;
 }) {
   const map = useMap();
   // Every key already framed: going back to a mode never re-frames.
   const done = useRef<Set<string>>(new Set());
+  /** Key waiting for a retry after a total failure, and whether the user has moved the map since. */
+  const held = useRef<{ key: string; moved: boolean } | null>(null);
+  useEffect(
+    () =>
+      onUserMove(map, () => {
+        if (held.current) held.current.moved = true;
+      }),
+    [map],
+  );
   useEffect(() => {
-    if (!fitKey || !origin || !ready || done.current.has(fitKey)) return;
+    if (!fitKey || !origin || done.current.has(fitKey)) return;
+    if (held.current?.key !== fitKey) held.current = null; // another position, or « locate me » again
+    const step = fitStep({ ready, failed, points: points.length, movedSinceFailure: held.current?.moved ?? false });
+    if (step === 'wait') return;
+    if (step === 'hold') {
+      held.current ??= { key: fitKey, moved: false };
+      return;
+    }
+    held.current = null;
     done.current.add(fitKey);
+    if (step === 'drop') return;
     const box = nearestFitBox(origin, points);
     if (!box) return; // nothing around: MapRecenter's view stays
     const mobile = map.getSize().x < 768;
@@ -147,7 +200,7 @@ function FitToNearest({
         maxZoom: 15,
       },
     );
-  }, [fitKey, origin, points, ready, map]);
+  }, [fitKey, origin, points, ready, failed, map]);
   return null;
 }
 
@@ -473,7 +526,7 @@ export function MapScreen() {
   const { t } = useI18n();
   const nav = useViewNav();
   const fav = useFavorites();
-  const { stations, loading, loadedFor } = useNearbyStations();
+  const { stations, loading, loadedFor, outcome: radiusOutcome, retry: retryRadius } = useNearbyStations();
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [popupId, setPopupId] = useState<number | null>(null);
@@ -682,6 +735,7 @@ export function MapScreen() {
   const fitReady = view.evPins ? !evData.loading : !loading && loadedFor === f.userLocation;
   const listCount = view.evPins ? evInView.length : visible.length;
   const listLoading = view.evPins ? evData.loading : loading;
+  const listFailed = (view.evPins ? evData.outcome : radiusOutcome) === 'failed';
 
   // When the user-driven inputs change, reset both scroll containers to the
   // start so the first station of the list is the first card the user sees.
@@ -810,8 +864,35 @@ export function MapScreen() {
     loading: listLoading && hasLocation,
     hasLocation,
     noStationsForFuel: view.fuelPins && !loading && stations.length > 0 && priced.length === 0 && hasLocation,
+    viewportStale: viewport.stale,
+    radius: radiusOutcome,
+    fuelMode: view.fuelPins,
   });
-  const viewportFailed = view.fuelPins && viewport.status === 'error';
+  const evStatus = view.evPins && hasLocation && !activeRoute
+    ? chargerStatus({ loading: evData.loading, outcome: evData.outcome, visible: evVisible.length })
+    : null;
+  // The radius and the view share the chip, so its button loads both again
+  // (and meta.json, which has no message of its own: SPEC D4).
+  const retryStations = () => {
+    retryRadius();
+    viewport.retry();
+    void retryMeta();
+  };
+  const emptyReason = emptyListReason({ hasLocation, loading: listLoading, failed: listFailed });
+  /** `hint` adds what to do next (desktop list only: the phone's peek has no room). */
+  const emptyListText = (hint: boolean): string => {
+    switch (emptyReason) {
+      case 'welcome':
+        return t('map.welcome');
+      case 'loading':
+        return t(view.evPins ? 'ev.loading' : 'map.loadingStations');
+      case 'failed':
+        return t(view.evPins ? 'ev.unavailable' : 'map.viewportError');
+      case 'none':
+        if (view.evPins) return t(hint ? 'map.noVisibleChargersHint' : 'map.noVisibleChargers', { km: f.radiusKm });
+        return t(hint ? 'map.noVisibleHint' : 'map.noVisible', { km: f.radiusKm });
+    }
+  };
   // Default view: rough center of metropolitan France, zoomed out to a country-level view.
   const center: [number, number] = hasLocation
     ? [f.userLocation!.lat, f.userLocation!.lng]
@@ -977,26 +1058,8 @@ export function MapScreen() {
           ref={sidePanelRef}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 flex flex-col gap-2"
         >
-          {!hasLocation && (
-            <p className="text-center text-body-sm text-on-surface-variant py-lg px-2">
-              {t('map.welcome')}
-            </p>
-          )}
-          {hasLocation && listLoading && listCount === 0 && (
-            <p className="text-center text-body-sm text-on-surface-variant py-lg">
-              {t(view.evPins ? 'ev.loading' : 'map.loadingStations')}
-            </p>
-          )}
-          {hasLocation && !listLoading && listCount === 0 && (
-            <p className="text-center text-body-sm text-on-surface-variant py-lg px-2">
-              {view.evPins
-                ? evData.failed
-                  ? t('ev.unavailable')
-                  : t('map.noVisibleChargersHint', { km: f.radiusKm })
-                : viewportFailed
-                  ? t('map.viewportError') // a failure never reads « no station » (A10)
-                  : t('map.noVisibleHint', { km: f.radiusKm })}
-            </p>
+          {listCount === 0 && (
+            <p className="text-center text-body-sm text-on-surface-variant py-lg px-2">{emptyListText(true)}</p>
           )}
           {view.evPins ? evInView.slice(0, 50).map(renderEvItem) : visible.slice(0, 50).map(renderListItem)}
         </div>
@@ -1064,7 +1127,7 @@ export function MapScreen() {
               />
             </>
           )}
-          <FitToNearest fitKey={fitKey} origin={f.userLocation} points={fitPoints} ready={fitReady} />
+          <FitToNearest fitKey={fitKey} origin={f.userLocation} points={fitPoints} ready={fitReady} failed={listFailed} />
           <PanToStation station={panTarget} />
           <ViewportWatcher onChange={setViewBounds} />
           <RouteLayer route={activeRoute} />
@@ -1178,21 +1241,10 @@ export function MapScreen() {
           className="absolute top-32 md:top-6 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] max-w-[90%] w-max flex justify-center"
         >
           {status === 'viewportError' && (
-            <div
-              role="alert"
-              data-map-status="viewportError"
-              className="bg-error-container text-on-error-container border border-error pl-4 pr-1.5 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-body-sm flex items-center gap-2"
-            >
-              <Icon name="cloud_off" size={16} className="shrink-0" />
-              <span>{t('map.viewportError')}</span>
-              <button
-                type="button"
-                onClick={viewport.retry}
-                className="shrink-0 bg-surface-container text-on-surface border border-outline-variant px-3 py-1 rounded-full text-[12px] font-semibold active:scale-95 transition-transform"
-              >
-                {t('common.retry')}
-              </button>
-            </div>
+            <LoadNotice kind="error" mapStatus={status} text={t('map.viewportError')} retryLabel={t('common.retry')} onRetry={retryStations} />
+          )}
+          {status === 'stalePrices' && (
+            <LoadNotice kind="stale" mapStatus={status} text={t('load.stale')} retryLabel={t('common.retry')} onRetry={retryStations} />
           )}
           {status === 'loading' && (
             <div
@@ -1356,15 +1408,7 @@ export function MapScreen() {
             ].join(' ')}
           >
             {listCount === 0 && (
-              <p className="text-center text-body-sm text-on-surface-variant py-lg w-full">
-                {view.evPins
-                  ? listLoading
-                    ? t('ev.loading')
-                    : t('map.noVisibleChargers', { km: f.radiusKm })
-                  : viewportFailed
-                    ? t('map.viewportError')
-                    : t('map.noVisible', { km: f.radiusKm })}
-              </p>
+              <p className="text-center text-body-sm text-on-surface-variant py-lg w-full">{emptyListText(false)}</p>
             )}
             {view.evPins &&
               evInView.slice(0, sheetExpanded ? 50 : 20).map((e) =>
@@ -1426,14 +1470,23 @@ export function MapScreen() {
           </div>
         )}
 
-        {/* Charging layer status: nothing in the radius, or data unavailable */}
-        {view.evPins && hasLocation && !evData.loading && evVisible.length === 0 && !activeRoute && (
+        {/* Charging layer status: data unavailable or from a copy, or nothing in the radius */}
+        {(evStatus === 'failed' || evStatus === 'stale') && (
+          <LoadNotice
+            kind={evStatus === 'failed' ? 'error' : 'stale'}
+            text={t(evStatus === 'failed' ? 'ev.unavailable' : 'ev.stale')}
+            retryLabel={t('common.retry')}
+            onRetry={evData.retry}
+            className="absolute top-[10.5rem] md:top-16 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] w-max max-w-[90%]"
+          />
+        )}
+        {evStatus === 'none' && (
           <div
             role="status"
             className="absolute top-[10.5rem] md:top-16 max-md:mt-[var(--stale-h)] left-1/2 -translate-x-1/2 z-[400] bg-surface-container text-on-surface px-3 py-1.5 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[12px] border border-[#14b8a6]/60 max-w-[90%] text-center flex items-center gap-1.5"
           >
             <Icon name="bolt" size={14} filled className="text-[#2dd4bf] shrink-0" />
-            {evData.failed ? t('ev.unavailable') : t('ev.noneWith', { filters: evFilterSummary })}
+            {t('ev.noneWith', { filters: evFilterSummary })}
           </div>
         )}
 

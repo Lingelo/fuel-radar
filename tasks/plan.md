@@ -1,77 +1,85 @@
-# Plan : la source de secours espagnole n'est plus refusée à tort
+# Plan : une panne n'est plus une zone vide, un faux département ne bloque plus un pays
 
 Source spec : [`SPEC.md`](../SPEC.md) (portes SPEC et PLAN validées d'avance, 24/12/2026).
-Plan précédent archivé (lot #57, fusionné ; la case S10 y est restée décochée) :
-[`docs/plans/2026-12-23-013-heure-exacte-releves-plan.md`](../docs/plans/2026-12-23-013-heure-exacte-releves-plan.md).
+Plan précédent archivé (lot #58, fusionné ; la case S11 de sa vérification finale y est restée décochée) :
+[`docs/plans/2026-12-24-014-secours-espagnol-refuse-a-tort-plan.md`](../docs/plans/2026-12-24-014-secours-espagnol-refuse-a-tort-plan.md).
 
 ## Vue d'ensemble
 
-Le contrôle du classeur change d'ensemble : il mesure la part des stations **publiées** retrouvées, plus
-la part des lignes inconnues. Autour de lui : garder les absentes avec leur vraie date, dire quoi lancer
-quand une validation manuelle est nécessaire, écrire les nombres dans le résumé.
+Deux volets indépendants : l'application lit mieux les réponses de l'hébergeur (T1 à T6), le robot ne rend
+obligatoires que les vrais départements (T7 à T9).
 
 ```
-classeur ──> matchStationIds ──> buildSpainGroups ──> contrôles sur le neuf ──> + absentes gardées ──> runCountry
-   ▲           (T1 : A3)                               plancher, âge,            (T3 : A4)              ratio, provinces
-   │                                                   couverture (T1, T4)                              (T5 : commande)
-référence = site en ligne <───────────────── publication suivante <───────────────────────────────────────┘
-                                                         │
-                                                         ├─> generate-history-countries (T2)
-                                                         └─> résumé du job (T6)
+Application
+  réponse HTTP ──> readDataFile (T1) ──> data.ts, deptIndex.ts (T1)
+                        │                     ├──> rayon + vue ──> puce, liste (T2, T3)
+                        │                     ├──> fiche + historique (T4)
+                        │                     └──> favoris, tendances, méta (T5)
+                        └──> ev.ts ──> bornes (T6)
+
+Robot
+  champ brut ──> clé sûre (T8) ──> validateCountry : clés officielles seules obligatoires (T7)
+                                        └──> publication ──> clés non officielles : statut ──> résumé (T9)
 ```
 
 ## Décisions d'architecture
 
-- **La couverture se compte par position seulement.** L'adresse rattrape 96 % d'une référence décalée : elle
-  donne un identifiant, pas une preuve.
-- **Les contrôles passent avant l'ajout des absentes.** Dans l'ordre inverse, les anciennes stations
-  masqueraient un classeur partiel et une province perdue.
-- **Les absentes restent dans la référence suivante**, donc au dénominateur : une perte lente et cumulée
-  finit par être vue. C'est pourquoi `accept_count_change` doit les retirer.
-- **`keepMissingStations` est pure et vit dans `geoportal-xls.mjs`** : elle ne concerne que cette source.
-  `runCountry`, commun aux trois pays, ne change que son message.
-- **T2 passe avant T3** : dès qu'une station gardée porte un `d` ISO, l'historique national perdrait ses
-  points du jour.
+- **Le module de lecture ne connaît que HTTP.** `dataFile.ts` dit « trouvé », « inexistant », ou lève. Le cache
+  et la dernière bonne copie restent dans `data.ts`.
+- **La copie du navigateur entre dans le cache mémoire avec une génération impossible (`-1`).** Elle est donc
+  visible par la fiche (`loadedDepartments`), mais toujours relue sur le réseau.
+- **T1 ajoute les lectures avec statut à côté des anciennes** (`readX` à côté de `fetchX`, comme
+  `readDepartment` et `fetchDepartment` aujourd'hui). T2, T4 et T5 retirent celles qu'elles remplacent : le
+  projet compile à chaque étape.
+- **`stale` s'ajoute à `failed`, sans le remplacer.** Les tests actuels de `loadFiles` restent valables.
+- **Listes officielles dans `config.mjs`**, module sans dépendance interne. Importer `ES_PROVINCE_CODES` dans
+  `validate.mjs` créerait un cycle (`geoportal-xls` → `iberia` → `validate`). Un test garantit l'égalité.
+- **Le filtre porte sur les clés précédentes seulement.** Le jeu neuf n'est ni trié ni amputé.
 
 ## Ordre des tâches
 
 | Tâche | Contenu | Dépend de |
 |---|---|---|
-| T1 | Couverture par position, contradiction, seuil de 99 % | — |
-| T2 | L'historique national lit un `d` ISO | — |
-| | *Point de contrôle : le classeur du 23/12 serait accepté* | T1, T2 |
-| T3 | Absentes gardées sept jours avec leur vraie date | T1, T2 |
-| T4 | `accept_count_change=ES` accepte une vraie baisse | T3 |
-| | *Point de contrôle : données* | T3, T4 |
-| T5 | Le refus donne la commande à lancer | T4 |
-| T6 | Les nombres dans le résumé du job | T3 |
-| T7 | Documentation et mesure réelle | T4, T5, T6 |
-| T8 | Vérification finale | toutes |
+| T1 | Lecture : absent, échec, dernière bonne copie | — |
+| T2 | Rayon et vue : états « échec » et « derniers prix connus » | T1 |
+| T3 | Carte et liste : puce, « Réessayer », cadrage | T2 |
+| | *Point de contrôle : la carte ne ment plus* | T1 à T3 |
+| T4 | Fiche station et historique | T1, T3 |
+| T5 | Favoris, tendances, méta | T3 |
+| T6 | Bornes | T1, T3 |
+| | *Point de contrôle : application* | T4 à T6 |
+| T7 | Seules les clés officielles sont obligatoires | — |
+| T8 | Clés sûres pour les champs abîmés | T7 |
+| T9 | Devenir des stations, dans le résumé du job | T7, T8 |
+| | *Point de contrôle : robot* | T7 à T9 |
+| T10 | Parcours de bout en bout et documentation | toutes |
+| T11 | Vérification finale | toutes |
 
-T1 vient d'abord : c'est le correctif, et le point le plus risqué. T1 et T2 sont indépendantes. T5 et T6
-aussi, une fois T4 faite. Le reste est séquentiel (`spain-sources.mjs` est commun à T1, T3 et T4).
+T1 vient d'abord : tout le volet application en dépend. Le volet robot (T7 à T9) peut se faire en parallèle ;
+les deux volets n'ont aucun fichier en commun.
 
-Entre T1 et T3, une station absente est retirée, comme aujourd'hui : aucun état intermédiaire ne publie une
-fausse date.
+Entre T1 et T3, un échec du rayon reste invisible dans la liste, comme aujourd'hui. Aucun état intermédiaire
+n'est pire que l'actuel.
 
 ## Risques
 
 | Risque | Impact | Parade |
 |---|---|---|
-| Ancien prix affiché avec la date du jour | Fort | Instant ISO obligatoire, sinon retirée ; test de deux runs le même jour, lu par `priceAge` (T3) |
-| Référence décalée acceptée grâce aux adresses | Fort | Couverture par position ; test avec adresses uniques et intactes (T1) |
-| Province perdue masquée par les stations gardées | Fort | Rien n'est gardé dans une province sans station fraîche ; test à travers `runCountry` (T3) |
-| Points d'historique perdus sans message | Moyen | T2 avant T3, test sur le script réel |
-| Seuil de 99 % trop strict, Espagne de nouveau figée | Moyen | Marge de 6 mesurée ; sortie par `accept_count_change` (T4), écrite dans le message (T5) |
-| Message découpé par le résumé (séparateur « ; ») | Faible | Test de `splitSourceReasons` sur le vrai message (T5) |
-| Geoportal injoignable depuis GitHub | Moyen | Hors de notre contrôle : « répond par moments ». Le run suivant réessaie |
+| Une vraie absence devient une erreur (ES et PT n'ont pas d'historique par station) | Fort | 404 = absent, testé pour stations et historiques (T1, T4) |
+| Anciens prix pris pour des prix du jour | Fort | Puce « derniers prix connus » ; chaque prix garde sa date ; copie jamais marquée fraîche (T1, T3) |
+| Rafale de requêtes vers un hébergeur en panne | Moyen | Avec copies, un déplacement dans les mêmes fichiers ne relance rien (T2) |
+| Cadrage perdu après « Réessayer », ou carte qui saute en arrière | Moyen | Règle de D5 dans une fonction pure testée (T3), vérifiée en bout en bout (T10) |
+| Un vrai département disparu passe inaperçu | Fort | Tests de refus pour les trois pays, parasite et vrai disparus ensemble (T7) |
+| Faute de frappe vers une clé d'outre-mer | Moyen | Règle de latitude (T8) ; sortie manuelle par `accept_count_change=FR` |
+| `MapScreen.tsx` (1 457 lignes) touché par T3 et T6 | Faible | Tâches séquentielles, logique dans les modules purs |
+| Chromium impossible à installer ici | Moyen | Logique testée par `node --test` ; la CI lance le bout en bout ; case laissée décochée |
 
 ## Preuve en conditions réelles
 
-La sonde de T7 télécharge le vrai classeur et le compare au site en ligne, sans rien écrire. La preuve
-finale est le premier run GitHub après la fusion : résumé avec la section du classeur, et
-`countries.ES.status` à `ok` dans `meta.json`. Elle ne peut pas être obtenue avant la fusion.
+Une vraie erreur 503 de l'hébergeur ne se provoque pas : la preuve est le parcours dans Chromium avec une
+réponse 503 simulée (T10). Côté robot, le premier run après la fusion doit publier les trois pays, sans
+section « clés non officielles » (aucune en ligne le 24/12/2026).
 
 ## Questions ouvertes
 
-Voir la spec : durée de sept jours ; récupération des 1 371 stations officielles (lot séparé).
+Voir la spec : ajout des bornes (D6), règle de latitude (D11).

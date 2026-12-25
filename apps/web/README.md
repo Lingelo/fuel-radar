@@ -21,6 +21,18 @@ Pipeline automatique lancé environ toutes les 2 h via GitHub Actions (planifica
 - `npm run history:daily` met à jour incrémentalement l'historique avec les prix du jour.
 - `node scripts/finalize-meta.mjs` écrit `meta.json` (`lastUpdate` = pays le moins récent, détail dans `countries`) et vérifie la cohérence de la publication avant le build.
 
+### Lecture des fichiers par l'app
+
+Une seule règle pour tous les fichiers de `data/` (`src/lib/dataFile.ts`) :
+
+| Réponse | Lecture | Ce que voit l'utilisateur |
+|---|---|---|
+| 200, JSON de la forme attendue | lu, gardé jusqu'au prochain rafraîchissement | les stations |
+| 404, ou 200 avec la page HTML de repli | absent | zone sans station |
+| tout le reste (5xx, 429, 403, réseau coupé, JSON illisible) | échec, jamais gardé en mémoire | la dernière bonne copie avec « Mise à jour impossible : derniers prix connus. », sinon « Impossible de charger les stations de cette zone. » |
+
+« Réessayer » redemande seulement ce qui a échoué ou vient d'une copie. La copie est celle de la mémoire, sinon celle du cache du navigateur ; ses prix gardent leur date. `dept-bbox.json` et `ev/meta.json` existent toujours : leur 404 est un échec.
+
 ### Bornes de recharge rapide (≥ 50 kW)
 
 Couche séparée, produite par son **propre workflow** ([`update-ev.yml`](../../.github/workflows/update-ev.yml)), jamais par les workflows carburants :
@@ -54,7 +66,7 @@ La couche est désactivée par défaut et chargée à la demande (chunks `EvLaye
 
 ### Fiabilité
 
-Chaque pays est validé puis publié seul (`scripts/lib/publish.mjs`) : plancher et fourchette ±20 % du nombre de stations par rapport à la publication précédente, aucun département ou province publié perdu, prix plausibles, pas de doublon d'id. Un pays dont la source est en panne ou rejetée garde **ses derniers fichiers publiés** (récupérés sur le site en ligne) ; les autres pays sont mis à jour. `finalize-meta.mjs --check-sources` le signale en avertissement, et le run ne finit en rouge que si ses données publiées dépassent 48 h. Un refus que `accept_count_change` lèverait donne la commande à lancer. En Espagne, une station absente du classeur de secours garde son ancien prix, avec l'heure réelle de son relevé (`d` en instant ISO au lieu du jour), sept jours au plus (détail : section « Quand une source est en panne » du [README racine](../../README.md)). Les marques OSM sont optionnelles : en cas d'échec, `brands-cache.json` est réutilisé.
+Chaque pays est validé puis publié seul (`scripts/lib/publish.mjs`) : plancher et fourchette ±20 % du nombre de stations par rapport à la publication précédente, aucun département, province ou district officiel publié perdu, prix plausibles, pas de doublon d'id. Un pays dont la source est en panne ou rejetée garde **ses derniers fichiers publiés** (récupérés sur le site en ligne) ; les autres pays sont mis à jour. `finalize-meta.mjs --check-sources` le signale en avertissement, et le run ne finit en rouge que si ses données publiées dépassent 48 h. Un refus que `accept_count_change` lèverait donne la commande à lancer. En Espagne, une station absente du classeur de secours garde son ancien prix, avec l'heure réelle de son relevé (`d` en instant ISO au lieu du jour), sept jours au plus (détail : section « Quand une source est en panne » du [README racine](../../README.md)). Les marques OSM sont optionnelles : en cas d'échec, `brands-cache.json` est réutilisé.
 
 Variables utiles en local (pour ne pas écraser les fichiers suivis par git) : `FUEL_DATA_DIR`, `FUEL_PIPELINE_DIR`, `FUEL_BRANDS_CACHE`, `FUEL_LIVE_BASE_URL` (vide = pas de repli en ligne).
 

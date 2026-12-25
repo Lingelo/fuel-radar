@@ -9,6 +9,7 @@
  * French gouv.fr ids (8 digits max) — favorites and deeplinks keep working.
  */
 
+import { UNREADABLE_KEY } from './config.mjs';
 import { isPlausiblePrice } from './validate.mjs';
 
 // Same MITECO REST service on two hosts (see lib/spain-sources.mjs for the
@@ -206,8 +207,9 @@ export function buildSpainGroups(payload, { now = new Date() } = {}) {
     const rawId = parseInt(row['IDEESS'], 10);
     if (!Number.isFinite(rawId)) { stats.badId++; continue; }
 
-    const province = String(row['IDProvincia'] ?? '').padStart(2, '0');
-    const dept = `ES-${province}`;
+    // The code names a file: anything but one or two digits (« 1/2 ») is unreadable.
+    const province = String(row['IDProvincia'] ?? '').trim();
+    const dept = /^\d{1,2}$/.test(province) ? `ES-${province.padStart(2, '0')}` : UNREADABLE_KEY.ES;
     const entry = {
       id: ES_ID_OFFSET + rawId,
       lat,
@@ -401,7 +403,7 @@ export function buildPortugalGroups(perFuel, { now = new Date() } = {}) {
           city: row.Localidade?.trim() || row.Municipio?.trim() || '',
           cp: row.CodPostal?.trim() ?? '',
           fuels: {},
-          district: row.Distrito?.trim() || 'outros',
+          district: row.Distrito ?? '',
         };
         const brand = normalizeBrand(row.Marca);
         if (brand) station.brand = brand;
@@ -422,7 +424,8 @@ export function buildPortugalGroups(perFuel, { now = new Date() } = {}) {
   const groups = {};
   for (const station of stations.values()) {
     const { district, ...entry } = station;
-    (groups[`PT-${slugify(district)}`] ??= []).push(entry);
+    const slug = slugify(String(district)); // empty for « ??? » as for « »
+    (groups[slug ? `PT-${slug}` : UNREADABLE_KEY.PT] ??= []).push(entry);
   }
   return { groups, stats };
 }

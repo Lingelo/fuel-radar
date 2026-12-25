@@ -237,6 +237,15 @@ test('vue : relevé daté d’après aujourd’hui (horloge) → l’axe s’ét
   assert.equal(v.axisEnd, '24 déc.');
 });
 
+test('vue : historique en échec → « indisponible pour le moment », jamais « un seul relevé » (4 langues)', () => {
+  const currentOnly = readingSeries([], { p: 1.459, d: '2026-12-15' });
+  for (const lang of ['fr', 'es', 'pt', 'en']) {
+    const v = historyChartView(currentOnly, NOW, LOCALE_TAGS[lang], MESSAGES[lang], { historyFailed: true });
+    assert.deepEqual(v, { kind: 'empty', reason: 'unavailable', message: MESSAGES[lang]['load.historyError'] }, lang);
+  }
+  assert.equal(fr['load.historyError'], 'Historique indisponible pour le moment.');
+});
+
 // ─── variationView (A4) ─────────────────────────────────
 
 test('libellé de variation : « −0,045 € du 3 déc. au 12 déc. », en baisse', () => {

@@ -155,6 +155,6 @@ export function stationMarkers(page: Page) {
 }
 
 /** The status chip of the map (SPEC A10). */
-export function mapStatusChip(page: Page, kind: 'viewportError' | 'loading' | 'welcome' | 'tooWide' | 'noStationsFuel') {
+export function mapStatusChip(page: Page, kind: 'viewportError' | 'stalePrices' | 'loading' | 'welcome' | 'tooWide' | 'noStationsFuel') {
   return page.locator(`[data-map-status="${kind}"]`);
 }

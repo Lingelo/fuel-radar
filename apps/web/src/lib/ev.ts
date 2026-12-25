@@ -1,57 +1,29 @@
+import { createDataStore, dataOf, isList, isRecord, type DataRead } from './dataFile';
 import { boundingBox } from './department';
 import { findOverlappingDepts } from './deptIndex';
 import { evNetworkOfStation } from './evNetworks';
 import { isFreeNow } from './evFreeNow';
+import type { LoadOutcome } from './viewportStations';
 import type { CountryCode, EvConnector, EvMeta, EvMinKw, EvNetwork, EvSource, EvStation } from '../types';
 
-const BASE = import.meta.env.BASE_URL;
-const NO_CACHE: RequestInit = { cache: 'no-cache' };
-
 /*
- * Same caching policy as lib/data.ts: a generation counter instead of a
- * clear, and the last good copy is served when the network fails. Nothing
- * here runs until the user turns the charging layer on.
+ * Same reading rule and copies as the station files (lib/dataFile.ts).
+ * Nothing here runs until the user turns the charging layer on.
  */
-let gen = 0;
-let metaPromise: Promise<EvMeta | null> | null = null;
-let lastMeta: EvMeta | null = null;
-const tileCache = new Map<string, { gen: number; data: EvStation[] }>();
+const url = (key: string) => `${import.meta.env.BASE_URL}data/ev/${key}.json`;
+const init: RequestInit = { cache: 'no-cache' };
+/** It lists the tiles: without it nothing is known, so its absence is a failure too. */
+const metaFile = createDataStore<EvMeta>({
+  url,
+  isValid: (body) => isRecord(body) && isRecord((body as Partial<EvMeta>).countries),
+  init,
+  alwaysExists: true,
+});
+const tiles = createDataStore<EvStation[]>({ url, isValid: isList, init });
 
 export function invalidateEv(): void {
-  gen += 1;
-  metaPromise = null;
-}
-
-async function fetchJson<T>(path: string): Promise<T | null> {
-  const res = await fetch(`${BASE}data/ev/${path}`, NO_CACHE);
-  if (!res.ok) return null;
-  if (!(res.headers.get('content-type') ?? '').includes('json')) return null;
-  return (await res.json()) as T;
-}
-
-export function fetchEvMeta(): Promise<EvMeta | null> {
-  if (!metaPromise) {
-    metaPromise = fetchJson<EvMeta>('meta.json')
-      .then((m) => (lastMeta = m && m.countries ? m : lastMeta))
-      .catch(() => {
-        metaPromise = null;
-        return lastMeta;
-      });
-  }
-  return metaPromise;
-}
-
-async function fetchTile(country: CountryCode, key: string): Promise<EvStation[]> {
-  const id = `${country}/${key}`;
-  const hit = tileCache.get(id);
-  if (hit && hit.gen === gen) return hit.data;
-  try {
-    const data = (await fetchJson<EvStation[]>(`${country}/${key}.json`)) ?? [];
-    tileCache.set(id, { gen, data });
-    return data;
-  } catch {
-    return hit?.data ?? [];
-  }
+  metaFile.invalidate();
+  tiles.invalidate();
 }
 
 /** Tiles (per country) whose station bbox overlaps the search circle. */
@@ -65,11 +37,25 @@ export function tilesAround(meta: EvMeta, lat: number, lng: number, radiusKm: nu
   return out;
 }
 
-export async function fetchEvAround(lat: number, lng: number, radiusKm: number): Promise<{ meta: EvMeta | null; stations: EvStation[] }> {
-  const meta = await fetchEvMeta();
-  if (!meta) return { meta: null, stations: [] };
-  const lists = await Promise.all(tilesAround(meta, lat, lng, radiusKm).map(([c, k]) => fetchTile(c, k)));
-  return { meta, stations: lists.flat() };
+export interface EvAround {
+  meta: EvMeta | null;
+  stations: EvStation[];
+  /** 'failed' = a tile (or the tile list) is missing; 'stale' = part of it comes from copies (SPEC D6). */
+  outcome: LoadOutcome;
+}
+
+export async function fetchEvAround(lat: number, lng: number, radiusKm: number): Promise<EvAround> {
+  const metaRead = await metaFile.read('meta');
+  const meta = dataOf(metaRead);
+  if (!meta) return { meta: null, stations: [], outcome: 'failed' };
+  const tileReads = await Promise.all(tilesAround(meta, lat, lng, radiusKm).map(([c, k]) => tiles.read(`${c}/${k}`)));
+  const reads: DataRead<unknown>[] = [metaRead, ...tileReads];
+  const errors = reads.filter((r) => r.status === 'error');
+  return {
+    meta,
+    stations: tileReads.flatMap((r) => dataOf(r) ?? []),
+    outcome: errors.some((r) => r.cached === null) ? 'failed' : errors.length > 0 ? 'stale' : 'ok',
+  };
 }
 
 export {

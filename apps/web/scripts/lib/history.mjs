@@ -49,7 +49,7 @@ export async function parseHistoryLines(lines) {
       const id = parseInt(pdv[1], 10);
       current = stations.get(id);
       if (!current) {
-        current = { cp: pdv[2].padStart(5, '0'), fuels: new Map() };
+        current = { cp: pdv[2].trim().padStart(5, '0'), fuels: new Map() };
         stations.set(id, current);
       }
       continue;
