@@ -1,7 +1,8 @@
 # FuelRadar — monorepo
 
 Comparateur de prix des carburants (France, Espagne, Portugal) alimenté par les données
-ouvertes officielles. Ce dépôt regroupe deux applications qui partagent la **même source de
+ouvertes officielles. Seule l'application web est développée et publiée ; le code d'une application
+Android est conservé dans le dépôt. Les deux partagent la **même source de
 données** : des fichiers JSON statiques régénérés environ toutes les 2 h et servis par GitHub Pages.
 
 ## Structure
@@ -9,7 +10,7 @@ données** : des fichiers JSON statiques régénérés environ toutes les 2 h et
 | Chemin | Application |
 |---|---|
 | [`apps/web`](apps/web) | PWA React/TypeScript/Vite déployée sur GitHub Pages — voir [`apps/web/README.md`](apps/web/README.md) |
-| `apps/android` | App Android native (Kotlin / Jetpack Compose) — *en cours* |
+| `apps/android` | App Android native (Kotlin / Jetpack Compose), *conservée, plus développée* (dernière modification : août 2026) |
 
 Le web ne modifie pas la data : il la récupère au runtime via `fetch()` sur
 `https://lingelo.github.io/fuel-radar/data/*.json`. L'app Android consomme **les mêmes URLs**
@@ -142,8 +143,8 @@ signal : elle porte sur la date de saisie par la station.
 
 ### Clé de déploiement du robot de données
 
-**Pourquoi.** `main` est destinée à être protégée (pull request et CI obligatoires, pas de
-force-push). Le robot de données, lui, pousse directement sur `main` le cache des marques et
+**Pourquoi.** `main` est protégée (pull request et CI obligatoires, ni force-push ni suppression) ;
+seules les clés de déploiement en sont exemptées. Le robot de données, lui, pousse directement sur `main` le cache des marques et
 l'historique par pays. Le jeton par défaut de GitHub Actions ne peut pas être exempté d'une règle
 de branche sur un compte personnel ; une clé de déploiement, si. Le robot pousse donc avec sa
 propre clé SSH, et le jeton du workflow n'a plus que la lecture (`contents: read`).
@@ -185,10 +186,9 @@ propre clé SSH, et le jeton du workflow n'a plus que la lecture (`contents: rea
    avant l'étape 5.
 5. Supprimer l'ancienne clé dans Settings → Deploy keys.
 6. Effacer `<fichier>` et `<fichier>.pub` de la machine locale.
-7. Vérifier que l'exemption de la règle de branche de `main` couvre bien la nouvelle clé
-   (Settings → Rules ou Settings → Branches, selon le type de règle posé). La façon dont
-   l'exemption désigne la clé dépend de ce type : à contrôler, pas à supposer. Le run suivant qui
-   commit doit apparaître sur `main`.
+7. Vérifier que l'exemption de la règle de `main` est toujours là (Settings → Rules → Rulesets, liste
+   des exemptions : « Deploy keys »). Elle vise toutes les clés de déploiement du dépôt, pas une clé
+   précise. Le run suivant qui commit doit apparaître sur `main`.
 
 **Pannes à reconnaître.**
 
