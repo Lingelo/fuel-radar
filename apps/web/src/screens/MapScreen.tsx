@@ -1031,8 +1031,8 @@ export function MapScreen() {
           </button>
         </div>
 
-        {/* Prices of a country not refreshed (isCountryLate), above the list it concerns */}
-        <StaleDataBanner className="mx-4 mb-3 shrink-0" />
+        {/* Prices of a country on screen not refreshed (isCountryLate); never in « Bornes » mode */}
+        <StaleDataBanner countries={viewport.countries} className="mx-4 mb-3 shrink-0" />
 
         {/* List header */}
         <div className="px-4 pb-2 flex items-center justify-between gap-2 shrink-0">
@@ -1230,7 +1230,7 @@ export function MapScreen() {
               </div>
             );
           })()}
-          <StaleDataBanner onHeightChange={setStaleBannerH} />
+          <StaleDataBanner countries={viewport.countries} onHeightChange={setStaleBannerH} />
         </div>
 
         {/* ONE status chip at a time (SPEC A10), chosen by mapStatus. The

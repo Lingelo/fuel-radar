@@ -2,17 +2,18 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useMeta } from '../hooks/useMeta';
 import { useI18n } from '../i18n';
 import { MESSAGES } from '../i18n/messages';
-import { bannerDismissKey, isBannerVisible, staleCountries } from '../lib/freshness';
+import { dismissReadings, isBannerVisible, staleCountries, type CountryReading } from '../lib/freshness';
 import { staleCountryText } from '../lib/priceAge';
 import { countryTimeZone, deviceTimeZone } from '../lib/readingTime';
+import type { CountryCode } from '../types';
 import { Icon } from './Icon';
 
 const STORAGE_KEY = 'stale-banner-dismissed';
 
 /*
- * Dismissal is per session and per LIST of old countries (bannerDismissKey):
- * shared by the two instances (desktop sidebar, mobile map overlay) so hiding
- * one hides both, and back as soon as another country lags.
+ * Dismissal is per session and per country reading (dismissReadings): shared by
+ * the two instances (desktop sidebar, mobile map overlay) so hiding one hides
+ * both, and back as soon as another late country is in view.
  */
 function readDismissed(): string | null {
   try {
@@ -24,10 +25,10 @@ function readDismissed(): string | null {
 let dismissed = readDismissed();
 const listeners = new Set<() => void>();
 
-function dismiss(key: string) {
-  dismissed = key;
+function dismiss(list: readonly CountryReading[]) {
+  dismissed = dismissReadings(dismissed, list);
   try {
-    sessionStorage.setItem(STORAGE_KEY, key);
+    sessionStorage.setItem(STORAGE_KEY, dismissed);
   } catch {
     // ignore: the in-memory value still hides it
   }
@@ -41,6 +42,8 @@ function subscribe(listener: () => void) {
 const getDismissed = () => dismissed;
 
 interface Props {
+  /** Countries on screen (useViewportStations): the others have nothing to warn about here. */
+  countries: readonly CountryCode[];
   className?: string;
   /** Rendered height in px (0 when hidden), so overlays below it can move down. */
   onHeightChange?: (px: number) => void;
@@ -48,15 +51,15 @@ interface Props {
 
 /**
  * « Prix Espagne non rafraîchis : relevé du 21/12/2026 13:00 (il y a 32 h) »
- * for each country not refreshed (isCountryLate: `stale` for more than 6 h, or
- * a reading older than 48 h). On the country's clock, like its stations' prices.
+ * for each country on screen not refreshed (isCountryLate: `stale` for more than
+ * 6 h, or a reading older than 48 h). On the country's clock, like its stations' prices.
  */
-export function StaleDataBanner({ className = '', onHeightChange }: Props) {
+export function StaleDataBanner({ countries, className = '', onHeightChange }: Props) {
   const { t, locale, localeTag } = useI18n();
   const { meta, at } = useMeta();
   const dismissedKey = useSyncExternalStore(subscribe, getDismissed, getDismissed);
-  const list = staleCountries(meta, at);
-  const visible = isBannerVisible(list, dismissedKey);
+  const list = staleCountries(meta, at).filter((r) => countries.includes(r.country) && isBannerVisible([r], dismissedKey));
+  const visible = list.length > 0;
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,7 +95,7 @@ export function StaleDataBanner({ className = '', onHeightChange }: Props) {
       </div>
       <button
         type="button"
-        onClick={() => dismiss(bannerDismissKey(list))}
+        onClick={() => dismiss(list)}
         className="shrink-0 -my-1 -mr-1 px-2 py-1 rounded-lg text-body-sm font-semibold text-primary hover:bg-surface-container-high active:scale-95 transition-transform"
       >
         {t('stale.dismiss')}

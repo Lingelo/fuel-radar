@@ -8,6 +8,7 @@ import {
   PT_ID_OFFSET,
   bannerDismissKey,
   countryRows,
+  dismissReadings,
   formatReading,
   isBannerVisible,
   isCountryLate,
@@ -114,6 +115,22 @@ test('isBannerVisible : rien sans pays ancien ; masqué pour cette liste ; réap
   assert.equal(isBannerVisible(es, null), true);
   assert.equal(isBannerVisible(es, bannerDismissKey(es)), false);
   assert.equal(isBannerVisible(esPt, bannerDismissKey(es)), true);
+});
+
+test('Masquer, liste limitée à la zone visible : un pays masqué le reste quand la vue change', () => {
+  const es = { country: 'ES', lastUpdate: '2026-12-21T01:00:00.000Z' };
+  const pt = { country: 'PT', lastUpdate: '2026-12-20T01:00:00.000Z' };
+  // ES et PT masqués ensemble à la frontière, puis un seul des deux en vue.
+  const both = dismissReadings(null, [es, pt]);
+  assert.equal(isBannerVisible([es], both), false);
+  assert.equal(isBannerVisible([pt], both), false);
+  // Masqués l'un après l'autre : le second n'efface pas le premier.
+  const onlyEs = dismissReadings(null, [es]);
+  assert.equal(isBannerVisible([pt], onlyEs), true, 'le Portugal n’a jamais été masqué');
+  const oneByOne = dismissReadings(onlyEs, [pt]);
+  assert.equal(isBannerVisible([es, pt], oneByOne), false);
+  assert.equal(dismissReadings(oneByOne, [es]), oneByOne, 'pas de doublon');
+  assert.equal(isBannerVisible([{ ...es, lastUpdate: '2026-12-22T01:00:00.000Z' }], oneByOne), true, 'nouvelle panne après une reprise');
 });
 
 // ─── i18n (R5, S9) ──────────────────────────────────────

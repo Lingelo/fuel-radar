@@ -13,6 +13,7 @@ import {
   mapStatus,
   viewportPins,
   viewportPlan,
+  visibleCountries,
 } from '../../src/lib/viewportStations.ts';
 
 /*
@@ -65,6 +66,50 @@ test('vue hors de toute couverture (mer) → aucun fichier, pas tooWide', () => 
 
 test('bornes illisibles → aucun fichier', () => {
   assert.deepEqual(viewportPlan(REPO_INDEX, { south: Number.NaN, north: 1, west: 0, east: 1 }), { kind: 'files', keys: [] });
+});
+
+// ─── visibleCountries (bandeau « prix non rafraîchis ») ─
+
+const FR_ID = 64_000_001;
+const ES_ID = 100_000_001;
+const PT_ID = 200_000_001;
+const pos = (id, lat, lng) => ({ id, lat, lng });
+
+test('visibleCountries : les pays des stations DANS la vue, ordre FR, ES, PT, sans doublon', () => {
+  const all = [pos(PT_ID, 43.5, -1.5), pos(ES_ID, 43.49, -1.47), pos(ES_ID + 1, 43.49, -1.46), pos(FR_ID, 43.5, -1.47)];
+  assert.deepEqual(visibleCountries(REPO_INDEX, BAYONNE, all), ['FR', 'ES', 'PT']);
+});
+
+test('visibleCountries : une station chargée mais hors de la vue ne compte pas', () => {
+  assert.deepEqual(visibleCountries(REPO_INDEX, BAYONNE, [pos(FR_ID, 43.5, -1.47), pos(ES_ID, 43.338, -1.789)]), ['FR']);
+});
+
+test('visibleCountries : zone ES touchée par son seul rectangle, stations françaises en vue → FR (Saint-Jean-Pied-de-Port)', () => {
+  const view = viewAround(43.163, -1.237);
+  assert.ok(viewportPlan(REPO_INDEX, view).keys.includes('ES-31'), 'le rectangle de la Navarre touche la vue');
+  assert.deepEqual(visibleCountries(REPO_INDEX, view, [pos(FR_ID, 43.163, -1.237)]), ['FR']);
+});
+
+test('visibleCountries : aucune station en vue, ou stations inconnues (trop large, échec) → les zones', () => {
+  const campo = { south: 41.44, north: 41.46, west: -0.17, east: -0.13 };
+  assert.deepEqual(visibleCountries(REPO_INDEX, campo, []), ['ES']);
+  assert.deepEqual(visibleCountries(REPO_INDEX, SAN_SEBASTIAN, null), ['ES']);
+  assert.deepEqual(visibleCountries(REPO_INDEX, viewAround(48.7533, 2.2967), null), ['FR'], 'Antony');
+  assert.deepEqual(visibleCountries(REPO_INDEX, FRANCE, null), ['FR', 'ES'], 'vue large : le nord de l’Espagne est à l’écran');
+  assert.ok(visibleCountries(REPO_INDEX, viewAround(38.72, -9.14), null).includes('PT'), 'Lisbonne');
+});
+
+test('visibleCountries : aucune station en vue → les pays précédents encore plausibles restent (pas de clignotement)', () => {
+  const luchon = { south: 42.78, north: 42.8, west: 0.58, east: 0.6 };
+  assert.deepEqual(visibleCountries(REPO_INDEX, luchon, []), ['FR', 'ES'], 'les rectangles se chevauchent');
+  assert.deepEqual(visibleCountries(REPO_INDEX, luchon, [], ['FR']), ['FR']);
+  const campo = { south: 41.44, north: 41.46, west: -0.17, east: -0.13 };
+  assert.deepEqual(visibleCountries(REPO_INDEX, campo, [], ['FR']), ['ES'], 'précédent impossible ici : les zones');
+});
+
+test('visibleCountries : mer ou bornes illisibles → aucun pays', () => {
+  assert.deepEqual(visibleCountries(REPO_INDEX, viewAround(46, -10), []), []);
+  assert.deepEqual(visibleCountries(REPO_INDEX, { south: Number.NaN, north: 1, west: 0, east: 1 }, null), []);
 });
 
 // ─── loadFiles (A9) ─────────────────────────────────────

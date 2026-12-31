@@ -105,9 +105,20 @@ export function bannerDismissKey(list: readonly CountryReading[]): string {
   return list.map((r) => `${r.country}@${r.lastUpdate}`).join(',');
 }
 
-/** The banner shows when some country is old and this very list was not dismissed this session. */
+/**
+ * The banner shows when some old country of the list was not dismissed this
+ * session. Country by country: the list follows the visible area, so a
+ * dismissed country must stay so when its neighbour enters or leaves the view.
+ */
 export function isBannerVisible(list: readonly CountryReading[], dismissedKey: string | null): boolean {
-  return list.length > 0 && bannerDismissKey(list) !== dismissedKey;
+  const dismissed = dismissedKey?.split(',') ?? [];
+  return list.some((r) => !dismissed.includes(bannerDismissKey([r])));
+}
+
+/** Session key once `list` is dismissed too: what was dismissed before stays. */
+export function dismissReadings(dismissedKey: string | null, list: readonly CountryReading[]): string {
+  const before = dismissedKey ? dismissedKey.split(',') : [];
+  return [...new Set([...before, ...list.map((r) => bannerDismissKey([r]))])].join(',');
 }
 
 /** Absolute local date + time of a reading ("21/12/2026 02:30"); '—' when unreadable. */

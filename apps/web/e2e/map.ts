@@ -149,6 +149,12 @@ export async function dragTo(page: Page, lat: number, lng: number): Promise<MapS
   return state;
 }
 
+/** One mouse drag from the centre of the map, in fractions of its size (dx > 0 = the view goes west). */
+export async function dragBy(page: Page, dx: number, dy: number): Promise<void> {
+  const state = await settledState(page);
+  await drag(page, state.center, dx * state.width, dy * state.height);
+}
+
 /** Station markers on the map: single pins or clusters (markercluster groups them below zoom 15). */
 export function stationMarkers(page: Page) {
   return page.locator('[data-station-id], [data-station-cluster]');
