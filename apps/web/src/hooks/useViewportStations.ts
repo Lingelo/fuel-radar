@@ -86,7 +86,7 @@ export function useViewportStations(bounds: Bounds | null, enabled: boolean): Re
       }
       const key = plan.keys.join(',');
       if (key === loadedKeys.current && loadedVersion.current === foregroundVersion) {
-        setCountries(visibleCountries(index, bounds, loadedStations.current));
+        setCountries((prev) => visibleCountries(index, bounds, loadedStations.current, prev));
         setStatus('ready'); // same files: the pins do not move
         return;
       }
@@ -105,7 +105,7 @@ export function useViewportStations(bounds: Bounds | null, enabled: boolean): Re
       loadedVersion.current = foregroundVersion;
       loadedStations.current = loaded;
       setStations(loaded);
-      setCountries(visibleCountries(index, bounds, loaded));
+      setCountries((prev) => visibleCountries(index, bounds, loaded, prev));
       setStale(copies.length > 0 || indexCopy.current !== null);
       setStatus('ready');
     }, SETTLE_MS);

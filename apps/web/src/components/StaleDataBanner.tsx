@@ -58,8 +58,8 @@ export function StaleDataBanner({ countries, className = '', onHeightChange }: P
   const { t, locale, localeTag } = useI18n();
   const { meta, at } = useMeta();
   const dismissedKey = useSyncExternalStore(subscribe, getDismissed, getDismissed);
-  const list = staleCountries(meta, at).filter((r) => countries.includes(r.country));
-  const visible = isBannerVisible(list, dismissedKey);
+  const list = staleCountries(meta, at).filter((r) => countries.includes(r.country) && isBannerVisible([r], dismissedKey));
+  const visible = list.length > 0;
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

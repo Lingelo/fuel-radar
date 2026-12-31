@@ -13,6 +13,7 @@ const H = 3600_000;
 const ANTONY = { lat: 48.7533, lng: 2.2967 };
 const SAN_SEBASTIAN = { lat: 43.3183, lng: -1.9812 };
 const IRUN = { lat: 43.338, lng: -1.789 };
+const BADAJOZ = { lat: 38.8794, lng: -6.9707 };
 const LISBON = { lat: 38.7223, lng: -9.1393 };
 
 type Country = 'FR' | 'ES' | 'PT';
@@ -122,6 +123,18 @@ test('5. la règle vaut pour chaque pays : seul celui de la zone est nommé', as
   await openAt(page, ANTONY);
   await expect(banner(page)).toHaveCount(1);
   await expect(banner(page)).toContainText('Prix France');
+});
+
+test('5 bis. un pays masqué ne revient pas avec son voisin', async ({ page }) => {
+  await stubLate(page, ['ES', 'PT']);
+  await openAt(page, SAN_SEBASTIAN);
+  await page.getByRole('button', { name: 'Masquer', exact: true }).filter({ visible: true }).click();
+  await expect(banner(page)).toHaveCount(0);
+  await openAt(page, BADAJOZ); // same session; zoom 10: Badajoz and Elvas
+  await zoomTo(page, 10);
+  await viewLoaded(page);
+  await expect(banner(page)).toHaveCount(1);
+  await expect(banner(page)).toContainText('Prix Portugal');
 });
 
 test('6. d’une province espagnole à l’autre, fichiers lents : le bandeau ne clignote pas', async ({ page }) => {

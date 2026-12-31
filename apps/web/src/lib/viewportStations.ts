@@ -49,20 +49,22 @@ function zoneCountry(key: string): CountryCode {
  * inside the view decide: a zone's rectangle overflows the border (Navarre's
  * covers Saint-Jean-Pied-de-Port). The rectangles only answer when no station
  * can: none in the view (countryside), or `stations` null = not known for this
- * view (too wide, failed load).
+ * view (too wide, failed load). With no station in the view, the `previous`
+ * countries still under a rectangle are kept, so the answer does not flip
+ * between two villages near the border.
  */
 export function visibleCountries(
   index: DeptBbox,
   b: Bounds,
   stations: readonly Pick<Station, 'id' | 'lat' | 'lng'>[] | null,
+  previous: readonly CountryCode[] = [],
 ): CountryCode[] {
+  const ordered = (found: readonly CountryCode[]) => COUNTRIES.filter((c) => found.includes(c));
   const inView = (stations ?? []).filter((s) => s.lat >= b.south && s.lat <= b.north && s.lng >= b.west && s.lng <= b.east);
-  const found = new Set(
-    inView.length > 0
-      ? inView.map((s) => stationCountry(s.id))
-      : findOverlappingDepts(index, { minLat: b.south, maxLat: b.north, minLng: b.west, maxLng: b.east }).map(zoneCountry),
-  );
-  return COUNTRIES.filter((c) => found.has(c));
+  if (inView.length > 0) return ordered(inView.map((s) => stationCountry(s.id)));
+  const zones = ordered(findOverlappingDepts(index, { minLat: b.south, maxLat: b.north, minLng: b.west, maxLng: b.east }).map(zoneCountry));
+  const kept = stations ? zones.filter((c) => previous.includes(c)) : [];
+  return kept.length > 0 ? kept : zones;
 }
 
 /** One data-file read (lib/data.ts readDepartment). */

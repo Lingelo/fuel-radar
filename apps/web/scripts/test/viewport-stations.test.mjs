@@ -99,6 +99,14 @@ test('visibleCountries : aucune station en vue, ou stations inconnues (trop larg
   assert.ok(visibleCountries(REPO_INDEX, viewAround(38.72, -9.14), null).includes('PT'), 'Lisbonne');
 });
 
+test('visibleCountries : aucune station en vue → les pays précédents encore plausibles restent (pas de clignotement)', () => {
+  const luchon = { south: 42.78, north: 42.8, west: 0.58, east: 0.6 };
+  assert.deepEqual(visibleCountries(REPO_INDEX, luchon, []), ['FR', 'ES'], 'les rectangles se chevauchent');
+  assert.deepEqual(visibleCountries(REPO_INDEX, luchon, [], ['FR']), ['FR']);
+  const campo = { south: 41.44, north: 41.46, west: -0.17, east: -0.13 };
+  assert.deepEqual(visibleCountries(REPO_INDEX, campo, [], ['FR']), ['ES'], 'précédent impossible ici : les zones');
+});
+
 test('visibleCountries : mer ou bornes illisibles → aucun pays', () => {
   assert.deepEqual(visibleCountries(REPO_INDEX, viewAround(46, -10), []), []);
   assert.deepEqual(visibleCountries(REPO_INDEX, { south: Number.NaN, north: 1, west: 0, east: 1 }, null), []);
