@@ -8,9 +8,10 @@
 //   - the view (this module): extra pins for the data files overlapping the
 //     visible area, same filters, coloured against each other.
 // Runtime imports carry their .ts extension so node --test loads this file.
-import type { FuelType, Station } from '../types';
+import type { CountryCode, FuelType, Station } from '../types';
 import { findOverlappingDepts, type DeptBbox } from './deptOverlap.ts';
 import { haversineKm } from './distance.ts';
+import { COUNTRIES, stationCountry } from './freshness.ts';
 import { getPriceBounds, getPriceColor } from './priceColor.ts';
 
 /**
@@ -34,6 +35,34 @@ export function viewportPlan(index: DeptBbox, b: Bounds): ViewportPlan {
   if (![b.south, b.west, b.north, b.east].every(Number.isFinite)) return { kind: 'files', keys: [] };
   const keys = findOverlappingDepts(index, { minLat: b.south, maxLat: b.north, minLng: b.west, maxLng: b.east }).sort();
   return keys.length > MAX_VIEWPORT_FILES ? { kind: 'tooWide', count: keys.length } : { kind: 'files', keys };
+}
+
+/** Country of a data file: ES-20, PT-lisboa, else a French department. */
+function zoneCountry(key: string): CountryCode {
+  if (key.startsWith('ES-')) return 'ES';
+  if (key.startsWith('PT-')) return 'PT';
+  return 'FR';
+}
+
+/**
+ * Countries on screen, for the « prices not refreshed » banner. The stations
+ * inside the view decide: a zone's rectangle overflows the border (Navarre's
+ * covers Saint-Jean-Pied-de-Port). The rectangles only answer when no station
+ * can: none in the view (countryside), or `stations` null = not known for this
+ * view (too wide, failed load).
+ */
+export function visibleCountries(
+  index: DeptBbox,
+  b: Bounds,
+  stations: readonly Pick<Station, 'id' | 'lat' | 'lng'>[] | null,
+): CountryCode[] {
+  const inView = (stations ?? []).filter((s) => s.lat >= b.south && s.lat <= b.north && s.lng >= b.west && s.lng <= b.east);
+  const found = new Set(
+    inView.length > 0
+      ? inView.map((s) => stationCountry(s.id))
+      : findOverlappingDepts(index, { minLat: b.south, maxLat: b.north, minLng: b.west, maxLng: b.east }).map(zoneCountry),
+  );
+  return COUNTRIES.filter((c) => found.has(c));
 }
 
 /** One data-file read (lib/data.ts readDepartment). */

@@ -129,8 +129,8 @@ tout le run, soit environ toutes les 30 min.
 **Ce que voit l'utilisateur.** Dès que le relevé d'un pays (`meta.countries[pays].lastUpdate`)
 dépasse 48 h :
 
-- un bandeau sur la carte et la liste affiche « Prix Espagne : relevé du … » ; il se masque
-  pour la session ;
+- un bandeau sur la carte et la liste affiche « Prix Espagne : relevé du … », seulement si ce
+  pays est dans la zone visible et jamais sur le calque Bornes ; il se masque pour la session ;
 - les cartes, popovers et fiches des stations de ce pays affichent « Relevé Espagne du … » ;
 - Réglages › Données liste toujours les trois pays avec la date de leur relevé.
 
